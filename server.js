@@ -645,6 +645,7 @@ async function api(req, res, url) {
   const p = url.pathname;
   const method = req.method;
   const me = sessionUser(req);
+  if (me && Date.now() - (me.lastActive || 0) > 60000) { me.lastActive = Date.now(); save(); }
   const needAuth = () => { if (!me) { sendJson(res, 401, { error: 'سجّل دخولك الأول' }); return true; } return false; };
 
   if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', users: db.users.length, storage: usePg ? 'postgres' : 'file' });
@@ -659,7 +660,7 @@ async function api(req, res, url) {
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => u.mobile === mobile)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
-    const user = { id: uid(), name, mobile, username, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', created: Date.now() };
+    const user = { id: uid(), name, mobile, username, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', created: Date.now(), lastActive: Date.now() };
     db.users.push(user); save(); setSession(res, user);
     return sendJson(res, 201, { user: pubUser(user) });
   }
@@ -669,7 +670,7 @@ async function api(req, res, url) {
     const user = db.users.find(u => u.username === idf || u.mobile === idf);
     if (!user || !verifyPw(String(b.password || ''), user.pw))
       return sendJson(res, 401, { error: 'اليوزر/الموبايل أو كلمة السر غلط' });
-    setSession(res, user);
+    user.lastActive = Date.now(); save(); setSession(res, user);
     return sendJson(res, 200, { user: pubUser(user) });
   }
   if (p === '/api/logout' && method === 'POST') {
@@ -972,6 +973,38 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     save();
     return sendJson(res, 200, { ok: true });
   }
+
+  // ----- الرسايل (Messenger-style inbox) -----
+  if (p === '/api/messages' && method === 'GET') {
+    if (needAuth()) return;
+    const now = Date.now();
+    const labelOf = m => {
+      const att = m.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[m.attachment.kind] : '';
+      const txt = String(m.text || '').trim();
+      return (att && txt) ? att + ' — ' + txt.slice(0, 80) : (att || txt.slice(0, 100));
+    };
+    const conversations = [];
+    for (const f of db.friends) {
+      if (f.status !== 'accepted' || (f.a !== me.id && f.b !== me.id)) continue;
+      const peer = db.users.find(u => u.id === (f.a === me.id ? f.b : f.a));
+      if (!peer) continue;
+      const msgs = db.chats.filter(m =>
+        (m.from === me.id && m.to === peer.id) || (m.from === peer.id && m.to === me.id));
+      const last = msgs.length ? msgs.reduce((a, b) => (b.at > a.at ? b : a)) : null;
+      conversations.push({
+        username: peer.username, name: peer.name, photo: peer.photo || '',
+        online: !!(peer.lastActive && now - peer.lastActive < 120000),
+        lastActive: peer.lastActive || null,
+        unread: msgs.filter(m => m.to === me.id && !m.seenAt).length,
+        last: last ? { preview: labelOf(last), mine: last.from === me.id, at: last.at,
+          kind: last.attachment ? last.attachment.kind : 'text' } : null
+      });
+    }
+    conversations.sort((a, b) => ((b.last && b.last.at) || 0) - ((a.last && a.last.at) || 0));
+    return sendJson(res, 200, { conversations,
+      totalUnread: conversations.reduce((n, c) => n + c.unread, 0) });
+  }
+
   // ----- friend chat helpers -----
   const friendOther = username => {
     const other = db.users.find(u => u.username === String(username || '').toLowerCase());
