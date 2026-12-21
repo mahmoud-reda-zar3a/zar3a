@@ -468,10 +468,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '47' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '48' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '47' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '48' });
     res.end(data);
   });
 }
@@ -870,6 +870,249 @@ function aiErrorReply(res, e, what, user) {
 const geminiErrorReply = aiErrorReply;
 
 
+
+// ---------- v48: حوكا يبعت صور / يصمم صورة / يصمم CV مع المستخدم ----------
+const xmlEsc48 = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const htmlEsc48 = xmlEsc48;
+async function storeDownload48(buf, mime, filename, owner) {
+  const token = crypto.randomBytes(18).toString('hex');
+  await storeSet('export:' + token, { filename, mime, data: Buffer.from(buf).toString('base64'), exp: Date.now() + 24 * 3600 * 1000, owner });
+  if (!usePg) save();
+  const url = '/api/sheets/export/' + token;
+  return { url, previewUrl: url + '?inline=1', downloadUrl: url, filename };
+}
+const IMG_WORDS48 = [
+  [/بطاطس/,'potato plant field'],[/طماطم/,'tomato plant'],[/قمح/,'wheat field'],[/برسيم/,'clover field'],
+  [/ذرة|دره/,'maize corn field'],[/أرز|ارز|رز/,'rice field'],[/بصل/,'onion plant'],[/مانجو|مانجا/,'mango tree fruit'],
+  [/عنب/,'grapes vineyard'],[/نخيل|تمر|بلح/,'date palm tree'],[/سمك|أسماك|استزراع سمكي/,'fish aquaculture'],
+  [/أكوابونيك|اكوابونيك/,'aquaponics system'],[/فراولة/,'strawberry plant'],[/خيار/,'cucumber plant'],
+  [/فلفل/,'pepper plant'],[/موالح|برتقال/,'orange citrus tree'],[/ليمون/,'lemon tree'],[/زيتون/,'olive tree'],
+  [/قطن/,'cotton plant field'],[/فول/,'faba bean plant'],[/ثوم/,'garlic plant'],[/جزر/,'carrot plant'],
+  [/خس/,'lettuce plant'],[/كوسة|كوسه/,'zucchini plant'],[/باذنجان|بتنجان/,'eggplant plant'],
+  [/تفاح/,'apple tree fruit'],[/موز/,'banana plant'],[/ورد|ورود/,'roses flowers'],[/عباد الشمس/,'sunflower field'],
+  [/صوب|صوبة|بيوت محمية/,'greenhouse plants'],[/ري بالتنقيط|تنقيط/,'drip irrigation'],[/جرار/,'tractor farm'],
+  [/مزرعة|مزارع/,'farm field'],[/محصول|زرع|نبات/,'green crop field']
+];
+function imageQuery48(text) {
+  let q = String(text || '').replace(/[؟?!.,،]/g,' ')
+    .replace(/ابعتلي|ابعت لي|ابعتي|ابعت|هاتلي|هات لي|هات|جيبلي|جيب|وريني|ورّيني|عايز|عاوز|لو سمحت|من فضلك|صورة|صور|صوره|image|photo|picture|دور على|دورلي|ابحث عن|ابحث|شكل/g,' ')
+    .replace(/\s+/g,' ').trim();
+  for (const [re,en] of IMG_WORDS48) if (re.test(text)) return { query: en, label: q || en };
+  return { query: q || String(text || '').trim(), label: q || String(text || '').trim() };
+}
+function cleanImgUrl48(u){ try { const x=new URL(u); x.search=''; return x.href; } catch { return ''; } }
+async function searchImages48(text) {
+  if (process.env.ZAR3A_IMAGE_SEARCH_MOCK_JSON) {
+    try { return JSON.parse(process.env.ZAR3A_IMAGE_SEARCH_MOCK_JSON).slice(0,6); } catch {}
+  }
+  const { query } = imageQuery48(text);
+  if (!query) return [];
+  const out = [];
+  try {
+    const params = new URLSearchParams({ action:'query', format:'json', generator:'search',
+      gsrsearch: query + ' filetype:bitmap', gsrnamespace:'6', gsrlimit:'12',
+      prop:'imageinfo', iiprop:'url|mime|size|extmetadata', iiurlwidth:'900' });
+    const r = await fetchTimeout('https://commons.wikimedia.org/w/api.php?' + params,
+      { headers:{ 'User-Agent':'Zar3aApp/1.0 (Houka image search)', 'Accept-Language':'ar,en' } }, 9000);
+    if (r.ok) {
+      const d = await r.json();
+      const pages = Object.values((d.query && d.query.pages) || {}).sort((a,b)=>(a.index||99)-(b.index||99));
+      for (const pg of pages) {
+        const ii = (pg.imageinfo || [])[0]; if (!ii) continue;
+        if (!/^image\/(jpeg|png|webp)$/.test(ii.mime || '')) continue;
+        if ((ii.width || 0) < 400) continue;
+        const url = cleanImgUrl48(ii.thumburl || ii.url);
+        const full = cleanImgUrl48(ii.url || url);
+        if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(url)) continue;
+        const meta = ii.extmetadata || {};
+        const title = decodeEnt((meta.ObjectName && meta.ObjectName.value) || String(pg.title || '').replace(/^File:/,'').replace(/\.[a-z0-9]+$/i,'').replace(/_/g,' '));
+        out.push({ url, fullUrl: full, downloadUrl: full, title: title.slice(0,120),
+          sourceUrl: ii.descriptionurl || 'https://commons.wikimedia.org/', sourceName:'Wikimedia Commons',
+          license: decodeEnt((meta.LicenseShortName && meta.LicenseShortName.value) || ''),
+          credit: decodeEnt((meta.Artist && meta.Artist.value) || '').slice(0,100) });
+        if (out.length >= 6) break;
+      }
+    }
+  } catch(e) { console.error('houka image search', e.message); }
+  if (out.length) return out;
+  // Bing Images fallback (Wikimedia search can be busy): actual image + source page
+  try {
+    const r = await fetchTimeout('https://www.bing.com/images/search?q=' + encodeURIComponent(query) + '&form=HDRSC2',
+      { headers:{ 'User-Agent':'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Safari/537.36', 'Accept-Language':'ar-EG,ar;q=0.9,en;q=0.8' } }, 9000);
+    if (r.ok) {
+      const html = await r.text();
+      const re = /&quot;purl&quot;:&quot;(.+?)&quot;,&quot;murl&quot;:&quot;(.+?)&quot;,&quot;turl&quot;:&quot;(.+?)&quot;[\s\S]{0,500}?&quot;t&quot;:&quot;(.*?)&quot;/g;
+      for (const m of html.matchAll(re)) {
+        const sourceUrl = decodeEnt(m[1]), full = decodeEnt(m[2]), thumb = decodeEnt(m[3]);
+        if (!/^https:\/\//.test(full) || !/^https:\/\//.test(thumb)) continue;
+        if (out.some(x => x.fullUrl === full)) continue;
+        let host=''; try { host=new URL(sourceUrl).hostname.replace(/^www\./,''); } catch {}
+        out.push({ url:thumb, fullUrl:full, downloadUrl:full, title:decodeEnt(m[4]).slice(0,120) || query,
+          sourceUrl, sourceName:host || 'Bing Images', license:'', credit:'' });
+        if (out.length >= 6) break;
+      }
+    }
+  } catch(e) { console.error('houka bing images', e.message); }
+  if (out.length) return out;
+  try {
+    const r = await fetchTimeout('https://api.openverse.org/v1/images/?page_size=6&q=' + encodeURIComponent(query),
+      { headers:{ 'User-Agent':'Zar3aApp/1.0 (Houka image search)' } }, 8000);
+    if (r.ok) {
+      const d = await r.json();
+      for (const x of (d.results || [])) {
+        const url = x.url || x.thumbnail; if (!/^https:\/\//.test(url || '')) continue;
+        out.push({ url, fullUrl:url, downloadUrl:url, title:String(x.title || query).slice(0,120),
+          sourceUrl:x.foreign_landing_url || x.url, sourceName:x.source || 'Openverse',
+          license:String(x.license || '').toUpperCase(), credit:String(x.creator || '').slice(0,100) });
+        if (out.length >= 6) break;
+      }
+    }
+  } catch(e) { console.error('houka openverse', e.message); }
+  return out;
+}
+function designText48(text) {
+  const quoted = String(text || '').match(/[«"“]([^»"”]{2,120})[»"”]/);
+  if (quoted) return quoted[1].trim();
+  let t = String(text || '')
+    .replace(/صمملي|صمم لي|صمم|اعملي|اعمل لي|اعمل|ارسملي|ارسم|بوستر|تصميم|صورة|صوره|لوجو|إعلان|اعلان|عن|لـ|ليا|لو سمحت|من فضلك/g,' ')
+    .replace(/\s+/g,' ').trim();
+  return (t || 'زرعة').slice(0,120);
+}
+function wrapLines48(text, per) {
+  const words = String(text || '').split(/\s+/).filter(Boolean), lines=[]; let line='';
+  for (const w of words) { if ((line+' '+w).trim().length > per && line) { lines.push(line); line=w; } else line=(line+' '+w).trim(); }
+  if (line) lines.push(line);
+  return lines.slice(0,5);
+}
+function designSvg48(prompt) {
+  const title = designText48(prompt);
+  const lines = wrapLines48(title, 18);
+  const tspans = lines.map((l,i)=>`<tspan x="540" dy="${i?92:0}">${xmlEsc48(l)}</tspan>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14532F"/><stop offset="1" stop-color="#0B3520"/></linearGradient>
+<radialGradient id="sun" cx="50%" cy="38%" r="55%"><stop offset="0" stop-color="#D9A228" stop-opacity=".55"/><stop offset="1" stop-color="#D9A228" stop-opacity="0"/></radialGradient></defs>
+<rect width="1080" height="1350" fill="url(#g)"/><rect width="1080" height="1350" fill="url(#sun)"/>
+<circle cx="540" cy="330" r="190" fill="#F7F3EA" opacity=".96"/><circle cx="540" cy="330" r="190" fill="none" stroke="#D9A228" stroke-width="10"/>
+<path d="M540 470 C540 390 540 330 540 270" stroke="#14532F" stroke-width="42" stroke-linecap="round"/>
+<path d="M540 300 C455 300 390 245 375 155 C470 160 535 205 540 300Z" fill="#14532F"/>
+<path d="M545 285 C620 285 675 240 690 165 C610 170 550 210 545 285Z" fill="#2E7D46"/>
+<text x="540" y="690" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="82" font-weight="900" fill="#F7F3EA">${tspans}</text>
+<rect x="390" y="${690 + lines.length*92 + 25}" width="300" height="10" rx="5" fill="#D9A228"/>
+<text x="540" y="1245" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="40" font-weight="700" fill="#F7F3EA">زرعة 🌱 معاك من أول ورقة لحد الحصاد</text>
+<text x="540" y="1305" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="30" fill="#E8D9A8">من تطوير مهندس محمود رضا</text>
+</svg>`;
+}
+async function tryAiImage48(prompt) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key || process.env.ZAR3A_DISABLE_AI_IMAGE === '1') return null;
+  const model = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
+  try {
+    const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+      method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key },
+      body: JSON.stringify({ contents:[{ role:'user', parts:[{ text:'Create a polished poster image, no watermark. Request: ' + prompt }] }],
+        generationConfig:{ responseModalities:['IMAGE','TEXT'] } })
+    }, 30000);
+    if (!r.ok) return null;
+    const d = await r.json().catch(()=>({}));
+    for (const part of (((d.candidates||[])[0]||{}).content||{}).parts || []) {
+      const inline = part.inlineData || part.inline_data;
+      if (inline && inline.data) return { buf:Buffer.from(inline.data,'base64'), mime:inline.mimeType || inline.mime_type || 'image/png' };
+    }
+  } catch(e) { console.error('houka ai image fallback', e.message); }
+  return null;
+}
+async function makeDesign48(prompt, owner) {
+  const ai = await tryAiImage48(prompt);
+  if (ai) {
+    const ext = /png/.test(ai.mime) ? 'png' : /webp/.test(ai.mime) ? 'webp' : 'jpg';
+    const file = await storeDownload48(ai.buf, ai.mime, 'تصميم-حوكا.' + ext, owner);
+    return { ...file, title:designText48(prompt), generatedBy:'AI' };
+  }
+  const svg = designSvg48(prompt);
+  const file = await storeDownload48(Buffer.from(svg,'utf8'), 'image/svg+xml; charset=utf-8', 'تصميم-حوكا.svg', owner);
+  return { ...file, title:designText48(prompt), generatedBy:'زرعة' };
+}
+function cvField48(text, labels) {
+  for (const label of labels) {
+    const re = new RegExp(label + '\\s*[:：-]\\s*([^\\n]+)', 'i');
+    const m = String(text || '').match(re);
+    if (m && m[1].trim()) return m[1].trim().slice(0,600);
+  }
+  return '';
+}
+function parseCv48(history, me) {
+  const userText = history.filter(m=>m.role==='user').map(m=>m.text).join('\n');
+  const email = (userText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i) || [])[0] || '';
+  const mobile = (userText.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/01[0-9]{9}/) || [])[0] || me.mobile || '';
+  const cv = {
+    name: cvField48(userText,['الاسم الكامل','الاسم','name']) || me.name || '',
+    title: cvField48(userText,['الوظيفة المستهدفة','المسمى الوظيفي','المسمى','الهدف الوظيفي','title']) || me.specialisation || roleLabel(me) || '',
+    email, mobile,
+    location: cvField48(userText,['العنوان','المحافظة','مكان الإقامة','location']) || me.governorate || '',
+    summary: cvField48(userText,['نبذة','ملخص','summary']) || me.bio || '',
+    education: cvField48(userText,['التعليم','المؤهل','الجامعة','education']),
+    experience: cvField48(userText,['الخبرة','خبراتي','الشغل السابق','experience']),
+    projects: cvField48(userText,['المشاريع','مشروع التخرج','projects']),
+    skills: cvField48(userText,['المهارات','مهاراتي','skills']),
+    languages: cvField48(userText,['اللغات','languages']),
+    certificates: cvField48(userText,['الشهادات','الدورات','certificates','courses'])
+  };
+  // free-form hints without inventing facts
+  if (!cv.education && /جامعة|بكالوريوس|خريج|كلية/.test(userText)) cv.education = (userText.match(/[^\n]*(?:جامعة|بكالوريوس|خريج|كلية)[^\n]*/) || [])[0] || '';
+  if (!cv.experience && /خبرة|اشتغلت|عملت في|تدريب/.test(userText)) cv.experience = (userText.match(/[^\n]*(?:خبرة|اشتغلت|عملت في|تدريب)[^\n]*/) || [])[0] || '';
+  if (!cv.skills && /مهارات|أجيد|اجيد|excel|word|powerpoint/i.test(userText)) cv.skills = (userText.match(/[^\n]*(?:مهارات|أجيد|اجيد|excel|word|powerpoint)[^\n]*/i) || [])[0] || '';
+  const missing = [];
+  if (!cv.title) missing.push('الوظيفة المستهدفة');
+  if (!cv.education) missing.push('التعليم (الجامعة/الكلية/سنة التخرج/التقدير)');
+  if (!cv.experience) missing.push('الخبرة أو التدريبات');
+  if (!cv.skills) missing.push('المهارات');
+  if (!cv.languages) missing.push('اللغات ومستواها');
+  if (!cv.email) missing.push('الإيميل المهني');
+  return { cv, missing, userText };
+}
+function cvSection48(title, body) {
+  if (!body) return '';
+  const items = String(body).split(/\s*[؛;]\s*|\n+/).map(x=>x.trim()).filter(Boolean);
+  const inner = items.length > 1 ? '<ul>' + items.map(x=>`<li>${htmlEsc48(x)}</li>`).join('') + '</ul>' : `<p>${htmlEsc48(body)}</p>`;
+  return `<section><h2>${htmlEsc48(title)}</h2>${inner}</section>`;
+}
+function buildCvHtml48(cv, forPrint) {
+  const contact = [cv.mobile, cv.email, cv.location].filter(Boolean).map(htmlEsc48).join(' &nbsp;•&nbsp; ');
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CV — ${htmlEsc48(cv.name)}</title><style>
+@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;background:#e9e2cf;font-family:Tahoma,Arial,sans-serif;color:#22301f;line-height:1.75}
+.bar{position:sticky;top:0;background:#14532F;padding:10px;text-align:center;z-index:5}.bar button{background:#D9A228;border:0;border-radius:10px;padding:10px 20px;font-weight:900;font-size:1rem;cursor:pointer}
+.page{width:210mm;min-height:297mm;margin:14px auto;background:#fff;padding:18mm 16mm;box-shadow:0 4px 24px rgba(0,0,0,.18)}
+header{text-align:center;border-bottom:4px solid #D9A228;padding-bottom:16px;margin-bottom:18px}
+h1{margin:0;color:#14532F;font-size:2rem}.title{font-size:1.2rem;font-weight:800;color:#7a5c00}.contact{color:#555;direction:rtl}
+h2{color:#14532F;border-bottom:2px solid #ead9a8;padding-bottom:4px;margin:20px 0 8px;font-size:1.2rem}
+p,ul{margin:4px 0}li{margin:3px 0}.foot{margin-top:28px;text-align:center;color:#777;font-size:.9rem}
+@media(max-width:820px){.page{width:100%;min-height:auto;margin:0;padding:22px 18px;box-shadow:none}}
+@media print{body{background:#fff}.bar{display:none}.page{width:auto;min-height:auto;margin:0;padding:0;box-shadow:none}}
+</style></head><body>${forPrint ? '<div class="bar"><button onclick="zar3aPrint()">🖨️ طباعة / حفظ PDF</button></div>' : ''}
+<div class="page"><header><h1>${htmlEsc48(cv.name)}</h1>${cv.title ? `<div class="title">${htmlEsc48(cv.title)}</div>` : ''}
+${contact ? `<div class="contact">${contact}</div>` : ''}</header>
+${cvSection48('نبذة مهنية', cv.summary)}
+${cvSection48('التعليم', cv.education)}
+${cvSection48('الخبرة والتدريب', cv.experience)}
+${cvSection48('المشاريع', cv.projects)}
+${cvSection48('المهارات', cv.skills)}
+${cvSection48('اللغات', cv.languages)}
+${cvSection48('الشهادات والدورات', cv.certificates)}
+<div class="foot">تم إعداد هذه السيرة الذاتية بمساعدة حوكا AI داخل تطبيق زرعة 🌱</div></div>
+<script>function zar3aPrint(){if(window.Zar3aNative&&Zar3aNative.printPage){Zar3aNative.printPage();}else{window.print();}}</script></body></html>`;
+}
+async function makeCv48(history, me) {
+  const { cv, missing } = parseCv48(history, me);
+  const enough = cv.education || cv.experience || cv.skills || cv.summary;
+  if (!enough) return { needsInfo:true, cv, missing };
+  const base = 'CV-' + (cv.name || 'zar3a').replace(/[\\/:*?"<>|]/g,' ').trim().slice(0,50);
+  const preview = await storeDownload48(Buffer.from(buildCvHtml48(cv,true),'utf8'), 'text/html; charset=utf-8', base + '.html', me.id);
+  const word = await storeDownload48(Buffer.from(buildCvHtml48(cv,false),'utf8'), 'application/msword; charset=utf-8', base + '.doc', me.id);
+  return { needsInfo:false, cv, missing, previewUrl:preview.previewUrl, pdfUrl:preview.previewUrl,
+    wordUrl:word.downloadUrl, wordFilename:word.filename };
+}
+
 // ---------- v47: تنزيل شيت إكسيل/CSV من السيرفر ----------
 // الـWebView في التطبيق المثبت مش بيقبل تنزيل blob من الصفحة، فالملف
 // بيتبني على السيرفر ويتنزل برابط مؤقت (attachment) يلقطه DownloadManager.
@@ -954,8 +1197,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 47 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 47, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 48 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 48, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -1302,8 +1545,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const rec = await storeGet('export:' + exportMatch[1]);
     if (!rec || !rec.data || rec.exp < Date.now()) { if (rec) storeDel('export:' + exportMatch[1]); return sendJson(res, 404, { error: 'رابط التنزيل خلص، دوس تنزيل تاني' }); }
     const buf = Buffer.from(rec.data, 'base64');
+    const inline48 = url.searchParams.get('inline') === '1';
     res.writeHead(200, { 'Content-Type': rec.mime, 'Content-Length': buf.length,
-      'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(rec.filename),
+      'Content-Disposition': (inline48 ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(rec.filename),
       'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
     return res.end(buf);
   }
@@ -1967,6 +2211,50 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       save();
       const when = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
       return sendJson(res, 200, { reply: `تمام يا ${userTitle(me)} ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
+    }
+    // v48: صور حقيقية / تصميم / CV — قبل الرد النصي العادي
+    if (lastMsg.role === 'user') {
+      const txt48 = lastMsg.text;
+      const prevAssistant48 = [...history].reverse().find(m => m.role === 'assistant');
+      const cvIntent48 = /سي\s*في|سيرة ذاتية|سيره ذاتيه|\bcv\b|resume/i.test(txt48) ||
+        (prevAssistant48 && /عشان أصمم لك CV|عشان اصمم لك CV/.test(prevAssistant48.text));
+      if (cvIntent48) {
+        const made = await makeCv48(history, me);
+        if (made.needsInfo) {
+          return sendJson(res, 200, { reply:
+            `تمام يا ${userTitle(me)}، نصمم الـCV سوا صح من غير ما أخترع أي معلومة 📄\n\n` +
+            `ابعتلي اللي عندك من دول في رسالة واحدة، واكتب «مش موجود» قدام اللي مش عندك:\n` +
+            `• الوظيفة المستهدفة:\n• التعليم: الجامعة والكلية وسنة التخرج والتقدير\n• الخبرة أو التدريبات: المكان والمدة وأهم اللي عملته (بأرقام لو تقدر)\n• مشروع التخرج أو أي مشاريع:\n• المهارات: فنية وبرامج كمبيوتر\n• اللغات ومستواها:\n• الشهادات والدورات:\n• الإيميل المهني والمحافظة:\n\n` +
+            `عشان أصمم لك CV مظبوط ومتوافق مع ATS: صفحة واحدة، كلمات مفتاحية من الوظيفة، إنجازات بأرقام، وترتيب من الأحدث للأقدم.`,
+            cv: { needsInfo:true, missing:made.missing } });
+        }
+        return sendJson(res, 200, { reply:
+          `صممت لك الـCV يا ${userTitle(me)} 📄✨ دي معاينة جاهزة، وتقدر تنزله Word أو تحفظه PDF من زرار الطباعة.\n` +
+          (made.missing.length ? `عشان يبقى أقوى، ابعتلي بعدين: ${made.missing.join('، ')}، وأنا أحدّثه على طول.\n` : '') +
+          `راجع الاسم والموبايل والإيميل كويس قبل ما تبعته لأي جهة.`,
+          cv: made });
+      }
+      const designIntent48 = /(صمم|اعمل|ارسم).{0,30}(صورة|بوستر|تصميم|لوجو|إعلان|اعلان)|بوستر|تصميم صورة/i.test(txt48);
+      if (designIntent48) {
+        const design = await makeDesign48(txt48, me.id);
+        return sendJson(res, 200, { reply:
+          `صممتها لك يا ${userTitle(me)} 🎨 دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. لو عايز تعديل في الكلام أو الألوان قولي.`,
+          design, images:[{ url:design.previewUrl, fullUrl:design.previewUrl, downloadUrl:design.downloadUrl,
+            title:design.title, sourceUrl:'', sourceName:'حوكا AI', license:'', credit:'' }] });
+      }
+      const imageIntent48 = /(ابعت|هات|جيب|وريني|ورّيني|عايز|عاوز|دور|ابحث).{0,40}(صورة|صور|صوره)|(صورة|صور)\s+(ل|عن|من)/i.test(txt48);
+      if (imageIntent48) {
+        const images = await searchImages48(txt48);
+        const { label } = imageQuery48(txt48);
+        if (images.length) {
+          return sendJson(res, 200, { reply:
+            `جبت لك صور ${label ? '«' + label + '» ' : ''}يا ${userTitle(me)} 🖼️ دي الصور نفسها قدامك، وتحت كل صورة لينك مصدرها. دوس على أي صورة للتكبير، أو احفظها وشاركها.`,
+            images });
+        }
+        return sendJson(res, 200, { reply:
+          `دورت يا ${userTitle(me)} بس ما لقيتش صورة واضحة ومرخصة للطلب ده دلوقتي 🖼️ جرّب توصفه بكلمة أدق، مثال: «ابعتلي صورة نبات بطاطس» أو «صورة أكوابونيك».`,
+          images: [] });
+      }
     }
     const webCtx = lastMsg.role === 'user' ? await houkaWebContext(lastMsg.text).catch(() => '') : '';
     const kbCtx = lastMsg.role === 'user' ? pestKbContext(lastMsg.text) : '';
