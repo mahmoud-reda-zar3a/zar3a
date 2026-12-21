@@ -2173,49 +2173,189 @@ SECTIONS.jobs = function () {
   render();
 };
 
-// حوكا AI
+// حوكا AI — صور حقيقية + تصميم + CV + محادثة صوتية (v48)
 let houkaHistory = [];
+let houkaVoiceMode = (() => { try { return localStorage.getItem('zar3a_houka_voice') === '1'; } catch(e){ return false; } })();
+let houkaRec = null, houkaListening = false, houkaSpeaking = false;
+function houkaStopVoice() {
+  try { if (houkaRec) houkaRec.stop(); } catch(e){}
+  houkaRec = null; houkaListening = false;
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch(e){}
+  houkaSpeaking = false;
+  const st = document.getElementById('h-voice-status'); if (st) st.textContent = '';
+  const mic = document.getElementById('h-mic'); if (mic) { mic.classList.remove('recording'); mic.innerHTML = icon('mic'); }
+}
+function houkaSpeak(text) {
+  const clean = String(text || '').replace(/https?:\/\/\S+/g,'').replace(/[#*_`>]/g,'').replace(/\s+/g,' ').trim().slice(0,900);
+  if (!clean) return;
+  if (!('speechSynthesis' in window)) { toast('المتصفح ده مش بيدعم الرد الصوتي، الرد مكتوب قدامك 🔊'); return; }
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = 'ar-EG'; u.rate = 0.96; u.pitch = 1;
+    const voices = speechSynthesis.getVoices();
+    const ar = voices.find(v => /^ar[-_]EG/i.test(v.lang)) || voices.find(v => /^ar/i.test(v.lang));
+    if (ar) u.voice = ar;
+    const st = document.getElementById('h-voice-status');
+    u.onstart = () => { houkaSpeaking = true; if (st) st.textContent = '🔊 حوكا بيتكلم… دوس ⏹️ للمقاطعة'; };
+    u.onend = u.onerror = () => { houkaSpeaking = false; if (st && !houkaListening) st.textContent = ''; };
+    speechSynthesis.speak(u);
+  } catch(e) { houkaSpeaking = false; }
+}
 SECTIONS.houka = function () {
   section(`<div class="card"><h2>🤖 حوكا AI</h2>
-    <p class="muted">${esc(houkaGreeting())}، أنا حوكا، مساعدك الزراعي والعام. فكرني بأي حاجة، احسب معايا، أو اسألني عن محصولك. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
+    <p class="muted">${esc(houkaGreeting())}، أنا حوكا، مساعدك الزراعي والعام. اسألني، أو قولي «ابعتلي صورة…» أجيب لك الصورة نفسها، أو «صمملي بوستر…»، أو «اعملّي CV» ونصممه سوا. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
+    <div class="flex houka-voice-bar">
+      <button type="button" class="btn small ${houkaVoiceMode ? 'gold' : 'ghost'}" id="h-voice-toggle" aria-pressed="${houkaVoiceMode}">🎙️ الوضع الصوتي ${houkaVoiceMode ? 'شغال' : 'مقفول'}</button>
+      <button type="button" class="btn small ghost" id="h-voice-stop">⏹️ وقّف الصوت</button>
+      <span class="muted" id="h-voice-status" role="status"></span>
+    </div>
+    <div class="flex houka-chips">
+      <button type="button" class="fchip" data-hchip="ابعتلي صورة نبات بطاطس">🖼️ ابعت صورة</button>
+      <button type="button" class="fchip" data-hchip="صمملي بوستر عن زرعة">🎨 صمم صورة</button>
+      <button type="button" class="fchip" data-hchip="اعملّي CV">📄 اعمل CV</button>
+    </div>
     <div id="h-msgs" style="margin-top:10px"></div>
     <div class="flex" style="margin-top:10px">
-      <input id="h-in" placeholder="اكتب سؤالك يا ${esc(userTitle())}…" style="flex:3">
+      <button type="button" class="composer-ic" id="h-mic" title="اتكلم مع حوكا" aria-label="اتكلم مع حوكا">${icon('mic')}</button>
+      <input id="h-in" placeholder="اكتب أو اتكلم يا ${esc(userTitle())}…" style="flex:3">
       <button class="btn small" id="h-send">ابعت</button>
     </div></div>`);
   const msgs = $('#h-msgs');
-  const add = (text, mine) => {
+  const shareItem = async (title, url) => {
+    const full = new URL(url, location.href).href;
+    try {
+      if (navigator.share) { await navigator.share({ title, url: full }); return; }
+      await navigator.clipboard.writeText(full); toast('اتنسخ اللينك 📋');
+    } catch(e) { if (!e || e.name !== 'AbortError') toast('مش قادر أشارك دلوقتي، انسخ اللينك من المصدر'); }
+  };
+  const renderExtra = (d, extra) => {
+    if (!extra) return;
+    const images = extra.images || [];
+    if (images.length) {
+      const grid = document.createElement('div'); grid.className = 'houka-images';
+      images.slice(0,6).forEach(im => {
+        const card = document.createElement('div'); card.className = 'houka-img-card';
+        const img = document.createElement('img');
+        img.src = im.url; img.alt = im.title || 'صورة من حوكا'; img.loading = 'lazy';
+        img.onclick = () => openMediaViewer({ kind:'image', url:im.fullUrl || im.url, name:im.title || '' });
+        card.appendChild(img);
+        const cap = document.createElement('div'); cap.className = 'houka-img-cap';
+        cap.innerHTML = `<b>${esc(im.title || 'صورة')}</b>` +
+          (im.sourceName || im.license || im.credit ? `<span class="muted">${esc([im.sourceName, im.license, im.credit].filter(Boolean).join(' • '))}</span>` : '');
+        card.appendChild(cap);
+        const acts = document.createElement('div'); acts.className = 'houka-actions';
+        const save = document.createElement('button'); save.className='save-btn';
+        save.innerHTML = icon('download','sm') + '<span>حفظ</span>';
+        save.onclick = () => saveMedia({ kind:'image', url:im.downloadUrl || im.fullUrl || im.url, name:(im.title || 'houka-image') + '.jpg' });
+        const share = document.createElement('button'); share.className='save-btn'; share.textContent='📤 مشاركة';
+        share.onclick = () => shareItem(im.title || 'صورة من حوكا', im.sourceUrl || im.fullUrl || im.url);
+        acts.appendChild(save); acts.appendChild(share);
+        if (im.sourceUrl) {
+          const src = document.createElement('a'); src.className='save-btn'; src.textContent='🔗 المصدر';
+          src.href = im.sourceUrl; src.target='_blank'; src.rel='noopener'; src.style.textDecoration='none';
+          acts.appendChild(src);
+        }
+        card.appendChild(acts); grid.appendChild(card);
+      });
+      d.appendChild(grid);
+    }
+    if (extra.cv && !extra.cv.needsInfo && extra.cv.previewUrl) {
+      const box = document.createElement('div'); box.className='houka-cv';
+      box.innerHTML = `<b>📄 معاينة الـCV</b><iframe title="معاينة السيرة الذاتية" src="${esc(extra.cv.previewUrl)}"></iframe>`;
+      const acts = document.createElement('div'); acts.className='houka-actions';
+      const mk = (label, fn) => { const b=document.createElement('button'); b.className='save-btn'; b.textContent=label; b.onclick=fn; acts.appendChild(b); };
+      mk('⬇️ تنزيل Word', () => saveMedia({ kind:'file', url:extra.cv.wordUrl, name:extra.cv.wordFilename || 'CV.doc', mime:'application/msword' }));
+      mk('🖨️ حفظ PDF', () => { location.href = extra.cv.pdfUrl; });
+      mk('📤 مشاركة', () => shareItem('السيرة الذاتية', extra.cv.previewUrl));
+      box.appendChild(acts); d.appendChild(box);
+    }
+  };
+  const add = (text, mine, extra) => {
     const d = document.createElement('div');
     d.className = 'msg ' + (mine ? 'me' : 'them');
     d.style.whiteSpace = 'pre-wrap'; d.textContent = text;
-    // صور في رد حوكا: تتعرض وتتداس للتكبير والحفظ ⬇️
-    (String(text).match(/https?:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s)]*)?/gi) || []).slice(0, 4).forEach(u => {
-      const img = document.createElement('img');
-      img.className = 'chat-img'; img.src = u; img.alt = 'صورة من حوكا'; img.loading = 'lazy';
-      img.style.cursor = 'pointer'; img.title = 'دوس للتكبير والحفظ';
-      img.onclick = () => openMediaViewer({ kind: 'image', url: u, name: '' });
-      const sv = document.createElement('button');
-      sv.className = 'save-btn'; sv.innerHTML = icon('download','sm') + '<span>حفظ الصورة</span>';
-      sv.onclick = () => saveMedia({ kind: 'image', url: u, name: '' });
-      d.appendChild(img); d.appendChild(sv);
-    });
-    msgs.appendChild(d); d.scrollIntoView({ behavior: 'smooth' });
+    if (!mine && !extra) {
+      (String(text).match(/https?:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s)]*)?/gi) || []).slice(0,4)
+        .forEach(u => renderExtra(d, { images:[{ url:u, fullUrl:u, downloadUrl:u, title:'صورة من حوكا' }] }));
+    }
+    renderExtra(d, extra);
+    msgs.appendChild(d); d.scrollIntoView({ behavior:'smooth' });
     return d;
   };
-  houkaHistory.forEach(m => add(m.text, m.role === 'user'));
-  async function send() {
-    const text = $('#h-in').value.trim(); if (!text) return;
+  houkaHistory.forEach(m => add(m.text, m.role === 'user', m.extra));
+  let sending = false;
+  async function send(preset, fromVoice) {
+    const text = String(preset || $('#h-in').value || '').trim(); if (!text || sending) return;
+    sending = true;
     $('#h-in').value = '';
-    add(text, true); houkaHistory.push({ role: 'user', text });
+    add(text, true); houkaHistory.push({ role:'user', text });
     const wait = add('حوكا بيفكر… 🌱', false);
     try {
-      const d = await api('/api/houka', { method: 'POST', body: { messages: houkaHistory.slice(-12) } });
-      wait.textContent = d.reply;
-      houkaHistory.push({ role: 'assistant', text: d.reply });
-    } catch (e) { wait.textContent = e.message; }
+      const d = await api('/api/houka', { method:'POST', body:{ messages: houkaHistory.slice(-12).map(m=>({role:m.role,text:m.text})) } });
+      const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null };
+      wait.textContent = d.reply; renderExtra(wait, extra);
+      houkaHistory.push({ role:'assistant', text:d.reply, extra });
+      if (houkaVoiceMode || fromVoice) houkaSpeak(d.reply);
+    } catch(e) { wait.textContent = e.message; if (houkaVoiceMode || fromVoice) houkaSpeak(e.message); }
+    finally { sending = false; }
   }
-  $('#h-send').onclick = send;
+  $('#h-send').onclick = () => send();
   $('#h-in').onkeydown = e => { if (e.key === 'Enter') send(); };
+  document.querySelectorAll('[data-hchip]').forEach(b => b.onclick = () => send(b.dataset.hchip));
+  const voiceToggle = $('#h-voice-toggle');
+  voiceToggle.onclick = () => {
+    houkaVoiceMode = !houkaVoiceMode;
+    try { localStorage.setItem('zar3a_houka_voice', houkaVoiceMode ? '1' : '0'); } catch(e){}
+    voiceToggle.className = 'btn small ' + (houkaVoiceMode ? 'gold' : 'ghost');
+    voiceToggle.setAttribute('aria-pressed', String(houkaVoiceMode));
+    voiceToggle.textContent = '🎙️ الوضع الصوتي ' + (houkaVoiceMode ? 'شغال' : 'مقفول');
+    if (!houkaVoiceMode) houkaStopVoice();
+    else toast('الوضع الصوتي شغال 🎙️ دوس المايك واتكلم، وحوكا هيرد صوت وكتابة');
+  };
+  $('#h-voice-stop').onclick = () => { houkaStopVoice(); toast('وقّفت الصوت ⏹️'); };
+  $('#h-mic').onclick = async () => {
+    if (houkaListening || houkaSpeaking) { houkaStopVoice(); return; } // مقاطعة فورية
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      await noticeModal('المتصفح أو نسخة التطبيق دي مش بتدعم تحويل الكلام لنص. جرّب من Chrome على أندرويد، أو اكتب سؤالك وحوكا هيرد عليك كتابة وصوت لو الوضع الصوتي شغال.', 'المايك مش متاح هنا', '🎙️');
+      return;
+    }
+    const ok = await appModal({ title:'إذن استخدام المايك', iconText:'🎙️',
+      body:'حوكا هيستخدم المايك بس عشان يسمع سؤالك ويحوله لنص، وبعدها يرد عليك. المتصفح أو الموبايل هيطلب إذن المايك دلوقتي، دوس «اسمح». تقدر توقف في أي وقت من زرار ⏹️.',
+      buttons:[{label:'اسمح بالمايك',value:true,kind:'primary'},{label:'إلغاء',value:false,kind:'ghost'}] });
+    if (ok !== true) return;
+    try { if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+      stream.getTracks().forEach(t => t.stop());
+    } } catch(e) {
+      await noticeModal(permHint('المايك'), 'مش قادر أوصل للمايك', '🎙️'); return;
+    }
+    const rec = new SR(); houkaRec = rec;
+    rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let finalText = '';
+    const mic = $('#h-mic'), st = $('#h-voice-status'), input = $('#h-in');
+    rec.onstart = () => { houkaListening = true; mic.classList.add('recording'); mic.innerHTML = icon('stop','sm');
+      if (st) st.textContent = '🔴 بسمعك… اتكلم، ودوس المايك للمقاطعة'; };
+    rec.onresult = e => {
+      let interim = '';
+      for (const r of e.results) { if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
+      input.value = (finalText + interim).trim();
+    };
+    rec.onerror = e => {
+      houkaListening = false; houkaRec = null; mic.classList.remove('recording'); mic.innerHTML = icon('mic');
+      if (st) st.textContent = '';
+      if (e.error !== 'aborted') toast(e.error === 'not-allowed' ? permHint('المايك') : 'ما سمعتش كويس، قرّب الموبايل وجرّب تاني 🎙️');
+    };
+    rec.onend = () => {
+      const wasListening = houkaListening;
+      houkaListening = false; houkaRec = null; mic.classList.remove('recording'); mic.innerHTML = icon('mic');
+      if (st) st.textContent = '';
+      const text = (finalText || input.value || '').trim();
+      if (wasListening && text) send(text, true);
+    };
+    try { rec.start(); } catch(e) { houkaListening=false; toast('مش قادر أشغّل المايك دلوقتي، جرّب تاني 🎙️'); }
+  };
 };
 
 // ---------- مكالمات صوت/فيديو مباشرة بين الأصدقاء (WebRTC) ----------
@@ -4133,7 +4273,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '47' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '48' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4145,7 +4285,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=46', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=48', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();

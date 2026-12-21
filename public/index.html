@@ -8,15 +8,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='47';
+  var V='48';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=47(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','47'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=48(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','48'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=47">
+<link rel="manifest" href="/manifest.json?v=48">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -504,6 +504,16 @@ body.app-modal-open{overflow:hidden}
 .xl-help-examples-title{color:var(--green)}
 .xl-help-examples{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 12px}
 .xl-help-examples span{background:#e7f4ea;border:1px solid #a9d6b8;color:var(--green);border-radius:999px;padding:.3rem .7rem;font-weight:800}
+
+.houka-voice-bar{align-items:center;margin-top:10px}.houka-chips{margin-top:8px}
+.houka-images{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px;white-space:normal}
+.houka-img-card{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.houka-img-card img{width:100%;height:170px;object-fit:cover;display:block;cursor:pointer}
+.houka-img-cap{display:flex;flex-direction:column;gap:2px;padding:8px 10px;line-height:1.45}
+.houka-actions{display:flex;gap:7px;flex-wrap:wrap;padding:0 10px 10px}
+.houka-cv{margin-top:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;white-space:normal}
+.houka-cv iframe{width:100%;height:520px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:8px 0}
+#h-mic.recording{background:#c62828;color:#fff;border-radius:50%;animation:pulseGold 1s infinite}
 </style>
 </head>
 <body>
@@ -612,7 +622,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=47"></script>
-<script src="/app.js?v=47"></script>
+<script src="/data.js?v=48"></script>
+<script src="/app.js?v=48"></script>
 </body>
 </html>
