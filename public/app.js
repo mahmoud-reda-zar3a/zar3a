@@ -738,7 +738,7 @@ SECTIONS.friends = async function () {
 // الإشعارات
 SECTIONS.notifications = async function () {
   section(`<div class="card"><h2>🔔 الإشعارات</h2>
-    <p class="muted">كل حاجة: الصلاة والأذكار والطقس والزراعة (ري وتسميد ورش وحصاد وزيارات) والوظائف والأصدقاء وتذكيراتك — بتتحدث كل ما تفتح التطبيق، وعددها على الجرس فوق. الإشعارات والتطبيق مقفول خالص بتيجي مع النسخة المثبتة APK.</p>
+    <p class="muted">كل حاجة: الصلاة والأذكار والطقس والزراعة (ري وتسميد ورش وحصاد وزيارات) والوظائف والأصدقاء وتذكيراتك — بتتحدث كل ما تفتح التطبيق، وعددها على الجرس فوق. فعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>
     <div style="height:8px"></div><button class="btn ghost small" id="nt-all">علّم الكل كمقروء ✓</button>
     <div id="nt-list"><p class="muted" style="margin-top:10px">بنجيب إشعاراتك…</p></div></div>
     <div class="card"><h2>⏰ تذكير جديد</h2>
@@ -1031,6 +1031,46 @@ function adhanUI(container, lat, lon, label) {
   container.querySelector('#ad-stop').onclick = () => { if (adhanAudio) adhanAudio.pause(); };
 }
 
+
+// ---------- إشعارات الشاشة (Web Push، حتى والتطبيق مقفول) ----------
+function urlB64ToUint8(base64) {
+  const pad = '='.repeat((4 - base64.length % 4) % 4);
+  const b64 = (base64 + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(b64); const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+async function pushState() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
+    return { supported: false };
+  const reg = await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  return { supported: true, permission: Notification.permission, subscribed: !!sub, reg, sub };
+}
+async function enableScreenPush(statusEl) {
+  const say = t => { if (statusEl) statusEl.textContent = t; };
+  try {
+    const st = await pushState();
+    if (!st.supported) { say('المتصفح ده مش بيدعم إشعارات الشاشة، جرّب Chrome وثبّت زرعة على الشاشة الرئيسية.'); return false; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { say('لازم تسمح بالإشعارات عشان توصلك على الشاشة. فعّلها من إعدادات المتصفح/الموبايل وجرّب تاني.'); return false; }
+    const key = await api('/api/push/key');
+    if (!key.configured || !key.publicKey) { say('إشعارات الشاشة لسه بتتجهز على السيرفر، جرّب كمان شوية.'); return false; }
+    let sub = st.sub;
+    if (!sub) sub = await st.reg.pushManager.subscribe({
+      userVisibleOnly: true, applicationServerKey: urlB64ToUint8(key.publicKey) });
+    await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+    const t = await api('/api/push/test', { method: 'POST', body: {} }).catch(() => null);
+    say(t && t.sent ? 'تمام ✅ إشعارات الشاشة اتفعّلت وبعتنا إشعار تجريبي، هيوصلك من فوق حتى والتطبيق مقفول.'
+      : 'اتسجل جهازك ✅ لو الإشعار التجريبي ما ظهرش، ثبّت زرعة على الشاشة الرئيسية واتأكد إن إشعارات Chrome مسموحة.');
+    return true;
+  } catch (e) { say('مش قادر أفعّل إشعارات الشاشة دلوقتي، اتأكد من النت واسمح بالإشعارات وجرّب تاني.'); return false; }
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  const t = e.data && e.data.type === 'zar3a-open' && e.data.target;
+  if (t && SECTIONS[t]) SECTIONS[t]();
+});
+
 // ---------- إعدادات الإشعارات ----------
 const NOTIF_CATS = [
  ['prayer','🕌 الصلاة','هل صليت؟ وتذكير بوقت الصلاة'],
@@ -1044,14 +1084,24 @@ const NOTIF_CATS = [
 function notifPrefsUI(container) {
   const prefs = (ME && ME.notifPrefs) || {};
   container.innerHTML = `<h2 style="margin-top:18px">🔔 إعدادات الإشعارات</h2>
-    <p class="muted">الإشعارات بتوصلك جوه التطبيق وعددها بيظهر على الجرس. الإشعارات والتطبيق مقفول خالص بتيجي مع النسخة المثبتة APK.</p>` +
+    <p class="muted">الإشعارات بتوصلك جوه التطبيق وعددها بيظهر على الجرس. فعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>` +
     NOTIF_CATS.map(c => `<div class="switch-row"><span>${c[1]}<br><span class="muted">${c[2]}</span></span>
       <input type="checkbox" data-np="${c[0]}" ${prefs[c[0]] !== false ? 'checked' : ''}></div>`).join('') +
-    `<div class="switch-row"><span>🔊 صوت الإشعارات<br><span class="muted">صوت مسموع واهتزاز لما يوصلك إشعار جديد والتطبيق مفتوح، ونغمة أهدى للصلاة. الصوت والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</span></span>
+    `<div class="switch-row"><span>🔊 صوت الإشعارات<br><span class="muted">صوت مسموع واهتزاز لما يوصلك إشعار جديد والتطبيق مفتوح، ونغمة أهدى للصلاة. وإشعارات الشاشة تحت بتوصلك والتطبيق مقفول بعد ما تفعّلها وتسمح بالإشعارات.</span></span>
       <input type="checkbox" data-np="sound" ${prefs.sound !== false ? 'checked' : ''}></div>
-     <button class="btn ghost small" id="np-test" style="margin-top:8px">🔊 جرّب صوت الإشعار</button>` +
+     <button class="btn ghost small" id="np-test" style="margin-top:8px">🔊 جرّب صوت الإشعار</button>
+     <div class="switch-row" style="margin-top:10px"><span>📲 إشعارات الشاشة<br><span class="muted">تظهر من فوق على شاشة الموبايل حتى والتطبيق مقفول (صلاة وأذكار وطقس وزراعة وتذكيراتك). محتاجة تسمح بالإشعارات، وتثبيت زرعة على الشاشة الرئيسية بيساعد على أندرويد.</span></span></div>
+     <button class="btn small" id="np-push" style="margin-top:6px">📲 فعّل إشعارات الشاشة</button>
+     <p class="muted" id="np-push-status" style="margin-top:6px"></p>` +
     '<div class="ok" id="np-ok">اتحفظت إعدادات الإشعارات ✓</div>';
   container.querySelector('#np-test').onclick = () => { unlockAudio(); playChime('notif'); };
+  const pushBtn = container.querySelector('#np-push');
+  const pushStatus = container.querySelector('#np-push-status');
+  pushState().then(st => {
+    if (!st.supported) pushStatus.textContent = 'المتصفح ده مش بيدعم إشعارات الشاشة، جرّب Chrome.';
+    else if (st.subscribed && st.permission === 'granted') { pushBtn.textContent = '📲 إشعارات الشاشة مفعّلة ✓ (ابعت تجريبي)'; }
+  }).catch(() => {});
+  pushBtn.onclick = async () => { pushBtn.disabled = true; await enableScreenPush(pushStatus); pushBtn.disabled = false; };
   container.querySelectorAll('[data-np]').forEach(c => c.onchange = async () => {
     const next = {};
     container.querySelectorAll('[data-np]').forEach(x => next[x.dataset.np] = x.checked);
@@ -1073,7 +1123,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=5').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=6').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
