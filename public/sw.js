@@ -1,5 +1,5 @@
 // زرعة service worker: cache the app shell; API and live data always from network.
-const CACHE = 'zar3a-v1';
+const CACHE = 'zar3a-v2';
 const SHELL = ['/', '/index.html', '/app.js', '/data.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

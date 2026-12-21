@@ -8,11 +8,16 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--green:#14532F;--green2:#1d6b3f;--gold:#D9A228;--cream:#F7F3EA;--ink:#22301f;--muted:#6b7563;--card:#fff;--line:#e7e0cd;--red:#b3261e}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:"Cairo","Segoe UI",Tahoma,Arial,sans-serif;background:var(--cream);color:var(--ink);min-height:100vh}
-button{font-family:inherit;cursor:pointer}
+body{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;font-size:1.05rem;line-height:1.7;background:var(--cream);color:var(--ink);min-height:100vh}
+button,input,select,textarea,nav.bottom button{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif}
+button{cursor:pointer}
+h1,h2,h3,.greet,header.top h1,.card h2,.tile b,.print-head{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-weight:700;line-height:1.5}
 input,select,textarea{font-family:inherit;font-size:1rem;width:100%;padding:.65rem .8rem;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
 label{font-size:.85rem;font-weight:700;color:var(--green);display:block;margin:.7rem 0 .3rem}
 .btn{background:var(--green);color:#fff;border:0;border-radius:14px;padding:.75rem 1.2rem;font-weight:800;font-size:1rem;width:100%}
@@ -64,6 +69,8 @@ th{color:var(--green)}
 .msg.them{background:#fff;border:1px solid var(--line);margin-left:auto;border-bottom-right-radius:4px}
 .flex{display:flex;gap:8px}.flex>*{flex:1}
 .print-head{text-align:center;border-bottom:3px double var(--green);padding-bottom:10px;margin-bottom:12px}
+.crop-img{width:100%;height:180px;object-fit:cover;border-radius:14px;display:block;margin-bottom:10px;background:#eef4e9}
+.crop-img.small{height:130px}
 @media print{nav.bottom,header.top,.back,.noprint{display:none!important}.wrap{padding-bottom:0}body{background:#fff}}
 </style>
 </head>

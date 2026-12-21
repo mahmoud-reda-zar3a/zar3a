@@ -135,6 +135,9 @@ $('#gps-go').onclick = () => {
 };
 
 // ---------- helpers ----------
+const cropImg = (crop, small) => crop && crop.img
+  ? `<img class="crop-img${small ? ' small' : ''}" src="${crop.img}" alt="${esc(crop.name)}" loading="lazy" onerror="this.style.display='none'">` : '';
+const cropByName = name => CROPS.find(c => c.name === name || name && name.includes(c.name.replace(/ \(.*/, '')));
 const cropOptions = sel => CROPS.map(c => `<option ${c.name === sel ? 'selected' : ''}>${c.name}</option>`).join('');
 const fmtDate = iso => new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso + 'T12:00'));
 function addDays(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
@@ -164,6 +167,7 @@ const SECTIONS = {};
 // معاك خطوة بخطوة
 SECTIONS.plans = async function (prefillCrop) {
   section(`<div class="card"><h2>🌱 معاك خطوة بخطوة</h2>
+    <div id="p-img"></div>
     <label>هتزرع إيه؟</label><select id="p-crop">${cropOptions(prefillCrop)}</select>
     <div class="flex"><div><label>المساحة (فدان)</label><input id="p-area" type="number" step="0.25" value="1"></div>
     <div><label>نوع التربة</label><select id="p-soil"><option>طينية</option><option>رملية</option><option>طميية</option><option>صفراء</option></select></div></div>
@@ -172,11 +176,13 @@ SECTIONS.plans = async function (prefillCrop) {
     <div style="height:12px"></div><button class="btn" id="p-create">اعمل الخطة</button>
     <div class="err" id="p-err"></div></div>
     <div id="p-list"></div>`);
+  const updImg = () => { $('#p-img').innerHTML = cropImg(CROPS.find(c => c.name === $('#p-crop').value), true); };
+  $('#p-crop').onchange = updImg; updImg();
   const render = async () => {
     const { items } = await api('/api/plans');
     $('#p-list').innerHTML = items.map(pl => {
       const done = pl.steps.filter(s => s.done).length;
-      return `<div class="card"><h2>${esc(pl.crop)} — ${esc(pl.area)} فدان</h2>
+      return `<div class="card">${cropImg(cropByName(pl.crop), true)}<h2>${esc(pl.crop)} — ${esc(pl.area)} فدان</h2>
       <div class="muted">تربة ${esc(pl.soil)} • ري ${esc(pl.irrigation)} • بدء ${fmtDate(pl.start)} • أنجزت ${done}/${pl.steps.length}</div>
       ${pl.steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
         <div class="st"><b>${fmtDate(s.date)}</b><br>${esc(s.text)}</div></div>`).join('')}
@@ -216,7 +222,7 @@ SECTIONS.guide = function () {
   const render = () => {
     const q = $('#g-q').value.trim();
     $('#g-list').innerHTML = CROPS.filter(c => (type === 'الكل' || c.type === type) && c.name.includes(q))
-      .map(c => `<div class="card"><h2>${c.name} <span class="chip">${c.type}</span><span class="chip">${c.season}</span></h2>
+      .map(c => `<div class="card">${cropImg(c)}<h2>${c.name} <span class="chip">${c.type}</span><span class="chip">${c.season}</span></h2>
         <div><b>ميعاد الزراعة:</b> ${c.plant}</div><div><b>الحصاد:</b> ${c.harvest}</div>
         <div><b>كمية التقاوي/الشتلات:</b> ${c.seed}</div><div class="muted" style="margin-top:6px">${c.notes}</div>
         <div style="height:10px"></div><button class="btn small" data-start="${c.name}">ابدأ ${c.name} في خطوة بخطوة</button></div>`).join('')
@@ -231,6 +237,7 @@ SECTIONS.guide = function () {
 // برنامج تسميدي
 SECTIONS.fert = function () {
   section(`<div class="card"><h2>🧪 برنامج تسميدي</h2>
+    <div id="f-img"></div>
     <label>المحصول</label><select id="f-crop">${cropOptions()}</select>
     <div class="flex"><div><label>عمر النبات (يوم)</label><input id="f-age" type="number" value="20"></div>
     <div><label>المساحة (فدان)</label><input id="f-area" type="number" step="0.25" value="1"></div></div>
@@ -239,6 +246,8 @@ SECTIONS.fert = function () {
     <div style="height:12px"></div><button class="btn" id="f-go">اعمل البرنامج</button>
     <div id="f-out"></div>
     <p class="muted" style="margin-top:10px">⚠️ الكميات إرشادية عامة للفدان وتتغير حسب تحليل التربة والصنف والملوحة؛ أكّدها مع مهندس المنطقة أو تحليل تربة قبل التطبيق.</p></div>`);
+  const updFertImg = () => { $('#f-img').innerHTML = cropImg(CROPS.find(c => c.name === $('#f-crop').value), true); };
+  $('#f-crop').onchange = updFertImg; updFertImg();
   $('#f-go').onclick = () => {
     const crop = CROPS.find(c => c.name === $('#f-crop').value);
     const age = +$('#f-age').value || 0, area = +$('#f-area').value || 1;
@@ -253,7 +262,7 @@ SECTIONS.fert = function () {
     ];
     const rows = stages.filter(([f]) => crop.days * f >= age - 7)
       .map(([f, stage, fert, kg, how]) => `<tr><td>يوم ${Math.round(crop.days * f)}</td><td>${stage}</td><td>${fert}</td><td>${Math.round(kg * area)} كجم</td><td>${how}</td></tr>`).join('');
-    $('#f-out').innerHTML = `<table><tr><th>التوقيت</th><th>المرحلة</th><th>السماد</th><th>الكمية لمساحتك</th><th>الطريقة</th></tr>${rows}</table>
+    $('#f-out').innerHTML = cropImg(crop, true) + `<table><tr><th>التوقيت</th><th>المرحلة</th><th>السماد</th><th>الكمية لمساحتك</th><th>الطريقة</th></tr>${rows}</table>
       <p class="muted" style="margin-top:8px">سوبر فوسفات ١٥٪ يضاف عند تجهيز الأرض (١٥٠–٢٠٠ كجم/فدان) وسماد عضوي متحلل ١٠–٢٠ م³/فدان إن أمكن. في التربة الرملية قسّم الدفعات على مرات أكثر.</p>`;
   };
 };
@@ -374,24 +383,76 @@ SECTIONS.deeni = function () {
     render();
   }
   function prayer() {
+    const CITIES = {
+      'ابو حمص':[31.106,30.309],'ابوحمص':[31.106,30.309],'دمنهور':[31.034,30.468],
+      'كفر الدوار':[31.133,30.130],'ايتاي البارود':[30.885,30.667],'الاسكندريه':[31.200,29.919],
+      'اسكندريه':[31.200,29.919],'القاهره':[30.044,31.236],'الجيزه':[30.013,31.209],
+      'طنطا':[30.786,31.000],'المنصوره':[31.037,31.381],'الزقازيق':[30.587,31.502],
+      'الاسماعيليه':[30.596,32.271],'بورسعيد':[31.265,32.302],'السويس':[29.966,32.550],
+      'الفيوم':[29.308,30.842],'بني سويف':[29.066,31.099],'المنيا':[28.109,30.750],
+      'اسيوط':[27.178,31.185],'سوهاج':[26.557,31.694],'قنا':[26.164,32.726],
+      'الاقصر':[25.687,32.640],'اسوان':[24.089,32.899],'بنها':[30.466,31.184],
+      'شبين الكوم':[30.554,31.010],'كفر الشيخ':[31.110,30.940],'المحله الكبري':[30.970,31.166],
+      'دمياط':[31.417,31.814],'العريش':[31.132,33.803],'مطروح':[31.354,27.237]
+    };
+    const norm = t => String(t||'').trim().replace(/[ً-ٰٟ]/g,'').replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ');
     body.innerHTML = `<h2 style="margin-top:14px">مواقيت الصلاة</h2>
       <div class="flex"><input id="pr-city" placeholder="المدينة، مثال: أبو حمص" value="أبو حمص" style="flex:2">
-      <button class="btn small" id="pr-go">هات المواقيت</button></div><div id="pr-out" class="muted" style="margin-top:10px"></div>`;
-    const names = { Fajr: 'الفجر', Sunrise: 'الشروق', Dhuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء' };
-    const show = d => {
+      <button class="btn small" id="pr-go">هات المواقيت</button>
+      <button class="btn small gold" id="pr-gps">📍 موقعي</button></div>
+      <div id="pr-out" class="muted" style="margin-top:10px"></div>`;
+    const names = { Fajr:'الفجر', Sunrise:'الشروق', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
+    let timer = null;
+    const show = (d, label) => {
       const t = d.data.timings;
-      $('#pr-out').innerHTML = `<div class="muted">${d.data.date.hijri.day} ${d.data.date.hijri.month.ar} ${d.data.date.hijri.year} هـ — الطريقة المصرية</div>` +
-        Object.keys(names).map(k => `<div class="surah"><span>${names[k]}</span><b>${t[k].slice(0, 5)}</b></div>`).join('');
+      const order = ['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+      const mins = k => { const [h,m] = t[k].slice(0,5).split(':').map(Number); return h*60+m; };
+      const renderNext = () => {
+        const now = new Date(), cur = now.getHours()*60 + now.getMinutes() + now.getSeconds()/60;
+        let next = order.find(k => mins(k) > cur), left;
+        if (next) left = mins(next) - cur;
+        else { next = 'Fajr'; left = 1440 - cur + mins('Fajr'); }
+        const h = Math.floor(left/60), m = Math.floor(left%60);
+        const el = $('#pr-next');
+        if (el) el.innerHTML = `🕌 الصلاة الجاية: <b>${names[next]}</b> الساعة ${t[next].slice(0,5)} — باقي ${h ? h + ' ساعة و' : ''}${m} دقيقة`;
+      };
+      $('#pr-out').innerHTML =
+        `<div><b>${esc(label)}</b> — ${d.data.date.hijri.day} ${d.data.date.hijri.month.ar} ${d.data.date.hijri.year} هـ — الطريقة المصرية</div>
+         <div id="pr-next" style="margin:8px 0;color:var(--green)"></div>` +
+        Object.keys(names).map(k => `<div class="surah"><span>${names[k]}</span><b>${t[k].slice(0,5)}</b></div>`).join('');
+      renderNext();
+      clearInterval(timer); timer = setInterval(renderNext, 30000);
     };
-    $('#pr-go').onclick = async () => {
+    const byCoords = async (lat, lon, label) => {
       $('#pr-out').textContent = 'بنجيب المواقيت…';
       try {
-        const city = $('#pr-city').value.trim();
-        const d = await (await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=Egypt&method=5`)).json();
-        show(d);
-      } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت، اتأكد من اسم المدينة والنت.'; }
+        const ts = Math.floor(Date.now()/1000);
+        const r = await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lon}&method=5`);
+        const d = await r.json();
+        if (!d.data || !d.data.timings) throw new Error('bad');
+        show(d, label);
+      } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'; }
     };
-    $('#pr-go').click();
+    $('#pr-go').onclick = async () => {
+      const city = $('#pr-city').value.trim();
+      const hit = CITIES[norm(city)];
+      if (hit) return byCoords(hit[0], hit[1], city);
+      $('#pr-out').textContent = 'بندوّر على المدينة…';
+      try {
+        const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=1&language=ar&countryCode=EG')).json();
+        if (g.results && g.results.length) return byCoords(g.results[0].latitude, g.results[0].longitude, g.results[0].name);
+        $('#pr-out').textContent = 'مش لاقي المدينة دي، جرّب اسم مدينة قريبة أو دوس «موقعي».';
+      } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'; }
+    };
+    $('#pr-gps').onclick = () => {
+      if (!navigator.geolocation) return alert('المتصفح مش بيدعم تحديد الموقع');
+      $('#pr-out').textContent = 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.';
+      navigator.geolocation.getCurrentPosition(
+        pos => byCoords(pos.coords.latitude, pos.coords.longitude, 'موقعك الحالي 📍'),
+        () => { $('#pr-out').textContent = 'ما قدرناش نحدد موقعك، هنعرض مواقيت أبو حمص:'; byCoords(31.106, 30.309, 'أبو حمص'); },
+        { timeout: 10000 });
+    };
+    byCoords(31.106, 30.309, 'أبو حمص');
   }
   function quran() {
     body.innerHTML = `<h2 style="margin-top:14px">القرآن الكريم</h2>
@@ -473,8 +534,9 @@ SECTIONS.pest = function () {
   $('#pe-go').onclick = () => {
     const q = $('#pe-q').value;
     const hit = PEST_GUIDE.find(g => g.k.some(k => q.includes(k)));
+    const mentioned = cropByName(q);
     $('#pe-out').innerHTML = hit
-      ? `<div class="card"><h2>الأقرب: ${hit.d}</h2><div><b>المادة الفعالة:</b> ${hit.a}</div>
+      ? `<div class="card">${cropImg(mentioned, true)}<h2>الأقرب: ${hit.d}</h2><div><b>المادة الفعالة:</b> ${hit.a}</div>
          <div><b>فترة الأمان PHI:</b> ${hit.phi}</div><div class="muted" style="margin-top:6px">${hit.tip}</div>
          <div class="muted">الجرعة وطريقة الاستخدام من ملصق المنتج المسجل على محصولك.</div></div>`
       : `<div class="card">مش قادر أحدد من الوصف ده. اكتب أعراض أوضح (شكل البقع، مكانها، حشرات شايفها؟) أو صوّر النبات وراجع مهندسًا — التشخيص الغلط يكلفك رش على الفاضي.</div>`;
