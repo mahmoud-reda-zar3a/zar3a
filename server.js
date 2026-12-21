@@ -578,10 +578,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '60' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '61' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '60' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '61' });
     res.end(data);
   });
 }
@@ -1340,7 +1340,9 @@ function designContext52(history){
     if(aiIdx===undefined) return null;
     start=Math.max(0,aiIdx-2);
   }
-  const userTexts=history.slice(start).filter(m=>m.role==='user').map(m=>m.text);
+  const excl61=offTopicIndices61(history,'design'); // v61: كلام موضوع تاني أثناء إيقاف البوستر مش من البريف
+  const userTexts=history.map((m,i)=>({m,i})).slice(start)
+    .filter(x=>x.m.role==='user' && !excl61.has(x.i)).map(x=>x.m.text);
   const allTexts=history.slice(start).map(m=>m.text);
   return { start, userTexts, joined:userTexts.join('\n'), allJoined:allTexts.join('\n') };
 }
@@ -1594,7 +1596,13 @@ function cvCleanAnswer54(x){
     .replace(/\s+/g,' ').trim().slice(0,900);
 }
 function parseCv54(history, me) {
-  const userMsgs = history.filter(m=>m.role==='user').map(m=>m.text);
+  // v61: رسايل موضوع تاني أثناء إيقاف الـCV (أو سؤال عابر) مش إجابات خطوات
+  const excl61 = offTopicIndices61(history, 'cv');
+  const questionLike61 = t => (/[؟?]\s*$/.test(t) || /^(إيه|ايه|ازاي|إزاي|ليه|امتى|إمتى|فين|مين|كام|هل)/.test(t)) &&
+    !flowDataStrong61('cv', t);
+  const userMsgs = history.map((m,i)=>({m,i}))
+    .filter(x=>x.m.role==='user' && !excl61.has(x.i) && !questionLike61(x.m.text))
+    .map(x=>x.m.text);
   const userText = userMsgs.join('\n');
   const norm = cvNorm54(userText);
   const email = (norm.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i) || [])[0] || '';
@@ -1634,7 +1642,9 @@ function parseCv54(history, me) {
   // إجابات خطوات المقابلة: أول رسالة بعد سؤال الخطوة هي إجابتها
   const skipped = new Set();
   let pendingStage = null;
-  for (const m of history) {
+  for (let hi61 = 0; hi61 < history.length; hi61++) {
+    const m = history[hi61];
+    if (m.role === 'user' && (excl61.has(hi61) || questionLike61(m.text))) continue;
     if (m.role === 'assistant') {
       const sm = m.text.match(/الخطوة\s*[0-9٠-٩]+\s*من\s*9\s*[—-]\s*([^\n]+)/);
       if (sm) {
@@ -1838,6 +1848,240 @@ function cvInterviewReply54(history, me) {
     `\nلو الخطوة دي مش عندك قول «تخطي»، ولو عايز تبعت كذا معلومة مرة واحدة ابعت وأنا أرتبها وأكمل من اللي ناقص.` };
 }
 
+
+// ---------- v61: فصل المواضيع في حوكا ----------
+// المستخدم يقدر يغير الموضوع في أي وقت حتى لو فيه تدفق شغال (CV/بوستر/
+// تذكير): التدفق بيقف مؤقتًا بعلامة واضحة في الرد، وكل بياناته محفوظة في
+// تاريخ المحادثة، والموضوع الجديد بيتنفذ على طول. «كمل السي في» بيرجع
+// لنفس الخطوة بالظبط. الإجابات القصيرة الغامضة بتفضل جوه التدفق.
+const FLOW61 = {
+  cv:       { label:'الـCV',   resumeLabel:'للـCV',   resume:'كمل السي في' },
+  design:   { label:'البوستر', resumeLabel:'للبوستر', resume:'كمل البوستر' },
+  reminder: { label:'التذكير', resumeLabel:'للتذكير', resume:'كمل التذكير' }
+};
+function flowKey61(word){ return /CV|سي/.test(word) ? 'cv' : /بوستر/.test(word) ? 'design' : 'reminder'; }
+function flowState61(history){
+  const st = { active:null, paused:{}, pausedOrder:[], cvStageLabel:'', pausedList:[] };
+  const setPaused = (k,v) => {
+    if (v) { st.paused[k]=true; st.pausedOrder=st.pausedOrder.filter(x=>x!==k); st.pausedOrder.push(k); }
+    else { delete st.paused[k]; st.pausedOrder=st.pausedOrder.filter(x=>x!==k); }
+  };
+  for (const m of history || []) {
+    if (m.role !== 'assistant') continue;
+    const events = [];
+    const push = (re,fn) => { let x; const g=new RegExp(re.source,'g');
+      while ((x=g.exec(m.text))) { const xx=x; events.push({ i:xx.index, fn:()=>fn(xx) }); } };
+    push(/⏸️ وقفت (الـCV|البوستر|التذكير) مؤقتًا/, x=>{ const k=flowKey61(x[1]); if(st.active===k)st.active=null; setPaused(k,true); });
+    push(/▶️ نرجع (للـCV|للبوستر|للتذكير)/, x=>{ const k=flowKey61(x[1]); st.active=k; setPaused(k,false); });
+    push(/⏹️ لغيت (الـCV|البوستر|التذكير)/, x=>{ const k=flowKey61(x[1]); if(st.active===k)st.active=null; setPaused(k,false); });
+    push(/الخطوة\s*[0-9٠-٩]+\s*من\s*9\s*[—-]\s*([^\n]+)/, x=>{ st.active='cv'; st.cvStageLabel=x[1].trim(); setPaused('cv',false); });
+    push(/مراجعة قبل الإنشاء/, ()=>{ st.active='cv'; st.cvStageLabel='مراجعة قبل الإنشاء'; setPaused('cv',false); });
+    push(/عملت لك الـCV بنظام ATS/, ()=>{ if(st.active==='cv')st.active=null; setPaused('cv',false); });
+    push(/(اختار رقم المفهوم|قولي الاسم أو النص الأساسي|مش هستخدمها كعنوان|لو تمام قول «نفذ»، أو عدّل)/,
+      ()=>{ st.active='design'; setPaused('design',false); });
+    push(/صممته لك بنفسي/, ()=>{ if(st.active==='design')st.active=null; setPaused('design',false); });
+    push(/لسه ما سجلتش التذكير/, ()=>{ st.active='reminder'; setPaused('reminder',false); });
+    push(/سجلت تذكير «/, ()=>{ if(st.active==='reminder')st.active=null; setPaused('reminder',false); });
+    events.sort((a,b)=>a.i-b.i).forEach(e=>e.fn());
+  }
+  st.pausedList = st.pausedOrder.filter(k=>st.paused[k]);
+  return st;
+}
+function isPureFlowCommand61(text){
+  const t = String(text||'').trim();
+  return /^(كمل|كمّل|نكمل|نرجع|ارجع|رجعني|يلا نكمل|كملنا|وقفنا فين|كنا فين)(\s+(السي في|الـCV|البوستر|التصميم|التذكير|اللي كنا فيه))?[.!؟\s]*$/i.test(t) ||
+         /^(الغي|إلغاء)(\s+(السي في|الـCV|البوستر|التصميم|التذكير))?[.!؟\s]*$/i.test(t);
+}
+function flowDataStrong61(flow, text){
+  const t = String(text||'');
+  if (flow==='cv') return /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|01[0-9]{9}|linkedin\.com|تخطي|نفذ|نفّذ|اعمل على طول|جامعة|كلية|بكالوريوس|ليسانس|خريج|خبرة|تدريب|مهارات|إنجليزي|انجليزي|شهادة|دورة|مشروع|ضيف مهارة|سيب صياغتها/i.test(t);
+  if (flow==='design') return /مفهوم\s*[123١٢٣]|^[123١٢٣]$|أحمر|احمر|أخضر|اخضر|أزرق|ازرق|أسود|اسود|وردي|بنفسجي|برتقالي|ذهبي|دهبي|كريمي|ستوري|استوري|مربع|بوست|منشور|نفذ|نفّذ|01[0-9]{9}/.test(t.trim());
+  if (flow==='reminder') return /(بكرة|بكره|النهارده|النهاردة|الساعة|الساعه|بعد\s+(ساعة|ساعه|نص|يوم|[0-9٠-٩])|الصبح|بالليل|العصر|المغرب|العشا)/.test(t);
+  return false;
+}
+// رسايل المستخدم اللي بره تدفق معين (موضوع تاني أثناء إيقافه) ما تدخلش في
+// بيانات التدفق ده، عشان «قوليلي بحبك» ما تتسجلش إجابة لخطوة الـCV.
+function offTopicIndices61(history, flow){
+  const excl = new Set(); let pausedSeg = false;
+  const label = FLOW61[flow].label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const resumeLabel = FLOW61[flow].resumeLabel.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const lastUserIdx = (history||[]).map((m,i)=>m.role==='user'?i:-1).filter(i=>i>=0).pop();
+  (history||[]).forEach((m,i)=>{
+    if (m.role==='user') {
+      if (pausedSeg) {
+        // آخر رسالة لو فيها بيانات التدفق نفسه = استئناف ضمني، تدخل بياناته
+        const implicitResume = i===lastUserIdx && flowDataStrong61(flow, m.text) && !unrelatedSignal61(m.text);
+        if (!implicitResume) excl.add(i);
+      }
+      return;
+    }
+    if (m.role!=='assistant') return;
+    if (new RegExp('⏸️ وقفت '+label+' مؤقتًا').test(m.text)) {
+      for (let j=i-1;j>=0;j--) if (history[j].role==='user') { excl.add(j); break; }
+      pausedSeg = true;
+    }
+    if (new RegExp('▶️ نرجع '+resumeLabel).test(m.text)) pausedSeg = false;
+    if (new RegExp('⏹️ لغيت '+label).test(m.text)) {
+      // أمر الإلغاء نفسه وكل كلام بعده بره التدفق لحد ما يبدأ من جديد
+      for (let j=i-1;j>=0;j--) if (history[j].role==='user') { excl.add(j); break; }
+      pausedSeg = true;
+    }
+    // بداية جديدة للتدفق تنهي مقطع الإيقاف/الإلغاء
+    if (flow==='cv' && /الخطوة\s*[0-9٠-٩]+\s*من\s*9|مراجعة قبل الإنشاء/.test(m.text) &&
+        !new RegExp('⏸️ وقفت '+label+' مؤقتًا').test(m.text)) pausedSeg = false;
+    if (flow==='design' && /(اختار رقم المفهوم|قولي الاسم أو النص الأساسي)/.test(m.text) &&
+        !new RegExp('⏸️ وقفت '+label+' مؤقتًا').test(m.text)) pausedSeg = false;
+    if (flow==='reminder' && /لسه ما سجلتش التذكير/.test(m.text) &&
+        !new RegExp('⏸️ وقفت '+label+' مؤقتًا').test(m.text)) pausedSeg = false;
+  });
+  if (lastUserIdx!==undefined && isPureFlowCommand61(history[lastUserIdx].text)) excl.add(lastUserIdx);
+  return excl;
+}
+function cvRelevant61(text){
+  const t = String(text||'');
+  if (/سي\s*في|سيرة ذاتية|\bcv\b|resume|ATS/i.test(t)) return true;
+  if (flowDataStrong61('cv', t)) return true;
+  return /(وظيفة|مهندس|مهندسة|مسمى|أشتغل|اشتغل|هقدم|تقديم|تعليم|مؤهل|تقدير|ترتيب|إنجاز|انجاز|نبذة|ملخص|لغات|لغة|دورات|شهادات|مشاريع|خبرات|مهارة|كلمات مفتاحية|إيميل|ايميل|موبايل|محافظة|ضيف|أضف|زود|غير|غيّر|عدل|عدّل|احذف|شيل|اكتبها انت|ري وتسميد|إنتاج نباتي|محاصيل|مزرعة|جودة|تعبئة|فرز|سمك|أكوابونيك|اكوابونيك|Excel|Word|PowerPoint)/i.test(t);
+}
+function designRelevant61(text){
+  const t = String(text||'');
+  if (flowDataStrong61('design', t)) return true;
+  return /(بوستر|تصميم|إعلان|اعلان|لوجو|عنوان|النص|الاسم|ألوان|الالوان|اللون|مقاس|جمهور|عروض|خصم|افتتاح|خدمات|صيانة|إكسسوارات|اكسسوارات|خطوط|غير|غيّر|عدل|عدّل|ضيف|شيل|كبر|كبّر|صغر|خليه|خليها|بدل|مفهوم|الأول|الاول|الثاني|التاني|الثالث|التالت|محل|متجر|موبايلات|للمحمول)/.test(t);
+}
+function reminderRelevant61(text){
+  return flowDataStrong61('reminder', text) ||
+    /(يوم\s+(السبت|الأحد|الاحد|الاتنين|التلات|الأربع|الاربع|الخميس|الجمعة|الجمعه)|[0-9٠-٩]{1,2}[:\/][0-9٠-٩]{1,2})/.test(String(text||''));
+}
+function flowRelevant61(flow, text){
+  return flow==='cv' ? cvRelevant61(text) : flow==='design' ? designRelevant61(text) : reminderRelevant61(text);
+}
+function unrelatedSignal61(text){
+  const t = String(text||'').trim();
+  if (/(بحبك|وحشتني|قوليلي|احكيلي|غنيلي|نكتة|نكته|قصة|قصه|دعاء|شعر|قصيدة|أغنية|اغنية|فيديو|لينك|رابط|يوتيوب|طقس|أخبار|اخبار|سعر|بكام|وصفة|وصفه|ترجم|احسب|اشرحلي|علمني|عايز أعرف|عاوز اعرف|نفسي|ازيك|عامل إيه|عامل ايه|صباح الخير|مساء الخير|سلام عليكم|شكرًا|شكرا|تسلم|بصوتك|سمعني صوتك|ريكورد|لسه ما ?طلبتش|مطلبتش منك)/.test(t)) return true;
+  if (/^قولي\s/.test(t)) return true;
+  if (/لو\s+(قولتلك|قلتلك|طلبت منك|سألتك|سالتك)/.test(t)) return true;
+  if (/^(إيه|ايه|ازاي|إزاي|ليه|امتى|إمتى|فين|مين|كام|هل|يعني إيه|يعني ايه|ممكن تقولي|تقدر تقولي)/.test(t)) return true;
+  if (/[؟?]\s*$/.test(t)) return true;
+  if (/(مبيد|مرض|علاج|جرعة|كورة|ماتش|فيلم|مسلسل|برمجة|تمرين|رياضة|طبخ)/.test(t) && !/(مهارات|خبرة|مشروع)/.test(t)) return true;
+  return false;
+}
+function pauseNote61(flow, history, me){
+  const before = (history||[]).slice(0,-1);
+  let where = '';
+  if (flow==='cv') {
+    const parsed = parseCv54(before, me);
+    const stage = parsed.missingStages[0];
+    where = stage ? ` عند خطوة «${stage.label}» (${CV_STAGES54.findIndex(x=>x.key===stage.key)+1} من 9)` : ' عند مراجعة قبل الإنشاء';
+  } else if (flow==='design') {
+    const brief = collectDesignBrief52(before);
+    where = !brief || !brief.title ? ' عند اسم/نص التصميم'
+      : brief.needsConcept ? ` عند اختيار مفهوم «${brief.title}»` : ` عند تأكيد تنفيذ «${brief.title}»`;
+  }
+  return `\n\n⏸️ وقفت ${FLOW61[flow].label} مؤقتًا${where} وحفظت كل اللي قلته؛ قول «${FLOW61[flow].resume}» في أي وقت ونرجع لنفس النقطة.`;
+}
+function resumePrefix61(flow, me){
+  return `▶️ نرجع ${FLOW61[flow].resumeLabel} من نفس النقطة يا ${userTitle(me)}، وكل اللي قلته محفوظ.\n\n`;
+}
+function routeHouka61(history, me){
+  const text = String(history[history.length-1].text||'').trim();
+  const st = flowState61(history.slice(0,-1));
+  const words = text.split(/\s+/).filter(Boolean);
+  const lastPaused = st.pausedList[st.pausedList.length-1] || null;
+  const flowNoun = /سي\s*في|سيرة ذاتية|\bcv\b/i.test(text) ? 'cv'
+    : /(بوستر|تصميم|إعلان|اعلان|لوجو)/.test(text) ? 'design'
+    : /تذكير/.test(text) ? 'reminder' : null;
+  const base = { state:st, target:'general', action:'general', flow:null,
+    pauseActive:null, resume:false, reask:false, withData:false, reminderText:'' };
+  const switchTo = (target, action) => ({ ...base, target, action:action||'switch',
+    flow:target, pauseActive:(st.active && st.active!==target) ? st.active : null });
+  // إلغاء صريح
+  if (/(الغي|إلغاء)/.test(text) || (/(بلاش|سيبك من|مش عايز|مش عاوز)/.test(text) && flowNoun)) {
+    const flow = flowNoun || st.active || lastPaused;
+    if (flow) return { ...base, target:'cancel', action:'cancel', flow };
+  }
+  // إيقاف صريح لوقت تاني
+  if ((/(وقف|أوقف|أجل|اجل)/.test(text) && flowNoun) || /نكمل بعدين|بعدين نكمل/.test(text)) {
+    const flow = flowNoun || st.active || lastPaused;
+    if (flow && (st.active===flow || st.paused[flow]))
+      return { ...base, target:'pause', action:'pause', flow, pauseActive:st.active===flow ? flow : null };
+  }
+  // استئناف صريح
+  const resumeCmd = /(كمل|كمّل|نكمل|نرجع|ارجع|رجعني|رجعنا|اللي كنا فيه|وقفنا فين|كنا فين)/.test(text);
+  if (resumeCmd) {
+    const flow = flowNoun || lastPaused || st.active;
+    if (flow && (st.paused[flow] || st.active===flow)) {
+      const withData = flowDataStrong61(flow, text) || (flowRelevant61(flow, text) && words.length > 4);
+      return { ...base, target:flow, action:'resume', flow, resume:true, withData,
+        pauseActive:(st.active && st.active!==flow) ? st.active : null,
+        reminderText: flow==='reminder' && withData ? reminderCombined61(history, text) : '' };
+    }
+    if (flowNoun) return switchTo(flowNoun, 'newflow');
+  }
+  // طلبات صريحة لموضوع معين — تكسب على التدفق الشغال وتوقفه مؤقتًا
+  const cvMention = /سي\s*في|سيرة ذاتية|\bcv\b|resume/i.test(text);
+  const cvReq = cvMention && (/(اعمل|عايز|عاوز|محتاج|جهز|جهّز|صمم|اكتب|ابعت|هات)/.test(text) || words.length<=4 || !st.active);
+  const designReq = isDesignRequest52(text);
+  const reminderReq = /(فكّرني|فكرني|ذكرني|تذكير|ترن عليا|رن عليا)/.test(text);
+  const imageReq = isImageRequest49(text);
+  const explicit = cvReq ? 'cv' : designReq ? 'design' : reminderReq ? 'reminder' : imageReq ? 'image' : null;
+  if (explicit) {
+    if (st.active===explicit) return { ...base, target:explicit, action:'flow', flow:explicit };
+    if (st.paused[explicit]) return { ...base, target:explicit, action:'resume', flow:explicit, resume:true,
+      pauseActive:st.active || null };
+    return switchTo(explicit, st.active ? 'switch' : 'newflow');
+  }
+  // تعديلات على شغل خلصان (CV اتولد / بوستر اتصمم) من غير تدفق شغال تاني
+  const prevA = [...history].slice(0,-1).reverse().find(m=>m.role==='assistant');
+  if (!st.active && prevA && /عملت لك الـCV بنظام ATS/.test(prevA.text) &&
+      /(ضيف|أضف|زود|غير|غيّر|عدل|عدّل|احذف|شيل)/.test(text))
+    return { ...base, target:'cv', action:'flow', flow:'cv' };
+  if ((!st.active || st.active==='design') && isDesignContinuation52(text, history.slice(0,-1)))
+    return { ...base, target:'design', action:'flow', flow:'design' };
+  // تدفق شغال: إجابة/استمرار ولا موضوع جديد؟
+  if (st.active) {
+    const flow = st.active;
+    if (/^(كمل|كمّل|يلا|يلا بينا)[.!؟\s]*$/.test(text))
+      return { ...base, target:flow, action:'reask', flow, reask:true };
+    if (/^(تمام|ماشي|صح|أيوه|ايوه|اه|آه|حاضر|طيب|اوك|ok)[.!؟\s]*$/i.test(text)) {
+      const cvConfirmStage = flow==='cv' && /(الاسم وبيانات التواصل|مراجعة قبل الإنشاء)/.test(st.cvStageLabel||'');
+      if (cvConfirmStage) return { ...base, target:flow, action:'flow', flow };
+      return { ...base, target:flow, action:'reask', flow, reask:true };
+    }
+    if (/^(تخطي|نفذ|نفّذ|1|2|3|١|٢|٣|الأول|الاول|الثاني|التاني|الثالث|التالت)[.!؟\s]*$/.test(text))
+      return { ...base, target:flow, action:'flow', flow };
+    if (flowRelevant61(flow, text)) {
+      const r = { ...base, target:flow, action:'flow', flow };
+      if (flow==='reminder') r.reminderText = reminderCombined61(history, text);
+      return r;
+    }
+    if (unrelatedSignal61(text)) return switchTo('general');
+    if (words.length <= 6) { // عبارة قصيرة غامضة = إجابة للخطوة غالبًا
+      const r = { ...base, target:flow, action:'flow', flow };
+      if (flow==='reminder') r.reminderText = reminderCombined61(history, text);
+      return r;
+    }
+    return switchTo('general');
+  }
+  // مفيش شغال بس فيه موقوف: تأكيد عام يفضل بره، وبيانات التدفق تستأنفه
+  if (lastPaused) {
+    if (/^(تمام|ماشي|صح|أيوه|ايوه|اه|آه|حاضر|طيب|اوك|ok|شكرًا|شكرا|تسلم)[.!؟\s]*$/i.test(text))
+      return { ...base, target:'ack', action:'ack', flow:lastPaused };
+    for (const flow of [...st.pausedList].reverse()) {
+      if (flowDataStrong61(flow, text) && !unrelatedSignal61(text))
+        return { ...base, target:flow, action:'resume', flow, resume:true, withData:true,
+          reminderText: flow==='reminder' ? reminderCombined61(history, text) : '' };
+    }
+  }
+  return base;
+}
+function reminderCombined61(history, answer){
+  const orig = [...history].slice(0,-1).reverse()
+    .find(m=>m.role==='user' && /(فكّرني|فكرني|ذكرني|رن عليا)/.test(m.text) && !isPureFlowCommand61(m.text));
+  const clean = String(answer||'')
+    .replace(/^(كمل|كمّل|نكمل|نرجع|ارجع|رجعني)\s+(التذكير)?[،,\s]*/,'').trim();
+  return orig ? orig.text + ' ' + clean : clean;
+}
+
 // ---------- v47: تنزيل شيت إكسيل/CSV من السيرفر ----------
 // الـWebView في التطبيق المثبت مش بيقبل تنزيل blob من الصفحة، فالملف
 // بيتبني على السيرفر ويتنزل برابط مؤقت (attachment) يلقطه DownloadManager.
@@ -1922,8 +2166,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 60 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 60, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 61 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 61, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2920,7 +3164,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const history = (Array.isArray(b.messages) ? b.messages : []).slice(-30)
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text)
       .map(m => ({ role: m.role, text: String(m.text).slice(0, 4000) }));
-    const wantVoice = !!(b.wantVoice || b.audio);
+    let wantVoice = !!(b.wantVoice || b.audio);
     let userTranscript = '';
     if (b.audio && b.audio.data) {
       try {
@@ -2935,12 +3179,42 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     }
     if (!history.length) return sendJson(res, 400, { error: 'اكتب سؤالك يا ' + userTitle(me) });
     const lastMsg = history[history.length - 1];
+    // v61: طلب الصوت صراحة («بصوتك») يتنفذ حتى لو زرار الصوت مقفول
+    if (lastMsg.role === 'user' && /(بصوتك|بصوت|سمعني صوتك|رد عليا صوت|اتكلم صوت)/.test(lastMsg.text)) wantVoice = true;
+    // v61: موجّه النوايا — فصل المواضيع مع حفظ ذاكرة كل تدفق
+    const route61 = lastMsg.role === 'user' ? routeHouka61(history, me) : null;
     // v49: أي رد وحوكا في الوضع الصوتي/رد على ريكورد يرجع معاه ريكورد صوت
     const houkaSend = async obj => {
       if (userTranscript) obj.userTranscript = userTranscript; // للسياق الداخلي بس، الواجهة بتعرض الريكورد مش النص
+      // v61: تغيير الموضوع بيوقف التدفق الشغال مؤقتًا بعلامة في آخر الرد
+      if (route61 && route61.pauseActive && obj.reply &&
+          !obj.reply.includes('⏸️ وقفت ' + FLOW61[route61.pauseActive].label))
+        obj.reply += pauseNote61(route61.pauseActive, history, me);
+      if (route61) obj.flow = { target:route61.target, action:route61.action,
+        active:route61.state.active, paused:route61.state.pausedList };
       if (wantVoice && obj.reply) obj.voice = await makeVoice49(obj.reply, me.id).catch(()=>null);
       return sendJson(res, 200, obj);
     };
+    // v61: إلغاء/إيقاف/تأكيد عام مع موضوع موقوف/كلام ودي — رد مباشر
+    if (route61 && route61.target === 'cancel') {
+      return houkaSend({ reply:
+        `تمام يا ${userTitle(me)} ⏹️ لغيت ${FLOW61[route61.flow].label} خلاص، ومش هرجع له إلا لو طلبته من جديد.` });
+    }
+    if (route61 && route61.target === 'pause') {
+      return houkaSend({ reply:
+        `حاضر يا ${userTitle(me)}، هنقف هنا ونكمل وقت ما تحب 👍` +
+        (route61.pauseActive ? '' : pauseNote61(route61.flow, history, me)) });
+    }
+    if (route61 && route61.target === 'ack') {
+      return houkaSend({ reply:
+        `تمام يا ${userTitle(me)} 👍 أنا معاك. و${FLOW61[route61.flow].label} لسه موقوف ومحفوظ زي ما هو؛ ` +
+        `قول «${FLOW61[route61.flow].resume}» وقت ما تحب ونرجع لنفس النقطة.` });
+    }
+    if (route61 && route61.target === 'general' && /(بحبك|وحشتني)/.test(lastMsg.text)) {
+      return houkaSend({ reply: /قوليلي|قولي/.test(lastMsg.text)
+        ? `بحبك يا ${userTitle(me)} ❤️`
+        : `وأنا بحبك يا ${userTitle(me)} ❤️ أنا معاك على طول، قولي عايز إيه وأنا أعمله لك.` });
+    }
     // v50: تصحيح المستخدم بعد تذكير اتعمل بالغلط = إلغاؤه والاعتراف، مش جدال
     if (lastMsg.role === 'user' && /(لسه ما? ?طلبتش|مطلبتش منك|ما طلبتش منك|مش بطلب منك)/.test(lastMsg.text)) {
       const prevA50 = [...history].slice(0, -1).reverse().find(m => m.role === 'assistant');
@@ -2959,8 +3233,20 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         `لما تحب تطلب فعليًا، قولي الحاجة والمعاد بالظبط وأنا أسجله.`,
         reminder: { created: false, cancelled: cancelled50 } });
     }
-    if (lastMsg.role === 'user' && /فك[ّ]?رني|ذكرني|تذكير|ترن عليا|رن عليا/.test(lastMsg.text)) {
-      const rem50 = parseHoukaReminder50(lastMsg.text);
+    if (route61 && route61.target === 'reminder') {
+      // v61: استئناف/إعادة سؤال التذكير الموقوف من نفس النقطة
+      if ((route61.resume && !route61.withData) || route61.reask) {
+        const orig61 = reminderCombined61(history, '');
+        const parsed61 = parseHoukaReminder50(orig61);
+        const ask61 = parsed61.missing && parsed61.missing.includes('thing')
+          ? 'أفكرك بإيه بالظبط، وامتى؟'
+          : `هفكرك بـ«${parsed61.thing || 'اللي طلبته'}»، بس امتى بالظبط؟ قولي اليوم والساعة، مثال: «بكرة الساعة ٦ الصبح».`;
+        return houkaSend({ reply:
+          (route61.resume ? resumePrefix61('reminder', me) : '') +
+          `لسه ما سجلتش التذكير عشان ما أخترعش معاد من عندي ⏰ ${ask61}`,
+          reminder: { created:false, resumed:!!route61.resume } });
+      }
+      const rem50 = parseHoukaReminder50(route61.reminderText || lastMsg.text);
       const callNote50 = rem50.wantsCall
         ? ' بس خليك عارف: أنا ما أقدرش أعمل مكالمة تليفون حقيقية؛ اللي بيوصلك إشعار من زرعة على شاشة الموبايل في المعاد، ولو مفعّل إشعارات الشاشة هيظهر حتى والتطبيق مقفول.'
         : '';
@@ -2991,7 +3277,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         reminder: { created: true, text: rem50.thing, at: rem50.at } });
     }
     // v50: سؤال افتراضي/عن القدرة لأي خدمة = شرح وسؤال، مش تنفيذ
-    if (lastMsg.role === 'user' &&
+    if (route61 && route61.target === 'general' &&
         (/لو\s+(قولتلك|قلتلك|طلبت منك|سألتك|سالتك)/.test(lastMsg.text) ||
          /(هتعمل|هتقدر تعمل|تقدر تعمل|ينفع تعمل)\s*(دا|ده|كده|كدا)?\s*[؟?]?\s*$/.test(lastMsg.text.trim()))) {
       return houkaSend({ reply:
@@ -3002,43 +3288,37 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     // v48: صور حقيقية / تصميم / CV — قبل الرد النصي العادي
     if (lastMsg.role === 'user') {
       const txt48 = lastMsg.text;
-      const prevAssistant48 = [...history].reverse().find(m => m.role === 'assistant');
-      const recentUser52 = history.filter(m=>m.role==='user').slice(-6).map(m=>m.text).join('\n');
-      const cvContext52 = /سي\s*في|سيرة ذاتية|سيره ذاتيه|\bcv\b|resume/i.test(recentUser52) ||
-        (prevAssistant48 && /(أصمم لك CV|اصمم لك CV|نصمم الـCV|معاينة الـCV)/.test(prevAssistant48.text));
-      const cvInterviewActive54 = !!(prevAssistant48 && /الخطوة\s*[0-9٠-٩]+\s*من\s*9|مراجعة قبل الإنشاء|معاينة الـCV/.test(prevAssistant48.text));
-      const cvIntent48 = /سي\s*في|سيرة ذاتية|سيره ذاتيه|\bcv\b|resume/i.test(txt48) ||
-        (cvInterviewActive54 && !/(صمم.*(بوستر|تصميم|إعلان)|ابعت.*صورة|وريني|فكرني|مبيد)/.test(txt48)) ||
-        (cvContext52 && /(تعليم|جامعة|كلية|خريج|خبرة|تدريب|مهارات|مهارة|لغات|شهادات|دورات|إيميل|ايميل|وظيفة|ضيف|غير|عدل|مشروع)/.test(txt48));
-      if (cvIntent48) {
+      // v61: الموجّه هو اللي يقرر ده إجابة CV ولا موضوع تاني
+      if (route61 && route61.target === 'cv') {
         // v54: مقابلة ATS موجّهة خطوة بخطوة + مراجعة نواقص قبل أي إنشاء
-        const flow54 = cvInterviewReply54(history, me);
+        const flow54 = cvInterviewReply54(route61.reask ? history.slice(0,-1) : history, me);
+        const pre61 = route61.resume ? resumePrefix61('cv', me) : '';
         if (flow54.action !== 'generate') {
-          return houkaSend({ reply: flow54.reply,
+          return houkaSend({ reply: pre61 + flow54.reply,
             cv: { needsInfo:true, interview:true, stage:(flow54.parsed.missingStages[0]||{}).key || 'review',
               missing:flow54.parsed.missing, gaps:cvGaps54(flow54.parsed) } });
         }
         const made = await makeCv48(history, me);
-        return houkaSend({ reply:
+        return houkaSend({ reply: pre61 +
           `عملت لك الـCV بنظام ATS يا ${userTitle(me)} 📄✨ عمود واحد وعناوين قياسية وكلمات مفتاحية من بياناتك، في صفحة A4 واحدة. دي معاينة الـCV، وتقدر تنزله Word أو تحفظه PDF من زرار الطباعة.\n` +
           (made.gaps && made.gaps.length ? `ملاحظات تقويه أكتر لو زودتها: ${made.gaps.join(' ')} \n` : '') +
           `راجع الاسم والموبايل والإيميل والتواريخ كويس قبل ما تبعته لأي جهة، وقولي أي تعديل وأنا أحدّثه.`,
           cv: made });
       }
-      const designIntent52 = isDesignRequest52(txt48) || isDesignContinuation52(txt48, history);
-      if (designIntent52) {
-        const brief52 = collectDesignBrief52(history);
+      if (route61 && route61.target === 'design') {
+        const brief52 = collectDesignBrief52(route61.reask ? history.slice(0,-1) : history);
+        const pre61 = route61.resume ? resumePrefix61('design', me) : '';
         if (!brief52 || !brief52.title) {
-          return houkaSend({ reply:
+          return houkaSend({ reply: pre61 +
             `تمام يا ${userTitle(me)} 🎨 أنا هصممه بنفسي هنا، بس مش هاخد كلام عابر وأعمله عنوان. ` +
             (brief52 && brief52.strayTitle ? `«${brief52.strayTitle}» دي باينها مكان/كلمة تأكيد مش اسم تصميم، فمش هستخدمها كعنوان. ` : '') +
             `قولي الاسم أو النص الأساسي اللي يظهر كبير على التصميم بالظبط، وغرضه إيه ولمين؟ ` +
             `مثال: «الرضا للمحمول، إعلان محل لعملاء المنطقة، استوري أحمر». ولو تحب أقترح عليك ٣ مفاهيم بعد ما تقولي الاسم والغرض.`,
             designBrief:{ needsInfo:true, missing:['title','purpose','audience'] } });
         }
-        if (brief52.needsConcept) {
+        if (brief52.needsConcept || route61.reask) {
           const concepts54 = designConcepts54(brief52);
-          return houkaSend({ reply:
+          return houkaSend({ reply: pre61 +
             `فهمت البريف يا ${userTitle(me)} 🎨 العنوان «${brief52.title}»${brief52.subtitle ? ' والسطر «' + brief52.subtitle + '»' : ''}، نوعه ${brief52.type.label}. ` +
             `قبل ما أنفذ، دي ٣ مفاهيم مرتبة بأساسيات التصميم (تسلسل بصري وتباين ومحاذاة ومساحات وخط واضح):\n\n` +
             concepts54.map(c=>`مفهوم ${c.n} — ${c.name}: ${c.layout}. ${c.why}. الألوان: ${c.palette}.`).join('\n') +
@@ -3046,13 +3326,13 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
             designBrief:{ needsInfo:true, concepts:concepts54, title:brief52.title } });
         }
         if (brief52.askFirst) {
-          return houkaSend({ reply:
+          return houkaSend({ reply: pre61 +
             `تمام يا ${userTitle(me)} 🎨 جمعت من كلامك: «${brief52.title}»${brief52.subtitle ? ' وتحته «' + brief52.subtitle + '»' : ''}، ` +
             `ألوان ${brief52.color.name}، مقاس ${brief52.size.sizeName}. لو تمام قول «نفذ»، أو عدّل أي حاجة وأنا أصمم على طول.`,
             designBrief:{ needsInfo:true, title:brief52.title } });
         }
         const design = await makeDesign48(brief52.briefText, me.id, brief52.briefText);
-        return houkaSend({ reply:
+        return houkaSend({ reply: pre61 +
           `صممته لك بنفسي يا ${userTitle(me)} 🎨 «${brief52.title}»${brief52.subtitle ? ' وتحته «' + brief52.subtitle + '»' : ''}، ` +
           `بألوان ${brief52.color.name} ومقاس ${brief52.size.sizeName}${brief52.concept ? '، مفهوم ' + brief52.concept : ''}. ` +
           `رتبته بتسلسل بصري واضح: العنوان أكبر حاجة، بعده السطر/الخدمات، وبعده التواصل، بتباين ومحاذاة ومساحات مريحة. دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. ` +
@@ -3060,8 +3340,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           design, images:[{ url:design.previewUrl, fullUrl:design.previewUrl, downloadUrl:design.downloadUrl,
             title:design.title, sourceUrl:'', sourceName:'حوكا AI', license:'', credit:'' }] });
       }
-      const imageIntent48 = isImageRequest49(txt48);
-      if (imageIntent48) {
+      if (route61 && route61.target === 'image') {
         const images = await searchImages48(txt48);
         const { label } = imageQuery48(txt48);
         if (images.length) {
@@ -3084,6 +3363,15 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'افهم النية قبل التنفيذ: السؤال الافتراضي أو عن القدرة زي «لو قولتلك... هتعمل دا؟» أو «تقدر تعمل كذا؟» من غير تفاصيل كاملة، جاوب عليه كسؤال واشرح تقدر تعمل إيه واسأل عن التفاصيل، وما تعتبرهوش طلبًا فعليًا ولا تدّعي إنك نفذت حاجة. ما تخترعش تاريخ أو ساعة أو معلومة ناقصة؛ لو الطلب ناقص اسأل عن الناقص بس. ' +
       'إنت تقدر تتكلم صوت: المستخدم يقدر يبعت لك ريكورد وإنت بترد عليه بريكورد صوت، فممنوع تقول إنك مساعد كتابي أو ما تقدرش تتكلم بصوت. ' +
       'إنت بنفسك بتجمع البيانات عبر المحادثة وبتصمم البوستر والـCV والصورة هنا في الشات زي أي ذكاء اصطناعي ذكي. في الـCV: اعمله بنظام ATS وبمقابلة موجّهة خطوة بخطوة قبل أي إنشاء؛ اشرح بنفسك الـCV الصحيح بيتكتب فيه إيه، واسأل عن الوظيفة المستهدفة وكلمات إعلانها والتواصل والتعليم والخبرة والمشاريع والمهارات واللغات والشهادات والإنجازات، واقترح كلمات مفتاحية وأفكار إنجازات بأرقام من غير اختراع، وراجع النواقص مع المستخدم، وبعد تأكيده بس ولّد A4 صفحة واحدة PDF/Word. في التصميمات: افهم أساسيات كل نوع تصميم وطبق التسلسل البصري والتباين والمحاذاة والمساحات والخطوط ونظرية الألوان والغرض والجمهور، واسأل توضيح واقترح مفاهيم لما البريف ناقص، وممنوع تستخدم كلام عابر زي مكان أو كلمة تأكيد كعنوان. ممنوع تمامًا تقول إن النظام هو اللي بيبعت، أو إنك ما تقدرش تصمم، أو تحوّله على Canva/كانفا أو أي برنامج خارجي. لو طلب صورة، إنت بتدور وتبعت الصورة نفسها في الشات، وممنوع تبعت رابط بحث جوجل بدل الصورة. ' +
+      'فصل المواضيع: المستخدم يقدر يغير الموضوع في أي وقت حتى لو كنتوا في نص CV أو بوستر أو تذكير؛ جاوب الموضوع الجديد على طول وما ترجعوش للموضوع القديم غصب عنه ولا تعتبر كلامه إجابة لخطوة قديمة. ذاكرتك لكل اللي فات محفوظة، ولو قال «كمل» ارجع لنفس النقطة. ' +
+      (route61 && route61.state.pausedList.length
+        ? 'فيه موضوع موقوف مؤقتًا ومحفوظ: ' + route61.state.pausedList.map(k=>FLOW61[k].label).join(' و') +
+          '؛ ما تفرضش الرجوع له، بس لو المستخدم لمح له افتكره. '
+        : '') +
+      (route61 && route61.pauseActive
+        ? 'المستخدم لسه مغير الموضوع دلوقتي من ' + FLOW61[route61.pauseActive].label +
+          '؛ ركز في طلبه الجديد بس، والنظام هيضيف ملحوظة الإيقاف المؤقت في آخر ردك فما تكررهاش. '
+        : '') +
       'اسم المستخدم الحالي: ' + me.name + '، وصفته: ' + (roleLabel(me) || 'غير محددة بعد') + '.' +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
