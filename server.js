@@ -1198,16 +1198,20 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const call = db.calls.find(c => c.id === String(b.callId || '') && (c.from === me.id || c.to === me.id));
     if (!call) return sendJson(res, 404, { error: 'المكالمة مش موجودة أو خلصت' });
     const type = String(b.type || '');
-    if (!['answer', 'ice', 'end', 'reject'].includes(type))
+    if (!['answer', 'offer', 'ice', 'end', 'reject'].includes(type))
       return sendJson(res, 400, { error: 'إشارة مكالمة مش معروفة' });
     if (type === 'answer') {
-      if (call.to !== me.id || !b.data || !b.data.sdp) return sendJson(res, 400, { error: 'الرد على المكالمة مش سليم' });
+      if (!b.data || !b.data.sdp) return sendJson(res, 400, { error: 'الرد على المكالمة مش سليم' });
       call.status = 'active';
+    }
+    if (type === 'offer') { // ICE restart / renegotiation from either side
+      if (!b.data || !b.data.sdp) return sendJson(res, 400, { error: 'إشارة المكالمة مش سليمة' });
+      if (call.status === 'ringing') call.status = 'active';
     }
     if (type === 'reject') call.status = 'rejected';
     if (type === 'end') call.status = 'ended';
     const sig = { id: uid(), from: me.id, type,
-      data: type === 'answer' ? { type: 'answer', sdp: String(b.data.sdp).slice(0, 60000) }
+      data: (type === 'answer' || type === 'offer') ? { type, sdp: String(b.data.sdp).slice(0, 60000) }
         : type === 'ice' ? (b.data && typeof b.data === 'object' ? b.data : null) : null,
       at: Date.now() };
     call.signals.push(sig);
