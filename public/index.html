@@ -6,17 +6,17 @@
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
 <script>
-/* v37 force-update: clear old service workers/caches once, reload fresh */
+/* v38 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='37';
+  var V='38';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=37(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','37'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=38(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','38'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=37">
+<link rel="manifest" href="/manifest.json?v=38">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -447,7 +447,7 @@ body.chat-open header.top,body.chat-open nav.bottom{display:none!important}
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=37"></script>
-<script src="/app.js?v=37"></script>
+<script src="/data.js?v=38"></script>
+<script src="/app.js?v=38"></script>
 </body>
 </html>
