@@ -15,7 +15,7 @@ const PUB = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
-let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null };
+let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
 
@@ -58,12 +58,12 @@ async function loadDb() {
     await neonQuery('CREATE TABLE IF NOT EXISTS zar3a_store(k text PRIMARY KEY, v jsonb NOT NULL)');
     const d = await neonQuery("SELECT v FROM zar3a_store WHERE k = 'db'");
     const row = d.rows && d.rows[0];
-    if (row && row.v) db = Object.assign({ users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null },
+    if (row && row.v) db = Object.assign({ users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null },
       typeof row.v === 'string' ? JSON.parse(row.v) : row.v);
   } else {
     try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) {}
   }
-  for (const k of ['users','plans','reports','notes','friends','chats','calls','chatUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
+  for (const k of ['users','plans','reports','notes','friends','chats','calls','chatUploads','cvUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
   for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; if (!Array.isArray(m.deletedFor)) m.deletedFor = []; if (m.deletedAll === undefined) m.deletedAll = false; }
   if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
   const owner = db.users.find(u => u.username === 'mahmoudreda1');
@@ -131,7 +131,8 @@ const isFounder = u => !!u && u.id === founderId();
 const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', isOwner: isOwner(u), isFounder: isFounder(u),
-  hasRecovery: !!u.recoveryHash, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, created: u.created || null });
+  hasRecovery: !!u.recoveryHash,
+  cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, created: u.created || null });
 const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
   reports: db.reports.filter(x => x.owner === u.id).length,
   notes: db.notes.filter(x => x.owner === u.id).length,
@@ -812,6 +813,74 @@ async function api(req, res, url) {
     save();
     return sendJson(res, 200, { user: pubUser(me), counts: countsFor(me) });
   }
+  // ----- السيرة الذاتية CV -----
+  if (p === '/api/profile/cv/chunk' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const total = Math.floor(Number(b.total)), index = Math.floor(Number(b.index));
+    const chunk = String(b.chunk || '');
+    if (!(total >= 1 && total <= 16) || !(index >= 0 && index < total) || !chunk || chunk.length > 1.2e6)
+      return sendJson(res, 400, { error: 'جزء رفع السيرة الذاتية مش سليم، جرّب تاني' });
+    db.cvUploads = db.cvUploads.filter(x => Date.now() - x.at < 3600e3);
+    let up = b.uploadId ? db.cvUploads.find(x => x.id === String(b.uploadId) && x.owner === me.id) : null;
+    if (!up) { up = { id: uid(), owner: me.id, total, chunks: new Array(total).fill(null), at: Date.now() }; db.cvUploads.push(up); }
+    if (up.total !== total) return sendJson(res, 400, { error: 'الرفع اتلخبط، جرّب تاني' });
+    up.chunks[index] = chunk; up.at = Date.now(); save();
+    return sendJson(res, 200, { uploadId: up.id, received: up.chunks.filter(c => c !== null).length, total });
+  }
+  if (p === '/api/profile/cv' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    let dataUrl = String(b.dataUrl || '');
+    if (!dataUrl && b.uploadId) {
+      const up = db.cvUploads.find(x => x.id === String(b.uploadId) && x.owner === me.id);
+      if (!up || up.chunks.some(c => typeof c !== 'string')) return sendJson(res, 400, { error: 'رفع السيرة الذاتية ما كملش، جرّب تاني' });
+      dataUrl = up.chunks.join(''); db.cvUploads = db.cvUploads.filter(x => x !== up);
+    }
+    const name = String(b.name || 'cv.pdf').replace(/[\\/:*?"<>|]/g, '_').slice(0, 140);
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    const mimes = { pdf: 'application/pdf', doc: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+    if (!mimes[ext]) return sendJson(res, 400, { error: 'السيرة الذاتية لازم تبقى PDF أو Word (doc/docx)' });
+    const m = /^data:([^;,]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.replace(/\s/g, ''));
+    if (!m) return sendJson(res, 400, { error: 'ملف السيرة الذاتية مش سليم، جرّب ملف تاني' });
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 5e6) return sendJson(res, 413, { error: 'السيرة الذاتية كبيرة أوي، الحد ٥ ميجا' });
+    if (buf.length < 100) return sendJson(res, 400, { error: 'الملف فاضي أو ناقص' });
+    const magicOk = ext === 'pdf' ? buf.subarray(0, 4).toString() === '%PDF'
+      : ext === 'docx' ? (buf[0] === 0x50 && buf[1] === 0x4b)
+      : buf.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]));
+    if (!magicOk) return sendJson(res, 400, { error: 'الملف مش ' + ext.toUpperCase() + ' حقيقي، جرّب ملف تاني' });
+    me.cv = { name, mime: mimes[ext], size: buf.length, at: Date.now(),
+      public: b.public !== false, data: m[2] };
+    save();
+    return sendJson(res, 200, { cv: { name: me.cv.name, size: me.cv.size, at: me.cv.at, public: me.cv.public } });
+  }
+  if (p === '/api/profile/cv/visibility' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    if (!me.cv) return sendJson(res, 404, { error: 'مفيش سيرة ذاتية مرفوعة' });
+    me.cv.public = b.public === true; save();
+    return sendJson(res, 200, { cv: { name: me.cv.name, size: me.cv.size, at: me.cv.at, public: me.cv.public } });
+  }
+  if (p === '/api/profile/cv' && method === 'DELETE') {
+    if (needAuth()) return;
+    me.cv = null; save();
+    return sendJson(res, 200, { ok: true });
+  }
+  const cvMatch = /^\/api\/users\/([a-z0-9_.-]+)\/cv$/i.exec(p);
+  if (cvMatch && method === 'GET') {
+    if (needAuth()) return;
+    const u = db.users.find(x => x.username === decodeURIComponent(cvMatch[1]).toLowerCase());
+    if (!u || !u.cv) return sendJson(res, 404, { error: 'مفيش سيرة ذاتية للمستخدم ده' });
+    if (!u.cv.public && u.id !== me.id) return sendJson(res, 403, { error: 'صاحب الحساب مخبي سيرته الذاتية' });
+    const buf = Buffer.from(u.cv.data, 'base64');
+    const dl = url.searchParams.get('download') === '1';
+    res.writeHead(200, { 'Content-Type': u.cv.mime, 'Content-Length': buf.length,
+      'Content-Disposition': (dl ? 'attachment' : 'inline') + "; filename*=UTF-8''" + encodeURIComponent(u.cv.name),
+      'Cache-Control': 'private, no-store' });
+    return res.end(buf);
+  }
   if (p === '/api/profile/password' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
@@ -995,6 +1064,33 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const list = db.users.filter(u => u.id !== me.id && (u.username.includes(q) || u.name.toLowerCase().includes(q)))
       .slice(0, 20).map(u => ({ username: u.username, name: u.name, bio: u.bio || '', photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', isFounder: isFounder(u) }));
     return sendJson(res, 200, { users: list });
+  }
+  // بروفايل مستخدم تاني (من الشات/الرسايل/الأصدقاء/الاقتراحات) — من غير موبايل أو بيانات حساسة
+  const profMatch = /^\/api\/users\/([a-z0-9_.-]+)\/profile$/i.exec(p);
+  if (profMatch && method === 'GET') {
+    if (needAuth()) return;
+    const u = db.users.find(x => x.username === decodeURIComponent(profMatch[1]).toLowerCase());
+    if (!u) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
+    let status = u.id === me.id ? 'self' : 'none', since = null;
+    for (const f of db.friends) {
+      if (!((f.a === me.id && f.b === u.id) || (f.a === u.id && f.b === me.id))) continue;
+      if (f.status === 'accepted') { status = 'friend'; since = f.since || null; }
+      else if (f.status === 'pending') status = f.a === me.id ? 'pending_sent' : 'pending_received';
+    }
+    const myFriends = new Set(db.friends.filter(f => f.status === 'accepted' && (f.a === me.id || f.b === me.id))
+      .map(f => f.a === me.id ? f.b : f.a));
+    let mutual = 0;
+    for (const f of db.friends) {
+      if (f.status !== 'accepted' || (f.a !== u.id && f.b !== u.id)) continue;
+      if (myFriends.has(f.a === u.id ? f.b : f.a)) mutual++;
+    }
+    return sendJson(res, 200, { profile: {
+      username: u.username, name: u.name, photo: u.photo || '',
+      specialisation: u.specialisation || '', governorate: u.governorate || '',
+      bio: u.bio || '', isFounder: isFounder(u), status, since, mutual,
+      cv: (u.cv && (u.cv.public || u.id === me.id)) ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null,
+      online: !!(u.lastActive && Date.now() - u.lastActive < 120000),
+      lastActive: u.lastActive || null, joined: u.created || null } });
   }
   if (p === '/api/friends' && method === 'GET') {
     if (needAuth()) return;
