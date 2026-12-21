@@ -2393,7 +2393,7 @@ SECTIONS.houka = function () {
     const wait = add('حوكا بيفكر… 🌱', false);
     try {
       const d = await api('/api/houka', { method:'POST', body:{
-        messages: houkaHistory.slice(-12).map(m=>({role:m.role,text:m.text})),
+        messages: houkaHistory.slice(-30).map(m=>({role:m.role,text:m.text})),
         wantVoice: !!(houkaVoiceMode || fromVoice) } });
       const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null,
         voice:d.voice || null, autoplayVoice: !!(houkaVoiceMode || fromVoice) };
@@ -2441,7 +2441,7 @@ SECTIONS.houka = function () {
       const data = await blobToB64(blob);
       const mime = String(blob.type || 'audio/webm').split(';')[0];
       const d = await api('/api/houka', { method:'POST', body:{
-        messages: houkaHistory.slice(-12).map(m=>({role:m.role,text:m.text})),
+        messages: houkaHistory.slice(-30).map(m=>({role:m.role,text:m.text})),
         audio:{ data, mime, duration }, wantVoice:true } });
       // النص المفرّغ للسياق الداخلي بس — اللي ظاهر للمستخدم هو الريكورد
       houkaHistory.push({ role:'user', text:d.userTranscript || '(ريكورد صوت)',
@@ -4540,7 +4540,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '53' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '54' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4552,7 +4552,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=53', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=54', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
