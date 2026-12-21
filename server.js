@@ -421,10 +421,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '40' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '41' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '40' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '41' });
     res.end(data);
   });
 }
@@ -835,8 +835,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 40 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 40, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 41 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 41, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -1219,15 +1219,21 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     }
     const myFriends = new Set(db.friends.filter(f => f.status === 'accepted' && (f.a === me.id || f.b === me.id))
       .map(f => f.a === me.id ? f.b : f.a));
-    let mutual = 0;
+    const mutualFriends = [];
     for (const f of db.friends) {
       if (f.status !== 'accepted' || (f.a !== u.id && f.b !== u.id)) continue;
-      if (myFriends.has(f.a === u.id ? f.b : f.a)) mutual++;
+      const otherId = f.a === u.id ? f.b : f.a;
+      if (!myFriends.has(otherId)) continue;
+      const m = db.users.find(x => x.id === otherId);
+      if (m) mutualFriends.push({ username: m.username, name: m.name, ...publicIdentity(m),
+        photo: m.photo || '', specialisation: m.specialisation || '', governorate: m.governorate || '',
+        isFounder: isFounder(m), online: !!(m.lastActive && Date.now() - m.lastActive < 120000) });
     }
+    const friendCount = db.friends.filter(f => f.status === 'accepted' && (f.a === u.id || f.b === u.id)).length;
     return sendJson(res, 200, { profile: {
       username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '',
       specialisation: u.specialisation || '', governorate: u.governorate || '',
-      bio: u.bio || '', isFounder: isFounder(u), status, since, mutual,
+      bio: u.bio || '', isFounder: isFounder(u), status, since, mutual: mutualFriends.length, mutualFriends, friendCount,
       cv: (u.cv && (u.cv.public || u.id === me.id)) ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null,
       online: !!(u.lastActive && Date.now() - u.lastActive < 120000),
       lastActive: u.lastActive || null, joined: u.created || null } });
