@@ -468,10 +468,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '48' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '49' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '48' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '49' });
     res.end(data);
   });
 }
@@ -889,15 +889,56 @@ const IMG_WORDS48 = [
   [/فلفل/,'pepper plant'],[/موالح|برتقال/,'orange citrus tree'],[/ليمون/,'lemon tree'],[/زيتون/,'olive tree'],
   [/قطن/,'cotton plant field'],[/فول/,'faba bean plant'],[/ثوم/,'garlic plant'],[/جزر/,'carrot plant'],
   [/خس/,'lettuce plant'],[/كوسة|كوسه/,'zucchini plant'],[/باذنجان|بتنجان/,'eggplant plant'],
-  [/تفاح/,'apple tree fruit'],[/موز/,'banana plant'],[/ورد|ورود/,'roses flowers'],[/عباد الشمس/,'sunflower field'],
+  [/تفاح/,'apple tree fruit'],[/موز/,'banana plant'],[/وردة|ورده|ورد|ورود/,'red rose flower close up'],[/عباد الشمس/,'sunflower field'],
   [/صوب|صوبة|بيوت محمية/,'greenhouse plants'],[/ري بالتنقيط|تنقيط/,'drip irrigation'],[/جرار/,'tractor farm'],
-  [/مزرعة|مزارع/,'farm field'],[/محصول|زرع|نبات/,'green crop field']
+  [/مزرعة|مزارع/,'farm field'],[/محصول|زرع|نبات/,'green crop field'],
+  [/قطة|قطه|قطط/,'cat'],[/كلب|كلاب/,'dog'],[/حصان|خيل/,'horse'],[/بقرة|بقره|أبقار/,'cow'],
+  [/جاموس/,'water buffalo'],[/غنم|خروف|خرفان/,'sheep'],[/ماعز|معزة/,'goat'],[/دجاج|فراخ|فرخة/,'chicken hen'],
+  [/بطة|بطه|بط/,'duck'],[/حمام|حمامة/,'pigeon dove'],[/عصفور|طائر|طيور/,'bird'],[/أسد/,'lion'],
+  [/نمر/,'tiger'],[/فيل/,'elephant'],[/جمل/,'camel'],[/أرنب|ارنب/,'rabbit'],[/فراشة|فراشه/,'butterfly'],
+  [/بحر|شاطئ|شاطيء/,'sea beach'],[/نهر|النيل/,'river nile'],[/جبل|جبال/,'mountain'],[/صحراء|صحرا/,'desert'],
+  [/شجرة|شجره|أشجار/,'tree'],[/زهرة|زهره|أزهار|ازهار/,'flowers'],[/ياسمين/,'jasmine flowers'],
+  [/سيارة|سياره|عربية|عربيه/,'car'],[/موتوسيكل|دراجة نارية/,'motorcycle'],[/طيارة|طياره|طائرة/,'airplane'],
+  [/سفينة|سفينه|مركب/,'ship boat'],[/بيت|منزل/,'house'],[/مسجد|جامع/,'mosque'],[/كنيسة|كنيسه/,'church'],
+  [/أهرامات|اهرامات|هرم/,'pyramids egypt'],[/برج إيفل|برج ايفل/,'eiffel tower'],[/برج/,'tower'],
+  [/قمر/,'moon'],[/شمس|غروب|شروق/,'sunset sun'],[/نجوم|نجمة/,'stars night sky'],[/مطر/,'rain'],
+  [/ثلج|تلج/,'snow'],[/قهوة|قهوه/,'coffee cup'],[/شاي/,'tea cup'],[/عسل/,'honey'],
+  [/خبز|عيش/,'bread'],[/كيك|تورتة|تورته/,'cake'],[/آيس كريم|ايس كريم/,'ice cream']
 ];
+const IMG_COLORS49 = [[/أحمر|احمر|حمراء|حمرا/,'red'],[/أبيض|ابيض|بيضاء|بيضا/,'white'],
+  [/أصفر|اصفر|صفراء|صفرا/,'yellow'],[/وردي|بينك/,'pink'],[/بنفسجي|موف/,'purple'],
+  [/برتقالي/,'orange'],[/أزرق|ازرق|زرقاء|زرقا/,'blue'],[/أخضر|اخضر|خضراء|خضرا/,'green'],
+  [/أسود|اسود|سوداء|سودا/,'black'],[/ذهبي|دهبي/,'golden']];
+// أي طلب صورة لأي موضوع وبأي صياغة مصرية — مش الورد بس
+function isImageRequest49(text) {
+  const t = String(text || '').trim();
+  if (!t) return false;
+  if (/(صمم|اعمل|ارسم).{0,30}(بوستر|تصميم|لوجو)/.test(t)) return false; // تصميم مش بحث صورة
+  const hasImgWord = /(الصورة|الصوره|صورة|صوره|صور|صورتين|image|photo|picture)/i.test(t);
+  const sendVerb = /(ابعت|تبعت|ابعتي|هات|جيب|وريني|ورّيني|فرجني|دور|ابحث|نزّل|نزل|حمّل|حمل|لقيت|send|show)/i.test(t);
+  const wantSee = /(عايز|عاوز|نفسي|حابب|أحب|احب)\s+(أشوف|اشوف|شوف)/.test(t);
+  // حاجات مش صور: لينك/أغنية/فيديو/رقم/سعر/نص... دي يرد عليها عادي
+  const notImage = /(لينك|رابط|أغنية|اغنية|أغاني|اغاني|فيديو|يوتيوب|رقم|عنوان|سعر|بكام|وصفة|وصفه|نكتة|نكته|قصة|قصه|دعاء|حديث|آية|ايه قرآنية|خبر|أخبار|طقس|وظيفة|وظيفه|مبيد|علاج|جرعة|ملف|رسالة|رساله|كلام حلو|شعر|قصيدة)/.test(t);
+  if (hasImgWord && (sendVerb || wantSee || /^(الصورة|الصوره|صورة|صوره|صور)\s/.test(t) || /(شكل|عامل)/.test(t))) return true;
+  if (wantSee && !notImage) return true;                    // «عايز أشوف قطة / بحر / أي حاجة»
+  if (/(وريني|ورّيني|فرجني)/.test(t) && !notImage) return true; // «وريني حصان»
+  if (/(ابعتلي|ابعت لي|تبعتلي|تبعت لي|هاتلي|هات لي|جيبلي|جيب لي)/.test(t) && !notImage &&
+      !/(سي\s*في|سيرة|بوستر|تصميم)/.test(t)) {
+    // «ابعتلي قطة/وردة/بحر...» من غير كلمة صورة: الموضوع قصير ومش طلب معلومة
+    const rest = t.replace(/ابعتلي|ابعت لي|تبعتلي|تبعت لي|هاتلي|هات لي|جيبلي|جيب لي|ممكن|طيب|لو سمحت|من فضلك|مثلا|مثلًا/g,' ').trim();
+    if (rest && rest.split(/\s+/).length <= 6 && !/(إيه|ايه|ازاي|إزاي|ليه|امتى|إمتى|فين|مين|كام|هل)/.test(rest)) return true;
+  }
+  return false;
+}
 function imageQuery48(text) {
   let q = String(text || '').replace(/[؟?!.,،]/g,' ')
-    .replace(/ابعتلي|ابعت لي|ابعتي|ابعت|هاتلي|هات لي|هات|جيبلي|جيب|وريني|ورّيني|عايز|عاوز|لو سمحت|من فضلك|صورة|صور|صوره|image|photo|picture|دور على|دورلي|ابحث عن|ابحث|شكل/g,' ')
+    .replace(/ابعتلي|ابعت لي|ابعتي|ابعت|تبعتلي|تبعت لي|تبعت|هاتلي|هات لي|هات|جيبلي|جيب|وريني|ورّيني|فرجني|عايز أشوف|عاوز أشوف|نفسي أشوف|عايز|عاوز|ممكن|طيب|مثلا|مثلًا|شكلها|شكله|حلوة|حلو|لو سمحت|من فضلك|الصورة|الصوره|صورة|صوره|صور|image|photo|picture|send me|show me|دور على|دورلي|ابحث عن|ابحث|شكل/g,' ')
+    .replace(/(^|\s)(لي|ليا|على|عن|من|a|an|of|the)(?=\s|$)/g,' ')
     .replace(/\s+/g,' ').trim();
-  for (const [re,en] of IMG_WORDS48) if (re.test(text)) return { query: en, label: q || en };
+  const color = (IMG_COLORS49.find(([re]) => re.test(text)) || [])[1] || '';
+  for (const [re,en] of IMG_WORDS48) if (re.test(text))
+    return { query: (color && !en.includes(color) ? color + ' ' : '') + en, label: q || en };
+  // أي موضوع تاني: نبحث باسمه زي ما هو
   return { query: q || String(text || '').trim(), label: q || String(text || '').trim() };
 }
 function cleanImgUrl48(u){ try { const x=new URL(u); x.search=''; return x.href; } catch { return ''; } }
@@ -971,10 +1012,13 @@ async function searchImages48(text) {
   return out;
 }
 function designText48(text) {
-  const quoted = String(text || '').match(/[«"“]([^»"”]{2,120})[»"”]/);
+  const t0 = String(text || '');
+  const quoted = t0.match(/[«"“]([^»"”]{2,120})[»"”]/);
   if (quoted) return quoted[1].trim();
-  let t = String(text || '')
-    .replace(/صمملي|صمم لي|صمم|اعملي|اعمل لي|اعمل|ارسملي|ارسم|بوستر|تصميم|صورة|صوره|لوجو|إعلان|اعلان|عن|لـ|ليا|لو سمحت|من فضلك/g,' ')
+  const exact = t0.match(/(?:مكتوب\s+(?:فيه|فيها|عليه|عليها)|النص(?:\s+بالظبط)?|العنوان|عنوانه|اسمه|اسمها)\s*[:：]?\s*([^\n،,؛;]+)/);
+  if (exact) return exact[1].replace(/\s*(?:باللون|لونه|ألوانه|الوانه|مقاسه|حجمه|للسوشيال|للطباعة).*$/,'').trim().slice(0,120);
+  let t = t0
+    .replace(/صمملي|صمم لي|صمم|اعملي|اعمل لي|اعمل|ارسملي|ارسم|بوستر|تصميم|صورة|صوره|لوجو|إعلان|اعلان|لو سمحت|من فضلك/g,' ')
     .replace(/\s+/g,' ').trim();
   return (t || 'زرعة').slice(0,120);
 }
@@ -984,32 +1028,85 @@ function wrapLines48(text, per) {
   if (line) lines.push(line);
   return lines.slice(0,5);
 }
-function designSvg48(prompt) {
-  const title = designText48(prompt);
-  const lines = wrapLines48(title, 18);
-  const tspans = lines.map((l,i)=>`<tspan x="540" dy="${i?92:0}">${xmlEsc48(l)}</tspan>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14532F"/><stop offset="1" stop-color="#0B3520"/></linearGradient>
-<radialGradient id="sun" cx="50%" cy="38%" r="55%"><stop offset="0" stop-color="#D9A228" stop-opacity=".55"/><stop offset="1" stop-color="#D9A228" stop-opacity="0"/></radialGradient></defs>
-<rect width="1080" height="1350" fill="url(#g)"/><rect width="1080" height="1350" fill="url(#sun)"/>
-<circle cx="540" cy="330" r="190" fill="#F7F3EA" opacity=".96"/><circle cx="540" cy="330" r="190" fill="none" stroke="#D9A228" stroke-width="10"/>
-<path d="M540 470 C540 390 540 330 540 270" stroke="#14532F" stroke-width="42" stroke-linecap="round"/>
-<path d="M540 300 C455 300 390 245 375 155 C470 160 535 205 540 300Z" fill="#14532F"/>
-<path d="M545 285 C620 285 675 240 690 165 C610 170 550 210 545 285Z" fill="#2E7D46"/>
-<text x="540" y="690" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="82" font-weight="900" fill="#F7F3EA">${tspans}</text>
-<rect x="390" y="${690 + lines.length*92 + 25}" width="300" height="10" rx="5" fill="#D9A228"/>
-<text x="540" y="1245" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="40" font-weight="700" fill="#F7F3EA">زرعة 🌱 معاك من أول ورقة لحد الحصاد</text>
-<text x="540" y="1305" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="30" fill="#E8D9A8">من تطوير مهندس محمود رضا</text>
+// v49: بريف التصميم — نفهم المعلومات والألوان والمقاس والغرض الأول، وبعدين نصمم منظم
+const DESIGN_COLORS49 = [
+  [/أخضر|اخضر|زيتي/, { bg:'#14532F', bg2:'#0B3520', fg:'#F7F3EA', accent:'#D9A228', name:'أخضر' }],
+  [/أحمر|احمر/, { bg:'#7F1D1D', bg2:'#450A0A', fg:'#FFF7ED', accent:'#F59E0B', name:'أحمر' }],
+  [/أزرق|ازرق|كحلي/, { bg:'#1E3A5F', bg2:'#0B1F3A', fg:'#EFF6FF', accent:'#38BDF8', name:'أزرق' }],
+  [/أسود|اسود/, { bg:'#1C1917', bg2:'#000000', fg:'#FAFAF9', accent:'#D9A228', name:'أسود' }],
+  [/أبيض|ابيض|كريمي|بيج/, { bg:'#F7F3EA', bg2:'#EFE6D2', fg:'#14532F', accent:'#B8860B', name:'كريمي' }],
+  [/وردي|بينك|روز/, { bg:'#831843', bg2:'#500724', fg:'#FFF1F2', accent:'#F9A8D4', name:'وردي' }],
+  [/بنفسجي|موف/, { bg:'#4C1D95', bg2:'#2E1065', fg:'#F5F3FF', accent:'#C4B5FD', name:'بنفسجي' }],
+  [/برتقالي/, { bg:'#9A3412', bg2:'#431407', fg:'#FFF7ED', accent:'#FDBA74', name:'برتقالي' }],
+  [/ذهبي|دهبي|أصفر|اصفر/, { bg:'#713F12', bg2:'#422006', fg:'#FEFCE8', accent:'#EAB308', name:'ذهبي' }]
+];
+function designBrief49(text) {
+  const t = String(text || '');
+  const title = designText48(t);
+  const sub = (t.match(/(?:تحته|تحتها|سطر تاني|سطر ثاني|وصف(?:ه|ها)?|شعار(?:ه|ها)?)\s*[:：]?\s*([^\n،,؛;]+)/) || [])[1] || '';
+  const contact = (t.match(/01[0-9]{9}/) || [])[0] || '';
+  const colors = DESIGN_COLORS49.filter(([re]) => re.test(t)).map(([,c]) => c);
+  let w = 1080, h = 1350, sizeName = 'بوست 4:5';
+  if (/ستوري|story|حالة واتساب/i.test(t)) { w = 1080; h = 1920; sizeName = 'ستوري 9:16'; }
+  else if (/مربع|انستجرام|إنستجرام|instagram/i.test(t)) { w = 1080; h = 1080; sizeName = 'مربع 1:1'; }
+  else if (/a4|طباعة|للطبع|ورقة/i.test(t)) { w = 1240; h = 1754; sizeName = 'A4 للطباعة'; }
+  else if (/غلاف|بانر|عرضي|يوتيوب/i.test(t)) { w = 1600; h = 900; sizeName = 'غلاف عرضي'; }
+  const purpose = (t.match(/(?:الغرض|عشان|لأجل|لاجل|هيتعلق|هيتنشر|للنشر|للمحل|للمزرعة|للمدرسة|للجامعة|للعيد|لرمضان|لافتتاح|لإعلان|لاعلان)\s*[:：]?\s*([^\n،,؛;]{0,60})/) || [])[1] || '';
+  const style = /رسمي|كلاسيك/.test(t) ? 'رسمي' : /مرح|شبابي|عصري|مودرن/.test(t) ? 'عصري' : /بسيط|هادي|مينيمال/.test(t) ? 'بسيط' : '';
+  const skip = /على طول|علي طول|من غير أسئلة|من غير اسئلة|اختار انت|اختار إنت|براحتك|زي ما تحب/.test(t);
+  const enough = skip || (colors.length > 0 && (purpose || style || sub || contact || /ستوري|مربع|a4|طباعة|غلاف|بانر/i.test(t)));
+  return { title, subtitle: sub.trim().slice(0,120), contact, colors, w, h, sizeName,
+    purpose: purpose.trim().slice(0,80), style, skip, enough };
+}
+function designSvg48(prompt, briefText) {
+  const b = designBrief49(briefText || prompt);
+  const pal = b.colors[0] || DESIGN_COLORS49[0][1];
+  const accent = (b.colors[1] && b.colors[1].accent) || pal.accent;
+  const W = b.w, H = b.h, cx = W / 2;
+  const lines = wrapLines48(b.title, W > H ? 24 : 16).slice(0,3);
+  const fs = lines.some(l => l.length > 14) || lines.length > 2 ? Math.round(W*0.062) : Math.round(W*0.078);
+  const lh = Math.round(fs * 1.35);
+  const titleY = Math.round(H * 0.46) - Math.round((lines.length - 1) * lh / 2);
+  const tspans = lines.map((l,i)=>`<tspan x="${cx}" dy="${i?lh:0}">${xmlEsc48(l)}</tspan>`).join('');
+  const subLines = b.subtitle ? wrapLines48(b.subtitle, 30).slice(0,2) : [];
+  const subY = titleY + lines.length * lh + Math.round(H*0.045);
+  const chip = b.purpose || b.style;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${pal.bg}"/><stop offset="1" stop-color="${pal.bg2}"/></linearGradient></defs>
+<rect width="${W}" height="${H}" fill="url(#g)"/>
+<circle cx="${W*0.92}" cy="${H*0.06}" r="${W*0.34}" fill="${accent}" opacity=".14"/>
+<circle cx="${W*0.04}" cy="${H*0.96}" r="${W*0.30}" fill="${accent}" opacity=".12"/>
+<rect x="44" y="44" width="${W-88}" height="${H-88}" rx="36" fill="none" stroke="${accent}" stroke-width="3" opacity=".85"/>
+<rect x="62" y="62" width="${W-124}" height="${H-124}" rx="28" fill="none" stroke="${pal.fg}" stroke-width="1.5" opacity=".35"/>
+<g transform="translate(${cx},${Math.round(H*0.20)})">
+<circle r="${Math.round(W*0.085)}" fill="${pal.fg}"/>
+<circle r="${Math.round(W*0.085)}" fill="none" stroke="${accent}" stroke-width="6"/>
+<path d="M0 ${Math.round(W*0.052)} C0 ${Math.round(W*0.01)} 0 ${-Math.round(W*0.02)} 0 ${-Math.round(W*0.042)}" stroke="${pal.bg}" stroke-width="${Math.round(W*0.016)}" stroke-linecap="round" fill="none"/>
+<path d="M0 ${-Math.round(W*0.03)} C${-Math.round(W*0.045)} ${-Math.round(W*0.03)} ${-Math.round(W*0.062)} ${-Math.round(W*0.055)} ${-Math.round(W*0.066)} ${-Math.round(W*0.085)} C${-Math.round(W*0.02)} ${-Math.round(W*0.082)} ${-Math.round(W*0.002)} ${-Math.round(W*0.062)} 0 ${-Math.round(W*0.03)}Z" fill="${pal.bg}"/>
+<path d="M2 ${-Math.round(W*0.036)} C${Math.round(W*0.038)} ${-Math.round(W*0.036)} ${Math.round(W*0.058)} ${-Math.round(W*0.056)} ${Math.round(W*0.062)} ${-Math.round(W*0.08)} C${Math.round(W*0.022)} ${-Math.round(W*0.078)} ${Math.round(W*0.004)} ${-Math.round(W*0.06)} 2 ${-Math.round(W*0.036)}Z" fill="${accent}"/>
+</g>
+<text x="${cx}" y="${titleY}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${fs}" font-weight="900" fill="${pal.fg}">${tspans}</text>
+<rect x="${cx-110}" y="${titleY + (lines.length-1)*lh + Math.round(fs*0.55)}" width="220" height="9" rx="4.5" fill="${accent}"/>
+${subLines.length ? `<text x="${cx}" y="${subY}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${Math.round(W*0.034)}" font-weight="600" fill="${pal.fg}" opacity=".92">${subLines.map((l,i)=>`<tspan x="${cx}" dy="${i?Math.round(W*0.05):0}">${xmlEsc48(l)}</tspan>`).join('')}</text>` : ''}
+${chip ? `<g><rect x="${cx-190}" y="${Math.round(H*0.80)}" width="380" height="64" rx="32" fill="${accent}"/><text x="${cx}" y="${Math.round(H*0.80)+43}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="32" font-weight="800" fill="${pal.bg2}">${xmlEsc48(chip.slice(0,34))}</text></g>` : ''}
+${b.contact ? `<text x="${cx}" y="${H-120}" text-anchor="middle" font-family="Tahoma, Arial, sans-serif" font-size="40" font-weight="800" fill="${pal.fg}">📞 ${xmlEsc48(b.contact)}</text>` : ''}
+<text x="${cx}" y="${H-72}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="28" fill="${pal.fg}" opacity=".75">زرعة 🌱 من تطوير مهندس محمود رضا</text>
 </svg>`;
 }
-async function tryAiImage48(prompt) {
+async function tryAiImage48(prompt, briefText) {
   const key = process.env.GEMINI_API_KEY;
   if (!key || process.env.ZAR3A_DISABLE_AI_IMAGE === '1') return null;
+  const b = designBrief49(briefText || prompt);
+  // Exact Arabic text must not be garbled by an image model — polished SVG keeps it exact.
+  if (b.title && /[\u0600-\u06FF]/.test(b.title) && process.env.ZAR3A_AI_IMAGE_EXACT_TEXT !== '1') return null;
   const model = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
+  const brief = `Polished organized poster, size ${b.sizeName}, purpose: ${b.purpose || 'general'}, style: ${b.style || 'clean modern'}, ` +
+    `colors: ${b.colors.map(c=>c.name).join(', ') || 'deep green, gold, cream'}, exact title text: "${b.title}", subtitle: "${b.subtitle}", ` +
+    'clear hierarchy, generous margins, no extra text, no watermark.';
   try {
     const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
       method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key },
-      body: JSON.stringify({ contents:[{ role:'user', parts:[{ text:'Create a polished poster image, no watermark. Request: ' + prompt }] }],
+      body: JSON.stringify({ contents:[{ role:'user', parts:[{ text:brief + ' Original request: ' + prompt }] }],
         generationConfig:{ responseModalities:['IMAGE','TEXT'] } })
     }, 30000);
     if (!r.ok) return null;
@@ -1021,16 +1118,105 @@ async function tryAiImage48(prompt) {
   } catch(e) { console.error('houka ai image fallback', e.message); }
   return null;
 }
-async function makeDesign48(prompt, owner) {
-  const ai = await tryAiImage48(prompt);
+async function makeDesign48(prompt, owner, briefText) {
+  const b = designBrief49(briefText || prompt);
+  const ai = await tryAiImage48(prompt, briefText);
   if (ai) {
     const ext = /png/.test(ai.mime) ? 'png' : /webp/.test(ai.mime) ? 'webp' : 'jpg';
     const file = await storeDownload48(ai.buf, ai.mime, 'تصميم-حوكا.' + ext, owner);
-    return { ...file, title:designText48(prompt), generatedBy:'AI' };
+    return { ...file, title:b.title, generatedBy:'AI', brief:b };
   }
-  const svg = designSvg48(prompt);
+  const svg = designSvg48(prompt, briefText);
   const file = await storeDownload48(Buffer.from(svg,'utf8'), 'image/svg+xml; charset=utf-8', 'تصميم-حوكا.svg', owner);
-  return { ...file, title:designText48(prompt), generatedBy:'زرعة' };
+  return { ...file, title:b.title, generatedBy:'زرعة', brief:b };
+}
+
+// v49: ريكورد المستخدم يوصل صوت، وحوكا يرد ريكورد صوت
+async function transcribeAudio49(audio) {
+  if (process.env.ZAR3A_TRANSCRIBE_MOCK) return process.env.ZAR3A_TRANSCRIBE_MOCK;
+  const mime = String(audio.mime || 'audio/webm').split(';')[0];
+  const data = String(audio.data || '');
+  if (!data || data.length > 9000000) throw new Error('audio size');
+  const errors = [];
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const text = await callGemini(
+        [{ text:'فرّغ الريكورد الصوتي ده حرفيًا بالعربي زي ما اتقال بالظبط، من غير شرح ولا تعليق ولا علامات اقتباس. لو مفيش كلام واضح اكتب: مش سامع كويس' },
+         { inline_data:{ mime_type:mime, data } }],
+        'أنت مفرّغ صوتي دقيق للهجة المصرية.', 500);
+      if (text && !/مش سامع كويس/.test(text)) return text.trim();
+      errors.push(new Error('gemini unclear'));
+    } catch(e) { errors.push(e); }
+  }
+  if (process.env.GROQ_API_KEY) {
+    try {
+      const ext = /mp4|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /mpeg|mp3/.test(mime) ? 'mp3' : 'webm';
+      const fd = new FormData();
+      fd.append('file', new Blob([Buffer.from(data,'base64')], { type:mime }), 'voice.' + ext);
+      fd.append('model', process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo');
+      fd.append('language', 'ar');
+      const r = await fetchTimeout('https://api.groq.com/openai/v1/audio/transcriptions',
+        { method:'POST', headers:{ 'Authorization':'Bearer ' + process.env.GROQ_API_KEY }, body:fd }, 30000);
+      if (r.ok) { const d = await r.json(); if (d.text) return String(d.text).trim(); }
+      errors.push(aiErr('Groq', r.status));
+    } catch(e) { errors.push(e); }
+  }
+  throw errors[errors.length-1] || new Error('no transcribe provider');
+}
+function wavFromPcm49(pcm, rate) {
+  const head = Buffer.alloc(44);
+  head.write('RIFF',0); head.writeUInt32LE(36+pcm.length,4); head.write('WAVE',8);
+  head.write('fmt ',12); head.writeUInt32LE(16,16); head.writeUInt16LE(1,20); head.writeUInt16LE(1,22);
+  head.writeUInt32LE(rate,24); head.writeUInt32LE(rate*2,28); head.writeUInt16LE(2,32); head.writeUInt16LE(16,34);
+  head.write('data',36); head.writeUInt32LE(pcm.length,40);
+  return Buffer.concat([head, pcm]);
+}
+function voiceText49(reply) {
+  return String(reply || '')
+    .replace(/https?:\/\/\S+/g,'')
+    .replace(/[#*_`>•]/g,' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,' ')
+    .replace(/\s+/g,' ').trim().slice(0,700);
+}
+async function makeVoice49(reply, owner) {
+  const text = voiceText49(reply);
+  if (!text) return null;
+  if (process.env.ZAR3A_TTS_MOCK === '1') {
+    const pcm = Buffer.alloc(24000); // 0.5s silence @24kHz 16-bit mono (test only)
+    const file = await storeDownload48(wavFromPcm49(pcm,24000), 'audio/wav', 'حوكا-صوت.wav', owner);
+    return { url:file.previewUrl, downloadUrl:file.downloadUrl, duration:0.5, text };
+  }
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { url:'', text, native:true };
+  const models = [...new Set([process.env.GEMINI_TTS_MODEL,'gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts'].filter(Boolean))];
+  for (const model of models) {
+    try {
+      const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+        method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key },
+        body: JSON.stringify({
+          contents:[{ role:'user', parts:[{ text:'اتكلم باللهجة المصرية الودودة وبصوت واضح وهادي، وقول النص ده زي ما هو: ' + text }] }],
+          generationConfig:{ responseModalities:['AUDIO'],
+            speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName: process.env.GEMINI_TTS_VOICE || 'Kore' } } } }
+        })
+      }, 45000);
+      if (!r.ok) { console.error('houka tts', model, r.status); continue; }
+      const d = await r.json().catch(()=>({}));
+      for (const part of (((d.candidates||[])[0]||{}).content||{}).parts || []) {
+        const inline = part.inlineData || part.inline_data;
+        if (inline && inline.data) {
+          const mime = inline.mimeType || inline.mime_type || 'audio/L16;rate=24000';
+          const pcm = Buffer.from(inline.data,'base64');
+          const rate = Number((mime.match(/rate=(\d+)/)||[])[1]) || 24000;
+          const isWav = /wav/i.test(mime);
+          const buf = isWav ? pcm : wavFromPcm49(pcm, rate);
+          const file = await storeDownload48(buf, 'audio/wav', 'حوكا-صوت.wav', owner);
+          return { url:file.previewUrl, downloadUrl:file.downloadUrl,
+            duration: Math.round((pcm.length/(rate*2))*10)/10, text };
+        }
+      }
+    } catch(e) { console.error('houka tts fallback', e.message); }
+  }
+  return { url:'', text, native:true }; // client: native APK TTS / speechSynthesis bubble
 }
 function cvField48(text, labels) {
   for (const label of labels) {
@@ -1197,8 +1383,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 48 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 48, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 49 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 49, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2191,8 +2377,27 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const history = (Array.isArray(b.messages) ? b.messages : []).slice(-12)
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text)
       .map(m => ({ role: m.role, text: String(m.text).slice(0, 4000) }));
+    const wantVoice = !!(b.wantVoice || b.audio);
+    let userTranscript = '';
+    if (b.audio && b.audio.data) {
+      try {
+        userTranscript = await transcribeAudio49(b.audio);
+        history.push({ role:'user', text:userTranscript.slice(0,4000) });
+      } catch(e) {
+        console.error('houka transcribe', e.message);
+        const reply = 'سمعت الريكورد يا ' + userTitle(me) + ' بس ما فهمتوش كويس 🎙️ قرّب الموبايل وسجّل تاني، أو اكتبهولي.';
+        const voice = wantVoice ? await makeVoice49(reply, me.id).catch(()=>null) : null;
+        return sendJson(res, 200, { reply, voice, audioError:true });
+      }
+    }
     if (!history.length) return sendJson(res, 400, { error: 'اكتب سؤالك يا ' + userTitle(me) });
     const lastMsg = history[history.length - 1];
+    // v49: أي رد وحوكا في الوضع الصوتي/رد على ريكورد يرجع معاه ريكورد صوت
+    const houkaSend = async obj => {
+      if (userTranscript) obj.userTranscript = userTranscript; // للسياق الداخلي بس، الواجهة بتعرض الريكورد مش النص
+      if (wantVoice && obj.reply) obj.voice = await makeVoice49(obj.reply, me.id).catch(()=>null);
+      return sendJson(res, 200, obj);
+    };
     if (lastMsg.role === 'user' && /فك[ّ]?رني|ذكرني/.test(lastMsg.text)) {
       const nowC = cairoParts();
       let date = nowC.date;
@@ -2210,7 +2415,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       db.reminders.push({ id: uid(), user: me.id, text: text.slice(0, 300), at, notified: false, created: Date.now(), target: 'houka' });
       save();
       const when = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
-      return sendJson(res, 200, { reply: `تمام يا ${userTitle(me)} ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
+      return houkaSend({ reply: `تمام يا ${userTitle(me)} ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
     }
     // v48: صور حقيقية / تصميم / CV — قبل الرد النصي العادي
     if (lastMsg.role === 'user') {
@@ -2221,38 +2426,55 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       if (cvIntent48) {
         const made = await makeCv48(history, me);
         if (made.needsInfo) {
-          return sendJson(res, 200, { reply:
+          return houkaSend({ reply:
             `تمام يا ${userTitle(me)}، نصمم الـCV سوا صح من غير ما أخترع أي معلومة 📄\n\n` +
             `ابعتلي اللي عندك من دول في رسالة واحدة، واكتب «مش موجود» قدام اللي مش عندك:\n` +
             `• الوظيفة المستهدفة:\n• التعليم: الجامعة والكلية وسنة التخرج والتقدير\n• الخبرة أو التدريبات: المكان والمدة وأهم اللي عملته (بأرقام لو تقدر)\n• مشروع التخرج أو أي مشاريع:\n• المهارات: فنية وبرامج كمبيوتر\n• اللغات ومستواها:\n• الشهادات والدورات:\n• الإيميل المهني والمحافظة:\n\n` +
             `عشان أصمم لك CV مظبوط ومتوافق مع ATS: صفحة واحدة، كلمات مفتاحية من الوظيفة، إنجازات بأرقام، وترتيب من الأحدث للأقدم.`,
             cv: { needsInfo:true, missing:made.missing } });
         }
-        return sendJson(res, 200, { reply:
+        return houkaSend({ reply:
           `صممت لك الـCV يا ${userTitle(me)} 📄✨ دي معاينة جاهزة، وتقدر تنزله Word أو تحفظه PDF من زرار الطباعة.\n` +
           (made.missing.length ? `عشان يبقى أقوى، ابعتلي بعدين: ${made.missing.join('، ')}، وأنا أحدّثه على طول.\n` : '') +
           `راجع الاسم والموبايل والإيميل كويس قبل ما تبعته لأي جهة.`,
           cv: made });
       }
       const designIntent48 = /(صمم|اعمل|ارسم).{0,30}(صورة|بوستر|تصميم|لوجو|إعلان|اعلان)|بوستر|تصميم صورة/i.test(txt48);
-      if (designIntent48) {
-        const design = await makeDesign48(txt48, me.id);
-        return sendJson(res, 200, { reply:
-          `صممتها لك يا ${userTitle(me)} 🎨 دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. لو عايز تعديل في الكلام أو الألوان قولي.`,
+      const prevBriefAsk49 = prevAssistant48 && /قبل ما أصمم/.test(prevAssistant48.text);
+      if (designIntent48 || prevBriefAsk49) {
+        const origDesign49 = [...history].reverse().find(m => m.role === 'user' &&
+          /(صمم|اعمل|ارسم).{0,30}(صورة|بوستر|تصميم|لوجو|إعلان|اعلان)|بوستر/.test(m.text));
+        const briefText49 = prevBriefAsk49 && origDesign49 && origDesign49.text !== txt48
+          ? origDesign49.text + '\n' + txt48 : txt48;
+        const brief49 = designBrief49(briefText49);
+        if (!prevBriefAsk49 && !brief49.enough) {
+          return houkaSend({ reply:
+            `تمام يا ${userTitle(me)} 🎨 قبل ما أصمم، عايز أفهم البريف عشان يطلع منظم وشيك مش أي كلام:\n\n` +
+            `١) النص اللي يظهر بالظبط: «${brief49.title}» — صح كده ولا عايز تعديل؟\n` +
+            `٢) الغرض منه إيه؟ (إعلان محل، بوست سوشيال، مناسبة، تعليق في مكان…)\n` +
+            `٣) الألوان اللي تحبها؟ (أخضر وذهبي زي زرعة، أحمر، أزرق، أسود…)\n` +
+            `٤) المقاس؟ بوست 4:5، مربع، ستوري، ولا A4 للطباعة؟\n` +
+            `٥) فيه سطر إضافي أو رقم تليفون أو لوجو يتحط؟\n\n` +
+            `جاوبني في رسالة واحدة وأنا أصممه على طول. ولو عايزني أختار أنا، قول «صمم على طول».`,
+            designBrief:{ needsInfo:true, title:brief49.title } });
+        }
+        const design = await makeDesign48(origDesign49 ? origDesign49.text : txt48, me.id, briefText49);
+        return houkaSend({ reply:
+          `صممتها لك يا ${userTitle(me)} 🎨 «${design.title}» بألوان ${design.brief.colors.map(c=>c.name).join(' و') || 'أخضر وذهبي'} ومقاس ${design.brief.sizeName}. دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. لو عايز تعديل في الكلام أو الألوان أو المقاس قولي وأنا أظبطه.`,
           design, images:[{ url:design.previewUrl, fullUrl:design.previewUrl, downloadUrl:design.downloadUrl,
             title:design.title, sourceUrl:'', sourceName:'حوكا AI', license:'', credit:'' }] });
       }
-      const imageIntent48 = /(ابعت|هات|جيب|وريني|ورّيني|عايز|عاوز|دور|ابحث).{0,40}(صورة|صور|صوره)|(صورة|صور)\s+(ل|عن|من)/i.test(txt48);
+      const imageIntent48 = isImageRequest49(txt48);
       if (imageIntent48) {
         const images = await searchImages48(txt48);
         const { label } = imageQuery48(txt48);
         if (images.length) {
-          return sendJson(res, 200, { reply:
+          return houkaSend({ reply:
             `جبت لك صور ${label ? '«' + label + '» ' : ''}يا ${userTitle(me)} 🖼️ دي الصور نفسها قدامك، وتحت كل صورة لينك مصدرها. دوس على أي صورة للتكبير، أو احفظها وشاركها.`,
             images });
         }
-        return sendJson(res, 200, { reply:
-          `دورت يا ${userTitle(me)} بس ما لقيتش صورة واضحة ومرخصة للطلب ده دلوقتي 🖼️ جرّب توصفه بكلمة أدق، مثال: «ابعتلي صورة نبات بطاطس» أو «صورة أكوابونيك».`,
+        return houkaSend({ reply:
+          `دورت يا ${userTitle(me)} بس ما لقيتش صورة واضحة ومرخصة للطلب ده دلوقتي 🖼️ جرّب توصفه بكلمة أدق، مثال: «ابعتلي صورة قطة» أو «وريني بحر وقت الغروب» أو «صورة نبات بطاطس».`,
           images: [] });
       }
     }
@@ -2263,15 +2485,19 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'أنت متصل بالإنترنت: لما توصلك نتائج بحث أو أسعار محدثة تحت، استخدمها في الإجابة وحط الروابط الحقيقية زي ما هي من غير ما تغيرها، واذكر المصدر. ممنوع تقول إن مفيش اتصال بالإنترنت أو إنك ما تقدرش تجيب لينك؛ لو طلب أغنية أو فيديو اديله لينك يوتيوب من النتائج أو رابط البحث الجاهز. ' +
       'كن دقيقًا: التشخيص من الوصف مبدئي، وما تخترعش أسعار أو أخبار أو روابط مش موجودة في النتائج اللي وصلتك. ' + PESTICIDE_RULE + ' ' +
       'لما تحيي المستخدم قوله «' + (me.role === 'interested' ? 'أهلاً يا ' + userTitle(me) : 'أهلاً يا هندسة') + '» وما تقولش «يا فنان». وخاطبه دايمًا بلقبه «يا ' + userTitle(me) + '» وبصيغة ' + (me.gender === 'female' ? 'المؤنث' : 'المذكر') + ' المناسبة. إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
+      'إنت تقدر تتكلم صوت: المستخدم يقدر يبعت لك ريكورد وإنت بترد عليه بريكورد صوت، فممنوع تقول إنك مساعد كتابي أو ما تقدرش تتكلم بصوت. ' +
+      'لو طلب صورة، الصورة نفسها بتتبعت له في الشات من النظام، فممنوع تبعت رابط بحث جوجل أو رابط بحث صور بدل الصورة. ' +
       'اسم المستخدم الحالي: ' + me.name + '، وصفته: ' + (roleLabel(me) || 'غير محددة بعد') + '.' +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
-      const reply = ensurePesticideSafety(await callAI(system, history, 1200), lastMsg.text);
+      const reply = ensurePesticideSafety(await callAI(system, history, 1200), lastMsg.text)
+        .replace(/\[[^\]]*\]\(https?:\/\/www\.google\.com\/search[^)]*\)/g,'')
+        .replace(/https?:\/\/www\.google\.com\/search\?\S*/g,'').trim();
       if (!reply) throw new Error('empty reply');
-      return sendJson(res, 200, { reply });
+      return houkaSend({ reply });
     } catch (e) {
       console.error('houka error', e.provider || '', e.status || '', e.message);
-      const kbReply = pestKbReply(lastMsg.text); if (kbReply) return sendJson(res, 200, { reply: kbReply });
+      const kbReply = pestKbReply(lastMsg.text); if (kbReply) return houkaSend({ reply: kbReply });
       return aiErrorReply(res, e, 'حوكا', me);
     }
   }
