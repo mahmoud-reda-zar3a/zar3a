@@ -1538,7 +1538,7 @@ SECTIONS.friends = async function (opts) {
   async function openChat(username, peerName) {
     const token = ++chatToken;
     if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
-    let pendingAtt = null;   // {kind, dataUrl, name, size}
+    let pendingAtt = null;   // {kind, blob, name, size, url} — أي حجم، بيترفع بأجزاء
     let lastSig = '';
     let recorder = null, recChunks = [], recTimer = null, recSecs = 0;
     $('#fr-chat').innerHTML = `<div class="card">
@@ -1562,7 +1562,7 @@ SECTIONS.friends = async function (opts) {
       <input type="file" id="ch-file-cam" accept="image/*" capture="environment" hidden>
       <input type="file" id="ch-file-img" accept="image/*" hidden>
       <input type="file" id="ch-file-vid" accept="video/*" hidden>
-      <p class="muted" style="margin-top:6px">الصورة لحد حوالي ١.٥ ميجا (بتتصغر لوحدها)، الفويس لحد ٣ ميجا، الفيديو لحد ٨ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف، ودوس مطولًا على أي رسالة (أو 🗑️) عشان تحذفها لديك أو لدى الجميع.</p>
+      <p class="muted" style="margin-top:6px">ابعت صورة أو فيديو أو فويس بأي حجم يعجبك 📷🎥🎤 — الملفات الكبيرة هتاخد وقت ونت على قد حجمها، وحد الأمان الوحيد ٥٠٠ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف، ودوس مطولًا على أي رسالة (أو 🗑️) عشان تحذفها لديك أو لدى الجميع.</p>
       </div>`;
     bindProfileLinks($('#fr-chat'));
     api('/api/users/' + encodeURIComponent(username) + '/profile').then(d => {
@@ -1572,9 +1572,9 @@ SECTIONS.friends = async function (opts) {
     const fmtTime = at => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
     const msgHtml = m => {
       const a = m.attachment;
-      const att = !a ? '' : a.kind === 'image' ? `<img class="chat-img" src="${esc(a.dataUrl)}" alt="صورة">`
-        : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.dataUrl)}" controls preload="metadata" playsinline></video>`
-        : `<audio class="chat-audio" src="${esc(a.dataUrl)}" controls preload="metadata"></audio>`;
+      const att = !a ? '' : a.kind === 'image' ? `<img class="chat-img" src="${esc(a.url || a.dataUrl)}" alt="صورة" loading="lazy">`
+        : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.url || a.dataUrl)}" controls preload="metadata" playsinline></video>`
+        : `<audio class="chat-audio" src="${esc(a.url || a.dataUrl)}" controls preload="metadata"></audio>`;
       const receipt = m.mine
         ? (m.seenAt ? ` • ✓✓ اتشافت ${fmtTime(m.seenAt)}` : ' • ✓ اتبعتت') : '';
       if (m.deleted) return `<div class="msg ${m.mine ? 'me' : 'them'} deleted" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">
@@ -1642,53 +1642,29 @@ SECTIONS.friends = async function (opts) {
         if (force || nearBottom) box.scrollTop = box.scrollHeight;
       } catch (e) { err(e.message); }
     };
+    const fmtSize = n => n >= 1e6 ? (n / 1e6).toFixed(1) + ' ميجا' : Math.max(1, Math.round(n / 1000)) + ' كيلوبايت';
+    const clearPending = () => { if (pendingAtt && pendingAtt.url) URL.revokeObjectURL(pendingAtt.url); pendingAtt = null; };
     const showPending = () => {
       const box = $('#ch-pending'); if (!box) return;
       if (!pendingAtt) { box.innerHTML = ''; return; }
       const a = pendingAtt;
-      const prev = a.kind === 'image' ? `<img class="chat-img" src="${esc(a.dataUrl)}" alt="صورة هتتبعت">`
-        : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.dataUrl)}" controls preload="metadata" playsinline></video>`
-        : `<audio class="chat-audio" src="${esc(a.dataUrl)}" controls></audio>`;
+      const prev = a.kind === 'image' ? `<img class="chat-img" src="${esc(a.url)}" alt="صورة هتتبعت">`
+        : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.url)}" controls preload="metadata" playsinline></video>`
+        : `<audio class="chat-audio" src="${esc(a.url)}" controls></audio>`;
       box.innerHTML = `<div class="pending-att">${prev}
-        <div class="muted">${({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[a.kind]} جاهز يتبعت — اكتب كلمة معاه لو عايز ودوس «ابعت»</div>
+        <div class="muted">${({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[a.kind]} (${fmtSize(a.size)}) جاهز يتبعت بجودته الأصلية — اكتب كلمة معاه لو عايز ودوس «ابعت»</div>
+        <div id="ch-upload-progress"></div>
         <button class="btn ghost small" id="ch-pending-del">شيل المرفق</button></div>`;
-      $('#ch-pending-del').onclick = () => { pendingAtt = null; showPending(); };
-    };
-    const fileToDataUrl = file => new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result); r.onerror = () => reject(new Error('مش قادر أقرا الملف'));
-      r.readAsDataURL(file);
-    });
-    const resizeImage = async file => {
-      const url = URL.createObjectURL(file);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url;
-        });
-        let scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
-        let quality = 0.82, dataUrl = '';
-        for (let tries = 0; tries < 6; tries++) {
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-          c.height = Math.max(1, Math.round(img.naturalHeight * scale));
-          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          dataUrl = c.toDataURL('image/jpeg', quality);
-          if (dataUrl.length * 3 / 4 <= 1.45e6) break;
-          scale *= 0.75; quality = Math.max(0.5, quality - 0.1);
-        }
-        return dataUrl;
-      } finally { URL.revokeObjectURL(url); }
+      $('#ch-pending-del').onclick = () => { clearPending(); showPending(); };
     };
     const pickFile = async (file, kind) => {
       if (!file) return;
       err('');
       try {
-        if (kind === 'video' && file.size > 8e6) throw new Error('الفيديو كبير أوي (الحد حوالي ٨ ميجا)، جرّب فيديو أقصر');
-        const dataUrl = kind === 'image' ? await resizeImage(file) : await fileToDataUrl(file);
-        const bytes = Math.floor(dataUrl.length * 3 / 4);
-        const limit = { image: 1.5e6, audio: 3e6, video: 8e6 }[kind];
-        if (bytes > limit) throw new Error('الملف كبير أوي، جرّب ملف أصغر');
-        pendingAtt = { kind, dataUrl, name: file.name || '', size: bytes };
+        if (file.size > 500e6) throw new Error('الملف أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده');
+        if (file.size < 100) throw new Error('الملف فاضي أو ناقص، جرّب ملف تاني');
+        clearPending();
+        pendingAtt = { kind, blob: file, name: file.name || '', size: file.size, url: URL.createObjectURL(file) };
         showPending();
       } catch (e) { err(e.message || 'مش قادر أجهز الملف'); }
     };
@@ -1716,12 +1692,10 @@ SECTIONS.friends = async function (opts) {
         stream.getTracks().forEach(t => t.stop());
         const mic = $('#ch-mic'); if (mic) mic.textContent = '🎤';
         const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
-        if (blob.size > 3e6) { err('الفويس كبير أوي (الحد حوالي ٣ ميجا)، سجّل فويس أقصر'); return; }
         if (blob.size < 500) { err('الفويس قصير أوي، سجّل تاني'); return; }
-        try {
-          pendingAtt = { kind: 'audio', dataUrl: await fileToDataUrl(blob), name: 'voice', size: blob.size };
-          showPending();
-        } catch (e) { err(e.message); }
+        clearPending();
+        pendingAtt = { kind: 'audio', blob, name: 'voice', size: blob.size, url: URL.createObjectURL(blob) };
+        showPending();
       };
       recorder.start();
       $('#ch-mic').textContent = '⏹️ 0:00';
@@ -1729,8 +1703,22 @@ SECTIONS.friends = async function (opts) {
         recSecs++;
         const mic = $('#ch-mic');
         if (mic) mic.textContent = '⏹️ ' + Math.floor(recSecs / 60) + ':' + String(recSecs % 60).padStart(2, '0');
-        if (recSecs >= 180 && recorder && recorder.state === 'recording') recorder.stop();
       }, 1000);
+    };
+    const blobChunkB64 = async (blob, start, end) => {
+      const buf = new Uint8Array(await blob.slice(start, end).arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+      return btoa(bin);
+    };
+    const attMime = a => {
+      const mt = String(a.blob.type || '').split(';')[0].toLowerCase();
+      if (mt) return mt;
+      const ext = (a.name.split('.').pop() || '').toLowerCase();
+      return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic',
+        mp4: 'video/mp4', mov: 'video/quicktime', webm: a.kind === 'audio' ? 'audio/webm' : 'video/webm', mkv: 'video/x-matroska',
+        mp3: 'audio/mpeg', m4a: 'audio/x-m4a', ogg: 'audio/ogg', wav: 'audio/wav' }[ext]
+        || ({ image: 'image/jpeg', video: 'video/mp4', audio: 'audio/webm' })[a.kind];
     };
     const send = async () => {
       const t = $('#ch-in').value.trim();
@@ -1740,22 +1728,30 @@ SECTIONS.friends = async function (opts) {
         let attachment = null;
         if (pendingAtt) {
           attachment = { kind: pendingAtt.kind, name: pendingAtt.name };
-          if (pendingAtt.dataUrl.length > 2e6) {
-            // chunked upload so big videos pass the serverless request-size limit
-            const size = 900000, total = Math.ceil(pendingAtt.dataUrl.length / size);
-            let uploadId = null;
-            for (let i = 0; i < total; i++) {
-              btn.textContent = 'بيتبعت ' + Math.round((i + 1) / total * 100) + '%';
-              const d = await api('/api/chat/upload-chunk', { method: 'POST', body: {
-                kind: pendingAtt.kind, uploadId, index: i, total,
-                chunk: pendingAtt.dataUrl.slice(i * size, (i + 1) * size) } });
-              uploadId = d.uploadId;
+          // رفع بأجزاء لأي حجم: كل جزء ٦٧٥ ألف بايت (٩٠٠ ألف حرف base64) عشان يعدي حد الاستضافة
+          const RAW = 675000, total = Math.max(1, Math.ceil(pendingAtt.blob.size / RAW));
+          const head = 'data:' + attMime(pendingAtt) + ';base64,';
+          let uploadId = null;
+          const prog = $('#ch-upload-progress');
+          for (let i = 0; i < total; i++) {
+            const pct = Math.round(i / total * 100);
+            btn.textContent = 'بيتبعت ' + pct + '%';
+            if (prog) prog.innerHTML = `<div class="upload-progress"><div style="width:${pct}%"></div></div><div class="muted">بيترفع ${pct}% — الملفات الكبيرة بتاخد وقت على قد النت، ما تقفلش الشات</div>`;
+            const chunk = (i === 0 ? head : '') + await blobChunkB64(pendingAtt.blob, i * RAW, Math.min(pendingAtt.blob.size, (i + 1) * RAW));
+            let d = null, lastErr = null;
+            for (let attempt = 0; attempt < 3 && !d; attempt++) {
+              try { d = await api('/api/chat/upload-chunk', { method: 'POST', body: {
+                kind: pendingAtt.kind, uploadId, index: i, total, chunk } }); }
+              catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); }
             }
-            attachment.uploadId = uploadId;
-          } else attachment.dataUrl = pendingAtt.dataUrl;
+            if (!d) throw lastErr || new Error('الرفع وقف، اتأكد من النت وجرّب تبعت تاني');
+            uploadId = d.uploadId;
+          }
+          if (prog) prog.innerHTML = `<div class="upload-progress"><div style="width:100%"></div></div><div class="muted">اترفع ١٠٠٪ ✅ بيتبعت دلوقتي…</div>`;
+          attachment.uploadId = uploadId;
         }
         await api('/api/chat/' + username, { method: 'POST', body: { text: t, attachment } });
-        $('#ch-in').value = ''; pendingAtt = null; showPending();
+        $('#ch-in').value = ''; clearPending(); showPending();
         await load(true);
       } catch (e) { err(e.message); }
       btn.disabled = false; btn.textContent = 'ابعت';
@@ -2414,7 +2410,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=25').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=26').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
