@@ -2311,10 +2311,44 @@ SECTIONS.messages = async function () {
           <span class="conv-prev">${c.last ? esc((c.last.mine ? 'أنت: ' : '') + c.last.preview) : 'ابدأ الكلام 💬'}</span>
         </span>
         ${c.unread ? `<span class="conv-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
+        <button type="button" class="conv-del" data-delconv="${esc(c.username)}" aria-label="حذف المحادثة مع ${esc(c.name)}" title="حذف المحادثة">⋯</button>
       </div>`).join('')
       || `<p class="muted" style="margin-top:10px">${convs.length ? 'مفيش محادثة بالاسم ده.' : 'لسه معندكش أصدقاء، ضيف زمايلك من خانة الأصدقاء وابدأوا كلام 💬'}</p>`;
-    document.querySelectorAll('[data-conv]').forEach(b => b.onclick = () => {
-      const c = convs.find(x => x.username === b.dataset.conv); if (c) open(c);
+    const delConv = async c => {
+      if (!confirm('تحذف محادثتك مع ' + c.name + '؟\nالمحادثة هتختفي من عندك بس، و' + c.name + ' مش هيتأثر. ولو جت رسالة جديدة هترجع تظهر.')) return;
+      try {
+        await api('/api/chat/delete-conversation', { method: 'POST', body: { username: c.username } });
+        convs = convs.filter(x => x.username !== c.username);
+        render(); refreshBadge();
+      } catch (e) { alert(e.message || 'مش قادر أحذف المحادثة دلوقتي'); }
+    };
+    document.querySelectorAll('[data-delconv]').forEach(b => b.onclick = e => {
+      e.stopPropagation(); e.preventDefault();
+      const c = convs.find(x => x.username === b.dataset.delconv); if (c) delConv(c);
+    });
+    document.querySelectorAll('[data-conv]').forEach(b => {
+      let timer = null, sx = 0, sy = 0, suppress = false;
+      const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+      b.onpointerdown = e => {
+        if (e.target.closest('[data-delconv],[data-profile]')) return;
+        sx = e.clientX; sy = e.clientY; cancel();
+        timer = setTimeout(() => { suppress = true;
+          const c = convs.find(x => x.username === b.dataset.conv); if (c) delConv(c); }, 550);
+      };
+      b.onpointermove = e => { if (Math.abs(e.clientX - sx) > 12 || Math.abs(e.clientY - sy) > 12) cancel(); };
+      b.onpointerup = e => {
+        cancel();
+        if (Math.abs(e.clientX - sx) > 70 && Math.abs(e.clientX - sx) > Math.abs(e.clientY - sy) * 1.5) {
+          suppress = true;
+          const c = convs.find(x => x.username === b.dataset.conv); if (c) delConv(c);
+        }
+      };
+      b.onpointercancel = cancel; b.onpointerleave = cancel;
+      b.oncontextmenu = e => { e.preventDefault(); };
+      b.onclick = () => {
+        if (suppress) { suppress = false; return; }
+        const c = convs.find(x => x.username === b.dataset.conv); if (c) open(c);
+      };
     });
     bindProfileLinks($('#msg-list'));
   };
@@ -2996,7 +3030,7 @@ function notifPrefsUI(container) {
   } catch (e) { show('auth'); }
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '39' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '40' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -3008,7 +3042,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=39', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=40', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
