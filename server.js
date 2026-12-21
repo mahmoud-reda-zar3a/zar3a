@@ -125,9 +125,12 @@ function setSession(res, user) {
   res.setHeader('Set-Cookie', 'zr3a=' + encodeURIComponent(token) + '; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax');
 }
 const isOwner = u => db.users.length && db.users[0].id === u.id;
+// مؤسس التطبيق: محمود رضا (@mahmoudreda1)، ولو الحساب مش موجود يبقى أول مستخدم
+const founderId = () => { const f = db.users.find(u => u.username === 'mahmoudreda1') || db.users[0]; return f ? f.id : null; };
+const isFounder = u => !!u && u.id === founderId();
 const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
-  lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', isOwner: isOwner(u),
+  lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', isOwner: isOwner(u), isFounder: isFounder(u),
   hasRecovery: !!u.recoveryHash, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, created: u.created || null });
 const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
   reports: db.reports.filter(x => x.owner === u.id).length,
@@ -990,12 +993,12 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (needAuth()) return;
     const q = (url.searchParams.get('q') || '').toLowerCase();
     const list = db.users.filter(u => u.id !== me.id && (u.username.includes(q) || u.name.toLowerCase().includes(q)))
-      .slice(0, 20).map(u => ({ username: u.username, name: u.name, bio: u.bio || '', photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '' }));
+      .slice(0, 20).map(u => ({ username: u.username, name: u.name, bio: u.bio || '', photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', isFounder: isFounder(u) }));
     return sendJson(res, 200, { users: list });
   }
   if (p === '/api/friends' && method === 'GET') {
     if (needAuth()) return;
-    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, photo: u.photo || '' } : null; };
+    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, photo: u.photo || '', isFounder: isFounder(u) } : null; };
     const friends = [], incoming = [], outgoing = [];
     for (const f of db.friends) {
       if (f.status === 'accepted' && (f.a === me.id || f.b === me.id)) friends.push(Object.assign(nameOf(f.a === me.id ? f.b : f.a), { since: f.since }));
@@ -1003,6 +1006,53 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       else if (f.status === 'pending' && f.a === me.id) outgoing.push(nameOf(f.b));
     }
     return sendJson(res, 200, { friends, incoming, outgoing });
+  }
+  // اقتراحات أصدقاء: كل المستخدمين ما عدا أنا وأصدقائي الحاليين، والطلبات المعلقة بحالتها
+  if (p === '/api/friends/suggestions' && method === 'GET') {
+    if (needAuth()) return;
+    const norm = s => String(s || '').toLowerCase().replace(/[ً-ٰٟ]/g, '')
+      .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+    const q = norm(url.searchParams.get('q') || '');
+    const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 20));
+    const offset = Math.max(0, parseInt(url.searchParams.get('offset'), 10) || 0);
+    const rel = new Map(); // userId -> 'friend' | 'pending_sent' | 'pending_received'
+    const myFriendIds = new Set();
+    for (const f of db.friends) {
+      if (f.a !== me.id && f.b !== me.id) continue;
+      const other = f.a === me.id ? f.b : f.a;
+      if (f.status === 'accepted') { rel.set(other, 'friend'); myFriendIds.add(other); }
+      else if (f.status === 'pending') rel.set(other, f.a === me.id ? 'pending_sent' : 'pending_received');
+    }
+    const mutualOf = uid2 => {
+      let n = 0;
+      for (const f of db.friends) {
+        if (f.status !== 'accepted' || (f.a !== uid2 && f.b !== uid2)) continue;
+        if (myFriendIds.has(f.a === uid2 ? f.b : f.a)) n++;
+      }
+      return n;
+    };
+    const all = db.users
+      .filter(u => u.id !== me.id && rel.get(u.id) !== 'friend')
+      .filter(u => !q || [u.name, u.username, u.specialisation, u.governorate, u.bio]
+        .some(v => norm(v).includes(q)))
+      .map(u => ({
+        username: u.username, name: u.name, photo: u.photo || '',
+        specialisation: u.specialisation || '', governorate: u.governorate || '',
+        bio: String(u.bio || '').slice(0, 120),
+        status: rel.get(u.id) || 'none', mutual: mutualOf(u.id), isFounder: isFounder(u),
+        _sameGov: !!(me.governorate && u.governorate && norm(u.governorate) === norm(me.governorate)),
+        _created: u.created || 0,
+      }))
+      .sort((a, b) =>
+        b.isFounder - a.isFounder || // محمود مؤسس التطبيق مثبّت أول واحد عند الكل
+        (b.status === 'pending_received') - (a.status === 'pending_received') ||
+        b.mutual - a.mutual || b._sameGov - a._sameGov || b._created - a._created);
+    const page = all.slice(offset, offset + limit)
+      .map(({ _sameGov, _created, ...u }) => u);
+    return sendJson(res, 200, {
+      suggestions: page, total: all.length, offset, limit,
+      hasMore: offset + page.length < all.length, nextOffset: offset + page.length,
+    });
   }
   if (p === '/api/friends/request' && method === 'POST') {
     if (needAuth()) return;
@@ -1073,7 +1123,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         (m.from === me.id && m.to === peer.id) || (m.from === peer.id && m.to === me.id));
       const last = msgs.length ? msgs.reduce((a, b) => (b.at > a.at ? b : a)) : null;
       conversations.push({
-        username: peer.username, name: peer.name, photo: peer.photo || '',
+        username: peer.username, name: peer.name, photo: peer.photo || '', isFounder: isFounder(peer),
         online: !!(peer.lastActive && now - peer.lastActive < 120000),
         lastActive: peer.lastActive || null,
         unread: msgs.filter(m => m.to === me.id && !m.seenAt).length,
