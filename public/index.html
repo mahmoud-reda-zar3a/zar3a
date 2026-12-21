@@ -8,15 +8,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='51';
+  var V='52';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=51(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','51'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=52(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','52'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=51">
+<link rel="manifest" href="/manifest.json?v=52">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -518,17 +518,17 @@ body.app-modal-open{overflow:hidden}
 body.houka-open{overflow:hidden}
 body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{display:none!important}
 .houka-shell{position:fixed;inset:0;z-index:45;max-width:640px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;background:#f6f1e7}
-.houka-head{flex:0 0 auto;display:flex;align-items:center;gap:11px;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;color:#f7f3ea;background:linear-gradient(135deg,#175c36,#14532F 55%,#0b3520);border-bottom:3px solid var(--gold);box-shadow:0 6px 22px rgba(11,53,32,.35);position:relative;overflow:hidden}
+.houka-head{flex:0 0 auto;display:flex;align-items:center;gap:9px;padding:calc(10px + env(safe-area-inset-top)) 12px 12px;color:#f7f3ea;background:linear-gradient(135deg,#175c36,#14532F 55%,#0b3520);border-bottom:3px solid var(--gold);box-shadow:0 6px 22px rgba(11,53,32,.35);position:relative;overflow:hidden}
 .houka-head:after{content:"";position:absolute;inset-inline-end:-46px;top:-64px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgba(217,162,40,.5),rgba(217,162,40,0) 68%)}
 .houka-back{position:relative;z-index:1;background:rgba(247,243,234,.14);border:1px solid rgba(247,243,234,.35);color:#f7f3ea;width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .houka-ava{position:relative;z-index:1;width:54px;height:54px;flex:0 0 54px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffdf6,#f3e7bd);border:2.5px solid var(--gold);display:flex;align-items:center;justify-content:center;color:#14532F;box-shadow:0 4px 14px rgba(0,0,0,.28)}
 .houka-ava .ic{width:30px;height:30px}
 .houka-ava .on{position:absolute;bottom:1px;inset-inline-end:1px;width:13px;height:13px;border-radius:50%;background:#2e9e4f;border:2.5px solid #14532F}
-.houka-head-main{position:relative;z-index:1;flex:1;min-width:0;line-height:1.35}
-.houka-name{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-size:1.55rem;font-weight:700;color:#fff}
+.houka-head-main{position:relative;z-index:1;flex:1 1 auto;min-width:0;overflow:hidden;line-height:1.35;display:block}
+.houka-name{display:block;font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-size:1.45rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .houka-name b{color:var(--gold)}
-.houka-sub{font-size:.82rem;color:#d8e8d2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.houka-head-tools{position:relative;z-index:1;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.houka-sub{display:block;font-size:.78rem;color:#d8e8d2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.houka-head-tools{position:relative;z-index:1;flex:0 0 auto;display:flex;flex-direction:column;gap:5px;align-items:stretch}
 .houka-voice-btn{background:rgba(247,243,234,.14);border:1.5px solid rgba(217,162,40,.75);color:#ffe9a8;border-radius:999px;padding:5px 13px;font-weight:900;font-size:.8rem;cursor:pointer;font-family:inherit;white-space:nowrap}
 .houka-voice-btn.on{background:var(--gold);color:#3a2c05}
 .houka-stop-btn{background:transparent;border:0;color:#d8e8d2;font-size:.78rem;font-weight:800;cursor:pointer;font-family:inherit;padding:0}
@@ -566,7 +566,7 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
 .houka-send:active{transform:scale(.93)}
 .houka-send .ic{width:27px;height:27px}
 .houka-hint{flex:0 0 auto;text-align:center;font-size:.72rem;color:#9aa08d;margin:0;padding:0 16px calc(7px + env(safe-area-inset-bottom));background:#f6f1e7}
-@media(max-width:420px){.houka-shell .msg{max-width:86%}.houka-ava{width:48px;height:48px;flex-basis:48px}.houka-name{font-size:1.35rem}.houka-send{width:52px;height:52px;flex-basis:52px}}
+@media(max-width:420px){.houka-shell .msg{max-width:86%}.houka-head{gap:7px;padding-inline:10px}.houka-back{width:36px;height:36px;flex-basis:36px}.houka-ava{width:46px;height:46px;flex-basis:46px}.houka-name{font-size:1.25rem}.houka-sub{font-size:.7rem}.houka-voice-btn{padding:4px 9px;font-size:.74rem}.houka-stop-btn{font-size:.72rem}.houka-send{width:52px;height:52px;flex-basis:52px}}
 
 
 /* v51: مكالمات ألطف — أيقونات ناعمة، صورة، حلقات نابضة، تدرج أنيق */
@@ -725,7 +725,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=51"></script>
-<script src="/app.js?v=51"></script>
+<script src="/data.js?v=52"></script>
+<script src="/app.js?v=52"></script>
 </body>
 </html>
