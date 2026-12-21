@@ -24,6 +24,73 @@ const IN_APP = /Zar3aApp/.test(navigator.userAgent);
 const permHint = what => IN_APP ? `اسمح لزرعة بـ${what} من إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات، وجرّب تاني` : `اسمح بالإذن من إعدادات المتصفح وجرّب تاني`;
 const SUPPORT_PHONE = '01112506135';
 const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
+
+// ---------- v58/v59: ثيم فاتح افتراضي + ليلي اختياري من حسابي ----------
+const THEME_PREFS = ['light','dark','system'];
+const validThemePref = v => THEME_PREFS.includes(v) ? v : 'light';
+let themePref = (() => { try { return validThemePref(localStorage.getItem('zar3a_theme')); } catch (e) { return 'light'; } })();
+const systemDarkMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function resolvedTheme(pref = themePref) {
+  return pref === 'dark' || (pref === 'system' && systemDarkMQ && systemDarkMQ.matches) ? 'dark' : 'light';
+}
+function applyTheme(pref, { saveDevice = true } = {}) {
+  themePref = validThemePref(pref);
+  const resolved = resolvedTheme(themePref);
+  document.documentElement.dataset.themePreference = themePref;
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.style.colorScheme = resolved;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = resolved === 'dark' ? '#06150d' : '#14532F';
+  if (saveDevice) { try { localStorage.setItem('zar3a_theme', themePref); } catch (e) {} }
+  document.querySelectorAll('[data-theme-choice]').forEach(b => {
+    const on = b.dataset.themeChoice === themePref;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  return resolved;
+}
+function syncThemeFromAccount() {
+  // حساب قديم من غير ثيم محفوظ: سيب اختيار الجهاز زي ما هو، والافتراضي فاتح
+  if (ME && THEME_PREFS.includes(ME.theme)) applyTheme(ME.theme);
+  else applyTheme(themePref, { saveDevice: false });
+}
+if (systemDarkMQ) {
+  const onSystemTheme = () => { if (themePref === 'system') applyTheme('system', { saveDevice: false }); };
+  if (systemDarkMQ.addEventListener) systemDarkMQ.addEventListener('change', onSystemTheme);
+  else if (systemDarkMQ.addListener) systemDarkMQ.addListener(onSystemTheme);
+}
+applyTheme(themePref, { saveDevice: false });
+function themeSettingsUI(container) {
+  if (!container) return;
+  const choices = [
+    ['light','☀️','فاتح','الثيم الحالي'],
+    ['dark','🌙','ليلي','أخضر غامق وذهبي'],
+    ['system','📱','حسب الجهاز','يمشي مع موبايلك'],
+  ];
+  container.innerHTML = `<h2>🎨 ثيم التطبيق</h2>
+    <p class="muted">الافتراضي هو الثيم الفاتح الحالي. فعّل الليلي لو تحب، واختيارك بيتحفظ على حسابك وجهازك.</p>
+    <div class="theme-picker" role="group" aria-label="اختيار ثيم التطبيق">
+      ${choices.map(([v,ic,label,sub]) => `<button type="button" class="theme-choice" data-theme-choice="${v}" aria-pressed="false"><span class="theme-ic">${ic}</span><span>${label}</span><small>${sub}</small></button>`).join('')}
+    </div>
+    <div class="ok" id="ac-theme-ok"></div><div class="err" id="ac-theme-err"></div>`;
+  applyTheme(themePref, { saveDevice: false });
+  container.querySelectorAll('[data-theme-choice]').forEach(btn => btn.onclick = async () => {
+    const next = validThemePref(btn.dataset.themeChoice);
+    const previous = themePref;
+    applyTheme(next);
+    const ok = container.querySelector('#ac-theme-ok'), err = container.querySelector('#ac-theme-err');
+    ok.style.display = err.style.display = 'none';
+    try {
+      const d = await api('/api/profile', { method: 'POST', body: { theme: next } });
+      ME = d.user; applyTheme(ME.theme || next);
+      ok.textContent = next === 'dark' ? 'اتفعّل الثيم الليلي 🌙' : next === 'system' ? 'الثيم بقى حسب جهازك 📱' : 'رجعنا للثيم الفاتح ☀️';
+      ok.style.display = 'block';
+    } catch (e) {
+      applyTheme(previous);
+      err.textContent = e.message || 'ما قدرناش نحفظ الثيم، جرّب تاني';
+      err.style.display = 'block';
+    }
+  });
+}
 const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>🛠️ الدعم عند الأعطال</h2><p>${SUPPORT_TEXT}</p><div class="flex" style="margin-top:10px"><a class="btn small" style="text-decoration:none;text-align:center" href="tel:${SUPPORT_PHONE}">📞 اتصال</a><a class="btn small gold" style="text-decoration:none;text-align:center" href="https://wa.me/201112506135" target="_blank" rel="noopener">💬 واتساب</a></div></div>`;
 
 // ---------- تنبيهات ونوافذ شيك جوه زرعة (بدل alert/confirm بتاعة المتصفح) ----------
@@ -596,6 +663,7 @@ function renderIdentityPrompt() {
   };
 }
 function enterApp() {
+  syncThemeFromAccount();
   paintGreeting(); renderIdentityPrompt();
   paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling(); syncSalawatNative();
 }
@@ -777,6 +845,8 @@ function addDays(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDa
 
 function genSteps(crop, start, irrigation) {
   const D = crop.days;
+  if (crop.name === 'النعناع') return [[0,'تجهيز الأرض وتنظيف النجيل والسعد والحشائش المعمرة وإضافة السماد العضوي المتحلل'],[0,'زراعة المدادات/الشتلات السليمة على ٢٠–٣٠ سم في وجود الرطوبة — '+crop.seed],[2,'ري خفيف للتثبيت وفحص الجور الغائبة دون تغريق'],[10,'ترقيع الجور الغائبة وعزيق سطحي وإزالة الحشائش وهي صغيرة'],[25,'فحص المن والصدأ وظهر الورقة + دفعة أزوت مقسمة حسب التربة وعدد الحشات'],[45,'ضبط الري ('+irrigation+') على رطوبة ثابتة بلا غدق + تنظيف الحشائش والحدود'],[70,'تقييم طول السيقان والرائحة والسوق: طازج أم مجفف أم زيت، وتجهيز الحش والتجفيف/التقطير'],[90,'أول حشة عند الجاهزية غالبًا: صباحًا بعد الندى وترك ٥–١٠ سم فوق الأرض'],[97,'بعد الحشة: تنظيف البقايا المصابة ثم ري وتسميد مقسم لبدء نمو جديد'],[140,'حشة تالية حسب النمو والسوق + فحص الصدأ والمن وفترة أمان أي رش'],[190,'حشة/تقييم إنتاج ورق أو زيت وتسجيل الوزن والجودة والتكلفة'],[240,'تجديد البقع الضعيفة ومراجعة خطة السنة الثانية أو التجديد والدورة بعد ٢–٣ سنوات']].map(([off,text])=>({date:addDays(start,off),text,done:false}));
+  if (crop.name === 'الورد') return [[0,'اختيار مكان مشمس ٦ ساعات وتجهيز تربة عميقة جيدة الصرف وكمبوست متحلل'],[0,'زراعة الشتلات بالمسافة حسب النوع وري غزير للتثبيت دون بلل الورق'],[7,'فحص الرطوبة والذبول وتثبيت الدعامة للمتسلق/الشجري وإزالة سرطانات الأصل'],[21,'ملش عضوي بعيد قليلًا عن الساق + فحص المن والبقعة السوداء وظهر الورقة'],[45,'تسميد خفيف متوازن بعد الري في النمو النشط حسب الملصق والتربة'],[75,'تشكيل خفيف وإزالة الميت والمتقاطع والزهر الذابل حتى ورقة خماسية قوية'],[110,'متابعة البراعم والتربس والأكاروس وضبط الري العميق عند القاعدة'],[150,'قطف صباحي عند بدء تفتح البرعم ووضع السيقان فورًا في ماء نظيف'],[210,'تقليم تنظيف بعد موجة إزهار — والرامبلر يُقلم بعد إزهاره لا في الشتاء'],[300,'مراجعة الخريف: كمبوست وفحص أمراض وتجهيز تقليم يناير–فبراير للأنواع المكررة'],[365,'تقييم سنة كاملة: عدد السيقان الصالحة وعمر الفازة وأفضل صنف لمكانك وسوقك']].map(([off,text])=>({date:addDays(start,off),text,done:false}));
   const raw = [
     [0, 'تجهيز الأرض والحرث والتسوية وإضافة السماد العضوي'],
     [0, 'الزراعة/الشتل — الكمية التقريبية: ' + crop.seed],
@@ -850,22 +920,40 @@ SECTIONS.plans = async function (prefillCrop, focus) {
   }
 };
 
-// دليل المحصول
+// دليل المحصول — v59: النعناع الشامل + خانة الورود جنب الخضار
 SECTIONS.guide = function () {
   section(`<div class="card"><h2>📖 دليل المحصول المصري</h2>
-    <input id="g-q" placeholder="ابحث عن محصول…">
-    <div style="margin-top:8px">${['الكل','خضار','محصول حقلي','فاكهة','علف'].map(t => `<button class="chip" data-type="${t}">${t}</button>`).join('')}</div>
+    <input id="g-q" placeholder="ابحث عن محصول… مثال: النعناع أو الورد">
+    <div style="margin-top:8px">${['الكل','خضار','الورود','نباتات عطرية','محصول حقلي','فاكهة','علف'].map(t => `<button class="chip guide-type" data-type="${t}">${t === 'الورود' ? '🌹 الورود' : t === 'نباتات عطرية' ? '🌿 نباتات عطرية' : t}</button>`).join('')}</div>
     </div><div id="g-list"></div>`);
   let type = 'الكل';
+  const norm = s => String(s || '').toLowerCase().replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي').trim();
+  const detailsHtml = c => !c.details ? '' : `<div class="crop-guide-details" id="guide-details-${esc(c.name)}" hidden>
+      ${c.details.map(([title,body]) => `<section><h3>${esc(title)}</h3><p>${esc(body)}</p></section>`).join('')}
+      ${c.imgCredit ? `<p class="muted">${esc(c.imgCredit)}</p>` : ''}
+      ${c.sources ? `<p class="crop-guide-sources"><b>مصادر للاستزادة:</b> ${c.sources.map(([t,u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' • ')}</p>` : ''}
+    </div>`;
   const render = () => {
-    const q = $('#g-q').value.trim();
-    $('#g-list').innerHTML = CROPS.filter(c => (type === 'الكل' || c.type === type) && c.name.includes(q))
-      .map(c => `<div class="card">${cropImg(c)}<h2>${c.name} <span class="chip">${c.type}</span><span class="chip">${c.season}</span></h2>
-        <div><b>ميعاد الزراعة:</b> ${c.plant}</div><div><b>الحصاد:</b> ${c.harvest}</div>
-        <div><b>كمية التقاوي/الشتلات:</b> ${c.seed}</div><div class="muted" style="margin-top:6px">${c.notes}</div>
-        <div style="height:10px"></div><button class="btn small" data-start="${c.name}">ابدأ ${c.name} في خطوة بخطوة</button></div>`).join('')
+    const q = norm($('#g-q').value);
+    document.querySelectorAll('.guide-type').forEach(b => b.classList.toggle('on', b.dataset.type === type));
+    $('#g-list').innerHTML = CROPS.filter(c => {
+        const hay = norm([c.name,c.type,c.season,c.plant,c.harvest,c.seed,c.notes,c.aliases || ''].join(' '));
+        return (type === 'الكل' || c.type === type) && (!q || hay.includes(q));
+      }).map(c => `<div class="card crop-guide-card">${cropImg(c)}<h2>${esc(c.name)} <span class="chip">${esc(c.type)}</span><span class="chip">${esc(c.season)}</span></h2>
+        <div><b>ميعاد الزراعة:</b> ${esc(c.plant)}</div><div><b>الحصاد:</b> ${esc(c.harvest)}</div>
+        <div><b>كمية التقاوي/الشتلات:</b> ${esc(c.seed)}</div><div class="muted" style="margin-top:6px">${esc(c.notes)}</div>
+        ${detailsHtml(c)}
+        <div class="crop-guide-actions">${c.details ? `<button class="btn gold small" data-guide-open="${esc(c.name)}" aria-expanded="false">افتح دليل ${esc(c.name)} الكامل</button>` : ''}
+        <button class="btn small" data-start="${esc(c.name)}">ابدأ ${esc(c.name)} في خطوة بخطوة</button></div></div>`).join('')
       || '<div class="card muted">مفيش محصول بالاسم ده في الدليل لسه.</div>';
     document.querySelectorAll('[data-start]').forEach(b => b.onclick = () => SECTIONS.plans(b.dataset.start));
+    document.querySelectorAll('[data-guide-open]').forEach(b => b.onclick = () => {
+      const box = document.getElementById('guide-details-' + b.dataset.guideOpen); if (!box) return;
+      const opening = box.hidden; box.hidden = !opening;
+      b.setAttribute('aria-expanded', opening ? 'true' : 'false');
+      b.textContent = opening ? 'اقفل الدليل الكامل' : 'افتح دليل ' + b.dataset.guideOpen + ' الكامل';
+      if (opening) setTimeout(() => box.scrollIntoView({behavior:'smooth',block:'start'}), 60);
+    });
   };
   $('#g-q').oninput = render;
   document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { type = b.dataset.type; render(); });
@@ -890,6 +978,11 @@ SECTIONS.fert = function () {
     const crop = CROPS.find(c => c.name === $('#f-crop').value);
     const age = +$('#f-age').value || 0, area = +$('#f-area').value || 1;
     const sandy = $('#f-soil').value === 'رملية';
+    if (crop.name === 'النعناع' || crop.name === 'الورد') {
+      const mint = crop.name === 'النعناع';
+      const rows = (mint ? [['عند التجهيز','سماد عضوي متحلل','٢٠–٣٠ م³/فدان × '+area,'يُخلط بالتربة قبل الزراعة'],['عند التجهيز/بداية النشاط','فوسفور أساسي + كبريت عند الحاجة','حسب تحليل التربة','لا رقم ثابت لكل أرض'],['بعد التأسيس وبعد كل حشة','أزوت مقسم','إجمالي ٨٠–١٤٠ وحدة/فدان/سنة × '+area,'دفعات صغيرة؛ لا تنثر على ورق مبلل'],['مقسمة على الموسم','سلفات بوتاسيوم','نحو ١٠٠ كجم/فدان/سنة × '+area,'مع الري أو سرًا قرب الخطوط'],['عند الحاجة/نقص مثبت','سلفات مغنسيوم','نحو ٥٠ كجم/فدان/سنة × '+area,'مقسمة وبحسب التحليل']] : [['بعد تقليم نهاية الشتاء','كمبوست/سماد عضوي متحلل','طبقة حول النبات بعيدًا عن الساق','لكل نبات/حوض حسب الحجم'],['كل ٤–٦ أسابيع في النمو النشط','سماد متوازن أو مخصص للورد','جرعة الملصق فقط','بعد ري خفيف، لا على جذور عطشانة'],['قبل/أثناء تكوين البراعم','بوتاسيوم ضمن برنامج متوازن','حسب تحليل التربة والملصق','يدعم جودة الزهرة دون إفراط'],['عند نقص مثبت فقط','حديد/مغنسيوم/كالسيوم','حسب التحليل والملصق','لا تعالج بالتخمين'],['أواخر الموسم/موجة حر','تقليل أو إيقاف الأزوت','—','لمنع نمو غض ضعيف وحرق الجذور']]).map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+      $('#f-out').innerHTML = cropImg(crop,true)+`<table><tr><th>التوقيت</th><th>السماد</th><th>الكمية الإرشادية</th><th>الطريقة</th></tr>${rows}</table><p class="muted" style="margin-top:8px">${mint?'النعناع شره للتسميد لكن الأزوت الزائد يزيد الصدأ وقد يضعف جودة الزيت؛ قسّم الدفعات بعد كل حشة.':'الورد يحب التغذية المنتظمة الخفيفة؛ الإفراط يحرق الجذور ويزيد المن والبياض الدقيقي.'} أكّد البرنامج بتحليل تربة وماء وملصق السماد.</p>`; return;
+    }
     const totalN = sandy ? 120 : 100; // kg N/feddan guidance
     const stages = [
       [.1, 'نمو خضري مبكر', 'نترات نشادر ٣٣٪', totalN * .2 / .33, 'نثر قبل الري'],
@@ -3965,7 +4058,7 @@ SECTIONS.notifications = async function () {
 SECTIONS.account = async function () {
   section(`<div class="card"><h2>👤 حسابي</h2><p class="muted">بنجيب بياناتك…</p></div>`);
   let counts = { plans: 0, reports: 0, notes: 0, friends: 0 };
-  try { const d = await api('/api/me'); ME = d.user; counts = d.counts || counts; paintAvatar(); } catch (e) {}
+  try { const d = await api('/api/me'); ME = d.user; counts = d.counts || counts; syncThemeFromAccount(); paintAvatar(); } catch (e) {}
   section(`<div class="card" style="text-align:center">
     ${ME.photo ? `<img class="avatar-big" id="ac-photo" src="${ME.photo}" alt="صورتي">`
                : `<div class="avatar-big" id="ac-photo" style="display:flex;align-items:center;justify-content:center;font-size:3rem">👤</div>`}
@@ -4028,6 +4121,7 @@ SECTIONS.account = async function () {
       <p class="muted">كود ٦ أرقام ترجع بيه حسابك لو نسيت كلمة السر. ${ME.hasRecovery ? 'عندك كود متولد قبل كده؛ توليد كود جديد بيلغي القديم.' : 'لسه معملتش كود.'} احفظه في مكان أمان وما تبعتهوش لحد.</p>
       <div id="ac-rec-out" style="text-align:center;font-size:1.8rem;font-weight:900;color:var(--green);direction:ltr"></div>
       <div style="height:8px"></div><button class="btn gold" id="ac-rec-go">ولّد كود استعادة</button></div>
+    <div class="card" id="ac-theme"></div>
     <div class="card" id="ac-salawat"></div>
     <div class="card" id="ac-np"></div>
     <div class="card" id="ac-adhan"></div>
@@ -4056,6 +4150,7 @@ SECTIONS.account = async function () {
       </div>`;
     } catch (e) { box.innerHTML = ''; }
   })();
+  themeSettingsUI($('#ac-theme'));
   salawatUI($('#ac-salawat'));
   notifPrefsUI($('#ac-np'));
   adhanUI($('#ac-adhan'));
@@ -4621,7 +4716,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '57' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '59' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4633,7 +4728,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=57', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=59', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();

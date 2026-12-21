@@ -5,18 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
+<meta name="color-scheme" content="light dark">
+<script>
+/* v58 theme: الافتراضي فاتح دائمًا، والليلي لا يعمل إلا باختيار المستخدم */
+(function(){try{
+  var pref=localStorage.getItem('zar3a_theme');
+  if(['light','dark','system'].indexOf(pref)<0) pref='light';
+  var dark=pref==='dark'||(pref==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.themePreference=pref;
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  document.documentElement.style.colorScheme=dark?'dark':'light';
+  var m=document.querySelector('meta[name="theme-color"]'); if(m)m.content=dark?'#06150d':'#14532F';
+}catch(e){document.documentElement.dataset.themePreference='light';document.documentElement.dataset.theme='light';}})();
+</script>
+
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='57';
+  var V='59';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=57(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','56'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=59(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','59'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +38,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=57">
+<link rel="manifest" href="/manifest.json?v=59">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -651,8 +665,8 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
 #zar3a-opening .op-glow{position:absolute;left:50%;bottom:8px;width:150px;height:150px;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle,rgba(255,233,168,.72),rgba(217,162,40,.22) 48%,transparent 72%);opacity:0;animation:opGlow 3s ease-out both}
 #zar3a-opening .op-soil{position:absolute;left:50%;bottom:12px;width:104px;height:25px;transform:translateX(-50%) scaleX(.2);border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#8a5a2b,#5d3a17 72%);box-shadow:0 8px 18px rgba(93,58,23,.28);opacity:0;animation:opSoil 3s ease-out both}
 #zar3a-opening .op-sprout{position:absolute;left:50%;bottom:18px;width:104px;height:128px;transform-origin:50% 100%;filter:drop-shadow(0 10px 14px rgba(20,83,47,.25));animation:opSprout 3s cubic-bezier(.16,.84,.28,1) both}
-#zar3a-opening .op-can{position:absolute;right:-8px;bottom:128px;width:86px;height:76px;transform-origin:18% 82%;filter:drop-shadow(0 8px 12px rgba(21,101,192,.25));opacity:0;animation:opCan 3s ease-in-out both}
-#zar3a-opening .op-drop{position:absolute;width:9px;height:15px;border-radius:70% 70% 75% 75%/85% 85% 60% 60%;background:linear-gradient(180deg,#bfe6ff,#2f9be8);box-shadow:inset -2px -2px 3px rgba(21,101,192,.35);opacity:0;animation:opDrop .62s ease-in both}
+#zar3a-opening .op-can{position:absolute;right:-8px;bottom:128px;width:86px;height:76px;transform-origin:18% 82%;filter:drop-shadow(0 12px 16px rgba(8,45,26,.28));opacity:0;animation:opCan 3s ease-in-out both}
+#zar3a-opening .op-drop{position:absolute;width:9px;height:15px;border-radius:70% 70% 75% 75%/85% 85% 60% 60%;background:linear-gradient(180deg,#ffffff,#bee7cd);box-shadow:inset -1.5px -2px 3px rgba(20,83,47,.22);opacity:0;animation:opDrop .62s ease-in both}
 #zar3a-opening .d1{left:88px;bottom:158px;animation-delay:1.08s}
 #zar3a-opening .d2{left:101px;bottom:166px;animation-delay:1.22s}
 #zar3a-opening .d3{left:76px;bottom:164px;animation-delay:1.36s}
@@ -675,6 +689,143 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
  #zar3a-opening .op-drop,#zar3a-opening .op-spark{display:none}
  @keyframes opReduced{0%{opacity:0}25%,75%{opacity:1}100%{opacity:0}}
 }
+
+/* ---- v58: ثيم ليلي بديل (اختياري من حسابي، الافتراضي فاتح) ---- */
+.theme-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px}
+.theme-choice{border:2px solid var(--line);background:#fff;color:var(--ink);border-radius:17px;padding:13px 7px 11px;font-family:inherit;font-weight:900;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;transition:.18s}
+.theme-choice .theme-ic{font-size:1.65rem;line-height:1.2}
+.theme-choice small{color:var(--muted);font-weight:700;line-height:1.45}
+.theme-choice.on{border-color:var(--gold);background:#fdf3d7;color:#14532F;box-shadow:0 0 0 3px rgba(217,162,40,.18),0 7px 18px rgba(20,83,47,.13)}
+.theme-choice:active{transform:scale(.97)}
+html[data-theme="dark"]{color-scheme:dark;--green:#2f9e63;--green2:#3cb673;--gold:#e3b33f;--cream:#08170f;--ink:#f3eddc;--muted:#b7c3ae;--card:#12251a;--line:#2b4635;--red:#ff8a80}
+html[data-theme="dark"] body{background:radial-gradient(900px 520px at 85% -8%,rgba(217,162,40,.12),transparent 60%),linear-gradient(180deg,#07130d,#0a1c12 52%,#06120b);color:var(--ink)}
+html[data-theme="dark"] header.top{background:linear-gradient(135deg,#0d2d1b,#06150d 72%);border-bottom:1px solid rgba(217,162,40,.35);box-shadow:0 8px 26px rgba(0,0,0,.38)}
+html[data-theme="dark"] .card,html[data-theme="dark"] .tile,html[data-theme="dark"] .notif,html[data-theme="dark"] .profile-section,html[data-theme="dark"] .houka-img-card,html[data-theme="dark"] .houka-cv{background:linear-gradient(165deg,#152b1e,#101f16);border-color:var(--line);box-shadow:0 8px 24px rgba(0,0,0,.28)}
+html[data-theme="dark"] .card h2,html[data-theme="dark"] .greet,html[data-theme="dark"] label,html[data-theme="dark"] th,html[data-theme="dark"] .notif b,html[data-theme="dark"] .back,html[data-theme="dark"] .profile-line,html[data-theme="dark"] .profile-section h3,html[data-theme="dark"] .app-modal-card h2{color:#8fd6a8}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#0b1d13;color:var(--ink);border-color:#33523e}
+html[data-theme="dark"] input::placeholder,html[data-theme="dark"] textarea::placeholder{color:#8fa18d}
+html[data-theme="dark"] input:focus,html[data-theme="dark"] select:focus,html[data-theme="dark"] textarea:focus{outline:2px solid rgba(227,179,63,.65);outline-offset:1px;border-color:var(--gold)}
+html[data-theme="dark"] .btn{background:linear-gradient(145deg,#1d6b3f,#14532F);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+html[data-theme="dark"] .btn.gold{background:linear-gradient(145deg,#f0c44f,#d9a228);color:#3a2c05}
+html[data-theme="dark"] .btn.ghost{background:#12251a;color:#a9dcb9;border-color:#3f6b4e}
+html[data-theme="dark"] .err{background:#3a1714;color:#ffb4ab}
+html[data-theme="dark"] .ok{background:#12351f;color:#a9dcb9}
+html[data-theme="dark"] .chip,html[data-theme="dark"] .stat-grid div,html[data-theme="dark"] .profile-info-grid div,html[data-theme="dark"] .profile-empty{background:#0d2116;color:#a9dcb9;border-color:var(--line)}
+html[data-theme="dark"] .stat-grid b,html[data-theme="dark"] .profile-stats b{color:#8fd6a8}
+html[data-theme="dark"] .azkar-item{background:#0f2417;border-color:var(--line)}
+html[data-theme="dark"] .surah a{color:#8fd6a8}
+html[data-theme="dark"] .badge-fresh{background:#12351f;color:#a9dcb9;border-color:#3f6b4e}
+html[data-theme="dark"] .badge-exp{background:#38270c;color:#f0c44f;border-color:#8a6508}
+html[data-theme="dark"] .fchip{background:#12251a;color:#a9dcb9;border-color:#3f6b4e}
+html[data-theme="dark"] .fchip.on{background:#1d6b3f;color:#fff}
+html[data-theme="dark"] .notif.unread,html[data-theme="dark"] .conv.unread,html[data-theme="dark"] .step.focus-step{background:#2a2410;border-color:var(--gold)}
+html[data-theme="dark"] .theme-choice{background:#0d2116;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .theme-choice.on{background:#2a2410;color:#ffe9a8;border-color:var(--gold)}
+html[data-theme="dark"] nav.bottom{background:linear-gradient(180deg,#102b1b,#06150d 68%);border-color:rgba(217,162,40,.45);box-shadow:0 16px 38px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+html[data-theme="dark"] nav.bottom button.nav-center .ni{border-color:#06150d}
+html[data-theme="dark"] .conv{background:transparent;color:var(--ink)}
+html[data-theme="dark"] .conv-ava,html[data-theme="dark"] .profile-ava,html[data-theme="dark"] .profile-mutual-ava,html[data-theme="dark"] .avatar-big{background:#173322;color:#ffe9a8}
+html[data-theme="dark"] .profile-card,html[data-theme="dark"] .app-modal-card{background:linear-gradient(165deg,#152b1e,#0c1d13);color:var(--ink)}
+html[data-theme="dark"] .profile-x,html[data-theme="dark"] .app-modal-x{background:#0d2116;color:#ffe9a8;border-color:var(--line)}
+html[data-theme="dark"] .profile-bio,html[data-theme="dark"] .profile-cv,html[data-theme="dark"] .app-modal-steps{background:#0d2116;border-color:var(--line)}
+html[data-theme="dark"] .app-modal-icon{background:#2a2410}
+html[data-theme="dark"] .app-modal-city{background:#10251a}
+html[data-theme="dark"] .profile-hero{background:linear-gradient(180deg,#173322,#0d2116 78%,var(--cream))}
+html[data-theme="dark"] .profile-page .profile-name{color:#a9dcb9}
+html[data-theme="dark"] .profile-chips span,html[data-theme="dark"] .profile-stats div{background:#12251a;color:#a9dcb9;border-color:var(--line)}
+html[data-theme="dark"] .profile-actions-sticky{background:rgba(8,23,15,.97)}
+html[data-theme="dark"] .profile-mutual{color:var(--ink)}
+html[data-theme="dark"] .profile-mutual:active{background:#173322}
+html[data-theme="dark"] .del-sheet,html[data-theme="dark"] .pending-att,html[data-theme="dark"] .xl-guide{background:#2a2410;border-color:var(--gold)}
+html[data-theme="dark"] .file-card{background:#10251a;color:var(--ink);border-color:#4a3d16}
+html[data-theme="dark"] .msg.me .file-card{background:rgba(8,23,15,.92);color:var(--ink)}
+html[data-theme="dark"] .file-ic{background:#2a2410;color:#f0c44f}
+html[data-theme="dark"] .ib-green{background:#12351f;color:#a9dcb9;border-color:#3f6b4e}
+html[data-theme="dark"] .ib-gold,html[data-theme="dark"] .save-btn{background:#2a2410;color:#ffe9a8;border-color:var(--gold)}
+html[data-theme="dark"] .ib-blue{background:#10243d;color:#a9c8f5;border-color:#315b8a}
+html[data-theme="dark"] .ib-pink{background:#351522;color:#f6bcd2;border-color:#7a2b4c}
+html[data-theme="dark"] .ib-purple{background:#251a3d;color:#d3c2f5;border-color:#59408f}
+html[data-theme="dark"] .ib-cream{background:#12251a;color:#a9dcb9;border-color:var(--line)}
+html[data-theme="dark"] .react-btn.loved,html[data-theme="dark"] .mini-icon-btn.loved{background:#351522;color:#f6bcd2}
+html[data-theme="dark"] .chat-card,html[data-theme="dark"] .houka-shell{background:radial-gradient(760px 460px at 88% -6%,rgba(217,162,40,.10),transparent 60%),#08170f;color:var(--ink)}
+html[data-theme="dark"] .chat-head{background:#0d2116;border-bottom-color:var(--line)}
+html[data-theme="dark"] .chat-plain-btn,html[data-theme="dark"] .chat-tools .chat-plain-btn{background:#173322;border-color:#33523e;color:#a9dcb9}
+html[data-theme="dark"] .chat-peer-ava{background:#173322;color:#ffe9a8}
+html[data-theme="dark"] .chat-peer-name{color:var(--ink)}
+html[data-theme="dark"] .day-pill span{background:#173322;color:#cfe3d4}
+html[data-theme="dark"] .chat-card .msg.them,html[data-theme="dark"] .houka-shell .msg.them,html[data-theme="dark"] .msg.them{background:#162d20;border-color:#2b4635;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.3)}
+html[data-theme="dark"] .chat-card .msg.me,html[data-theme="dark"] .houka-shell .msg.me,html[data-theme="dark"] .msg.me{background:linear-gradient(145deg,#1d6b3f,#0e4427);color:#f7f3ea}
+html[data-theme="dark"] .rec-card{background:#10251a;border-color:#4a3d16;color:var(--ink)}
+html[data-theme="dark"] .rec-cell{background:#0b1d13;border-color:var(--line)}
+html[data-theme="dark"] .quick-chip{background:#12251a;color:#a9dcb9;border-color:#33523e}
+html[data-theme="dark"] .chat-composer,html[data-theme="dark"] .houka-composer,html[data-theme="dark"] .houka-chips,html[data-theme="dark"] .houka-hint,html[data-theme="dark"] #ch-reply-bar{background:#08170f}
+html[data-theme="dark"] .composer-pill,html[data-theme="dark"] .houka-pill{background:#12251a;border-color:#33523e;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+html[data-theme="dark"] .composer-pill input,html[data-theme="dark"] .houka-pill input{color:var(--ink);background:transparent;border:0}
+html[data-theme="dark"] .composer-ic{color:#a9dcb9}
+html[data-theme="dark"] .composer-ic:active{background:#173322}
+html[data-theme="dark"] .quote{background:rgba(143,214,168,.10)}
+html[data-theme="dark"] .msg-menu,html[data-theme="dark"] .fwd-sheet,html[data-theme="dark"] .reply-bar{background:#12251a;border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .msg-menu-title,html[data-theme="dark"] .msg-menu-item,html[data-theme="dark"] .fwd-item{color:var(--ink)}
+html[data-theme="dark"] .msg-menu-item .ic{color:#8fd6a8}
+html[data-theme="dark"] .msg-menu-item:active{background:#173322}
+html[data-theme="dark"] .loc-map{background:linear-gradient(135deg,#173322,#2a2410 55%,#10251a);border-color:var(--line)}
+html[data-theme="dark"] .loc-road{background:#33523e;border-color:#3f6b4e}
+html[data-theme="dark"] .houka-head{background:linear-gradient(135deg,#0d2d1b,#06150d 72%)}
+html[data-theme="dark"] .houka-chips .fchip{background:#12251a;border-color:#33523e;color:#a9dcb9}
+html[data-theme="dark"] .houka-welcome{background:linear-gradient(160deg,#152b1e,#2a2410);border-color:#4a3d16}
+html[data-theme="dark"] .houka-welcome h3{color:#a9dcb9}
+html[data-theme="dark"] .houka-welcome p{color:#d8e2cf}
+html[data-theme="dark"] .houka-welcome .hw-feats span{background:#12351f;border-color:#3f6b4e;color:#a9dcb9}
+html[data-theme="dark"] .xl-wrap,html[data-theme="dark"] .xl-fbar{background:#0b1d13;border-color:var(--line)}
+html[data-theme="dark"] .xl-grid th{background:#173322;color:#a9dcb9}
+html[data-theme="dark"] .xl-cell{background:#0b1d13;color:var(--ink)}
+html[data-theme="dark"] .xl-cell:focus{background:#2a2410}
+html[data-theme="dark"] .xl-cell.xl-head{background:#12251a;color:#a9dcb9}
+html[data-theme="dark"] .xl-cell.xl-formula{background:#241d0d;color:#ffe9a8}
+html[data-theme="dark"] .xl-help-sign,html[data-theme="dark"] .xl-fhelp{background:#2a2410;color:#ffe9a8}
+html[data-theme="dark"] .xl-chip,html[data-theme="dark"] .xl-help-examples span{background:#12351f;color:#a9dcb9;border-color:#3f6b4e}
+html[data-theme="dark"] #zar3a-splash,html[data-theme="dark"] #zar3a-onboard{background:radial-gradient(760px 520px at 50% 18%,rgba(217,162,40,.14),transparent 62%),#07130d}
+html[data-theme="dark"] #zar3a-splash .sp-name,html[data-theme="dark"] .ob-title{color:#a9dcb9}
+html[data-theme="dark"] #zar3a-splash .sp-tag,html[data-theme="dark"] .ob-text{color:#b7c3ae}
+html[data-theme="dark"] #zar3a-splash .sp-dots i,html[data-theme="dark"] .ob-dots i{background:#33523e}
+html[data-theme="dark"] #zar3a-splash .sp-dots i:nth-child(2),html[data-theme="dark"] .ob-dots i.on{background:var(--gold)}
+html[data-theme="dark"] .ob-ic.c1{background:#12351f;color:#a9dcb9;border-color:#3f6b4e}
+html[data-theme="dark"] .ob-ic.c2{background:#2a2410;color:#ffe9a8}
+html[data-theme="dark"] .ob-ic.c3{background:#251a3d;color:#d3c2f5;border-color:#59408f}
+html[data-theme="dark"] .call-incoming{background:#12251a;color:var(--ink)}
+html[data-theme="dark"] .call-overlay{background:radial-gradient(760px 560px at 50% 12%,rgba(217,162,40,.16),transparent 62%),linear-gradient(180deg,#07130d,#0a1c12);color:var(--ink);border:0}
+html[data-theme="dark"] .call-overlay::before{border-color:rgba(227,179,63,.55)}
+html[data-theme="dark"] .call-overlay::after{border-color:rgba(143,214,168,.28)}
+html[data-theme="dark"] .call-info{background:rgba(8,23,15,.82);border-color:#33523e;color:var(--ink)}
+html[data-theme="dark"] .call-info .muted{color:#b7c3ae}
+html[data-theme="dark"] .call-overlay .call-btn-wrap{color:var(--ink)}
+html[data-theme="dark"] #a4-overlay{background:#06120b}
+html[data-theme="dark"] .a4-sheet{background:#fff;color:#22301f}
+html[data-theme="dark"] .a4-sheet h1,html[data-theme="dark"] .a4-sheet h2,html[data-theme="dark"] .a4-sheet h3,html[data-theme="dark"] .a4-sheet label,html[data-theme="dark"] .a4-sheet th{color:#14532F}
+html[data-theme="dark"] ::selection{background:rgba(227,179,63,.45)}
+html[data-theme="dark"] .tile .ic{background:#173322!important;border-color:#3f6b4e!important}
+html[data-theme="dark"] #dg-quality,html[data-theme="dark"] #dg-out .card{background:#2a2410!important}
+@media print{html[data-theme="dark"] body{background:#fff;color:#22301f}}
+
+
+/* ---- v59: دليل النعناع والورود ---- */
+.chip.guide-type{cursor:pointer;border:1.5px solid transparent;font-family:inherit}
+.chip.guide-type.on{background:var(--green);color:#fff;border-color:var(--gold);box-shadow:0 4px 12px rgba(20,83,47,.18)}
+.crop-guide-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.crop-guide-details{margin-top:14px;border-top:1.5px dashed var(--line);padding-top:6px}
+.crop-guide-details section{background:linear-gradient(160deg,#fffdf6,#f4f8ee);border:1px solid var(--line);border-radius:16px;padding:13px 14px;margin-top:10px}
+.crop-guide-details h3{color:var(--green);font-size:1.05rem;margin-bottom:5px}
+.crop-guide-details p{white-space:pre-wrap;line-height:1.9;color:var(--ink)}
+.crop-guide-sources{margin-top:12px;line-height:1.9}.crop-guide-sources a{color:var(--green);font-weight:800}
+html[data-theme="dark"] .chip.guide-type.on{background:#1d6b3f;color:#fff;border-color:var(--gold)}
+html[data-theme="dark"] .crop-guide-details section{background:linear-gradient(160deg,#10251a,#0d2116);border-color:var(--line)}
+html[data-theme="dark"] .crop-guide-details h3,html[data-theme="dark"] .crop-guide-sources a{color:#8fd6a8}
+/* ---- v59: إبريق ري شيك فخم بهوية زرعة — أخضر عميق ودهبي وكريمي، بلا أزرق كرتوني ---- */
+#zar3a-opening .op-can{right:-14px;bottom:126px;width:104px;height:92px;transform-origin:16% 84%;filter:drop-shadow(0 14px 18px rgba(8,45,26,.30)) drop-shadow(0 2px 5px rgba(217,162,40,.28))}
+#zar3a-opening .op-drop{width:7px;height:13px;border-radius:72% 72% 78% 78%/88% 88% 58% 58%;background:linear-gradient(180deg,rgba(255,255,255,.98),rgba(190,231,205,.88) 42%,rgba(72,166,116,.78));box-shadow:inset -1.5px -2px 3px rgba(20,83,47,.22),0 0 7px rgba(143,214,168,.45);animation:opDropGrace .72s cubic-bezier(.35,.05,.65,1) both}
+#zar3a-opening .d1{left:82px;bottom:160px;animation-delay:1.08s}#zar3a-opening .d2{left:96px;bottom:168px;animation-delay:1.22s}#zar3a-opening .d3{left:71px;bottom:166px;animation-delay:1.36s}#zar3a-opening .d4{left:89px;bottom:176px;animation-delay:1.52s}#zar3a-opening .d5{left:78px;bottom:178px;animation-delay:1.68s}
+@keyframes opCan{0%,24%{opacity:0;transform:translate(62px,-34px) rotate(7deg) scale(.96)}38%{opacity:1;transform:translate(0,0) rotate(-21deg) scale(1)}52%{transform:translate(-2px,2px) rotate(-25deg)}68%{opacity:1;transform:translate(0,1px) rotate(-26deg)}84%{opacity:1;transform:translate(9px,-9px) rotate(-7deg)}100%{opacity:0;transform:translate(66px,-46px) rotate(5deg) scale(.97)}}
+@keyframes opDropGrace{0%{opacity:0;transform:translate(3px,-9px) rotate(8deg) scale(.5)}20%{opacity:.96}72%{opacity:.92}100%{opacity:0;transform:translate(-4px,58px) rotate(-4deg) scale(.92)}}
 </style>
 </head>
 <body>
@@ -686,7 +837,7 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
   <div class="sp-dots"><i></i><i></i><i></i></div>
 </div>
 
-<!-- v57 أنيميشن الفتح: يظهر بعد السبلاش/التعريف فوق الرئيسية من غير ما يعطّل اللمس -->
+<!-- v57/v59 أنيميشن الفتح بإبريق أخضر ودهبي شيك: يظهر بعد السبلاش/التعريف فوق الرئيسية من غير ما يعطّل اللمس -->
 <div id="zar3a-opening" aria-hidden="true" hidden>
   <div class="op-stage">
     <div class="op-glow"></div><div class="op-soil"></div>
@@ -695,13 +846,29 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
       <path d="M104 108 C110 76 132 52 172 44 C172 82 145 108 104 108Z" fill="#1d6b3f"/>
       <path d="M88 98 h25 l-3 112 a10 10 0 0 1 -19 0 Z" fill="#14532F"/>
     </svg>
-    <svg class="op-can" viewBox="0 0 120 105" aria-hidden="true">
-      <path d="M38 38 L8 58 L18 70 L43 58Z" fill="#2f9be8"/>
-      <path d="M42 30 h48 a10 10 0 0 1 10 10 v38 a12 12 0 0 1 -12 12 H44 a12 12 0 0 1 -12 -12 V40 a10 10 0 0 1 10-10Z" fill="#42a5f5"/>
-      <path d="M82 32c16-14 34-7 34 10 0 14-13 22-27 18" fill="none" stroke="#1565c0" stroke-width="8" stroke-linecap="round"/>
-      <path d="M45 30c5-13 31-13 36 0" fill="none" stroke="#1565c0" stroke-width="7" stroke-linecap="round"/>
-      <ellipse cx="13" cy="63" rx="9" ry="6" transform="rotate(34 13 63)" fill="#1565c0"/>
-      <path d="M48 55c7-7 18-7 25 0-7 7-18 7-25 0Z" fill="#e3f2fd" opacity=".9"/>
+    <svg class="op-can" viewBox="0 0 140 118" aria-hidden="true">
+      <defs>
+        <linearGradient id="opCanBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2b7a4b"/><stop offset=".42" stop-color="#14532F"/><stop offset="1" stop-color="#082d1a"/></linearGradient>
+        <linearGradient id="opCanGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".48" stop-color="#D9A228"/><stop offset="1" stop-color="#9a6d10"/></linearGradient>
+        <linearGradient id="opCanCream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#ead9a8"/></linearGradient>
+      </defs>
+      <path d="M58 34c4-17 34-21 45-5" fill="none" stroke="url(#opCanGold)" stroke-width="6" stroke-linecap="round"/>
+      <path d="M58 34c4-17 34-21 45-5" fill="none" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round" opacity=".75"/>
+      <path d="M104 43c19-8 31 5 27 22-3 15-17 23-31 19" fill="none" stroke="#0b3d23" stroke-width="9" stroke-linecap="round"/>
+      <path d="M104 43c19-8 31 5 27 22-3 15-17 23-31 19" fill="none" stroke="url(#opCanGold)" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M55 55 L13 82 C9 85 11 92 16 92 L61 78 Z" fill="url(#opCanBody)"/>
+      <path d="M55 55 L13 82" fill="none" stroke="url(#opCanGold)" stroke-width="3" stroke-linecap="round"/>
+      <ellipse cx="15" cy="87" rx="10" ry="6.5" transform="rotate(31 15 87)" fill="url(#opCanGold)"/>
+      <ellipse cx="15" cy="87" rx="6.2" ry="3.7" transform="rotate(31 15 87)" fill="#5d4307"/>
+      <circle cx="12" cy="85" r="1.15" fill="#ffe9a8"/><circle cx="16" cy="87" r="1.15" fill="#ffe9a8"/><circle cx="19" cy="90" r="1.15" fill="#ffe9a8"/>
+      <path d="M54 35h49c7 0 12 5 12 12v43c0 10-8 17-18 17H60c-10 0-18-7-18-17V47c0-7 5-12 12-12Z" fill="url(#opCanBody)"/>
+      <path d="M54 35h49c7 0 12 5 12 12v43c0 10-8 17-18 17H60c-10 0-18-7-18-17V47c0-7 5-12 12-12Z" fill="none" stroke="url(#opCanGold)" stroke-width="2.4"/>
+      <path d="M50 43c-2 18-2 38 2 58" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity=".16"/>
+      <path d="M43 52h71M43 94h71" stroke="url(#opCanGold)" stroke-width="2" opacity=".72"/>
+      <ellipse cx="79" cy="35" rx="25" ry="7" fill="url(#opCanGold)"/><ellipse cx="79" cy="34" rx="19" ry="4.6" fill="#082d1a"/><ellipse cx="72" cy="32.8" rx="8" ry="1.8" fill="#fff3c4" opacity=".8"/>
+      <path d="M78 82c-1-13-9-20-22-21 1 13 8 20 22 21Z" fill="url(#opCanCream)"/>
+      <path d="M80 80c2-12 10-18 22-18 0 12-8 18-22 18Z" fill="url(#opCanGold)"/>
+      <path d="M79 82v13" stroke="url(#opCanCream)" stroke-width="4" stroke-linecap="round"/>
     </svg>
     <i class="op-drop d1"></i><i class="op-drop d2"></i><i class="op-drop d3"></i><i class="op-drop d4"></i><i class="op-drop d5"></i>
     <i class="op-spark s1"></i><i class="op-spark s2"></i><i class="op-spark s3"></i>
@@ -803,7 +970,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=57"></script>
-<script src="/app.js?v=57"></script>
+<script src="/data.js?v=59"></script>
+<script src="/app.js?v=59"></script>
 </body>
 </html>
