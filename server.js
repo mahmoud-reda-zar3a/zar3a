@@ -153,11 +153,13 @@ const roleLabel = u => {
 const publicIdentity = u => ({ gender: validGender(u && u.gender) ? u.gender : null,
   role: validRole(u && u.role) ? u.role : null, title: userTitle(u), roleLabel: roleLabel(u),
   needsIdentity: !(u && validGender(u.gender) && validRole(u.role)) });
+const THEMES = ['light','dark','system'];
+const validTheme = v => THEMES.includes(v);
 const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, ...publicIdentity(u), bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', nearbyOptIn: !!u.nearbyOptIn, nearbyAt: u.nearbyAt || null, isOwner: isOwner(u), isFounder: isFounder(u),
   hasRecovery: !!u.recoveryHash,
-  cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, created: u.created || null });
+  cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, theme: validTheme(u.theme) ? u.theme : null, created: u.created || null });
 const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
   reports: db.reports.filter(x => x.owner === u.id).length,
   notes: db.notes.filter(x => x.owner === u.id).length,
@@ -576,10 +578,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '57' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '58' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '57' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '58' });
     res.end(data);
   });
 }
@@ -1920,8 +1922,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 57 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 57, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 59 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 59, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -1990,6 +1992,10 @@ async function api(req, res, url) {
       if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || v.length > 450000))
         return sendJson(res, 400, { error: 'الصورة كبيرة أو صيغتها مش مدعومة، جرّب صورة أصغر' });
       me.photo = v;
+    }
+    if (b.theme !== undefined) {
+      if (!validTheme(b.theme)) return sendJson(res, 400, { error: 'اختار ثيم فاتح أو ليلي أو حسب الجهاز' });
+      me.theme = b.theme;
     }
     if (b.notifPrefs && typeof b.notifPrefs === 'object') {
       const cats = ['prayer','azkar','weather','agriculture','jobs','friends','reminders','sound','planReminders','planMorning'];
