@@ -797,6 +797,19 @@ async function api(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
+  if (p === '/api/friends/remove' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const target = db.users.find(u => u.username === String(b.username || '').toLowerCase());
+    if (!target) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
+    const before = db.friends.length;
+    db.friends = db.friends.filter(f => !(f.status === 'accepted' &&
+      ((f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id))));
+    if (db.friends.length === before) return sendJson(res, 404, { error: 'مفيش صداقة مع اليوزر ده' });
+    save();
+    return sendJson(res, 200, { ok: true });
+  }
+
   if (p === '/api/friends/heart' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
