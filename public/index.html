@@ -6,17 +6,17 @@
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
 <script>
-/* v43 force-update: clear old service workers/caches once, reload fresh */
+/* v44 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='43';
+  var V='44';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=43(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','43'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=44(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','44'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=43">
+<link rel="manifest" href="/manifest.json?v=44">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -442,9 +442,64 @@ body.app-modal-open{overflow:hidden}
 .app-modal-actions{display:grid;gap:9px;margin-top:16px}
 .app-modal-danger{background:var(--red);color:#fff}
 .app-modal-danger:active{background:#8f1d17}
+
+/* v44: شاشة البداية (سبلاش) كل مرة + ٣ شاشات تعريف أول مرة بس */
+#zar3a-splash{position:fixed;inset:0;z-index:200;background:#f5efe3;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .45s ease}
+#zar3a-splash.hide{opacity:0;pointer-events:none}
+#zar3a-splash .sp-sprout{width:min(38vw,150px);height:auto;animation:spIn .45s ease-out both}
+#zar3a-splash .sp-name{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-weight:700;color:#14532F;font-size:2.6rem;line-height:1.5;margin-top:26px;animation:spIn .45s .06s ease-out both}
+#zar3a-splash .sp-tag{color:#6b7563;font-size:1.02rem;margin-top:2px;animation:spIn .45s .12s ease-out both}
+#zar3a-splash .sp-dots{position:absolute;bottom:calc(44px + env(safe-area-inset-bottom));display:flex;gap:9px;direction:ltr}
+#zar3a-splash .sp-dots i{width:9px;height:9px;border-radius:50%;background:#c9cfc0;animation:spDot 1.1s ease-in-out infinite}
+#zar3a-splash .sp-dots i:nth-child(2){background:#14532F;animation-delay:.18s}
+#zar3a-splash .sp-dots i:nth-child(3){animation-delay:.36s}
+@keyframes spIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes spDot{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.35);opacity:1}}
+#zar3a-onboard{position:fixed;inset:0;z-index:190;background:#f5efe3;display:none;flex-direction:column;max-width:640px;margin:0 auto;transition:opacity .4s ease}
+#zar3a-onboard.show{display:flex}
+#zar3a-onboard.hide{opacity:0;pointer-events:none}
+.ob-skip{align-self:flex-end;margin:calc(14px + env(safe-area-inset-top)) 18px 0;background:none;border:0;color:#8a917e;font-weight:800;font-size:.95rem;padding:8px 6px}
+.ob-body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px 34px}
+.ob-ic{width:148px;height:148px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:3px solid;margin-bottom:30px;animation:spIn .45s ease-out both}
+.ob-ic svg{width:72px;height:72px}
+.ob-ic.c1{background:#e7f4ea;color:#14532F;border-color:#a9d6b8}
+.ob-ic.c2{background:#fdf3d7;color:#9a7200;border-color:var(--gold)}
+.ob-ic.c3{background:#f0eafd;color:#6a3fb5;border-color:#d3c2f5}
+.ob-title{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-weight:700;color:#14532F;font-size:1.9rem;line-height:1.55;animation:spIn .45s .05s ease-out both}
+.ob-text{color:#5c6656;font-size:1.05rem;line-height:1.95;margin-top:10px;max-width:420px;animation:spIn .45s .1s ease-out both}
+.ob-credit{color:#8a917e;font-size:.88rem;margin-top:18px;font-weight:700}
+.ob-foot{padding:0 26px calc(34px + env(safe-area-inset-bottom))}
+.ob-dots{display:flex;justify-content:center;gap:9px;direction:ltr;margin-bottom:22px}
+.ob-dots i{width:9px;height:9px;border-radius:50%;background:#c9cfc0;transition:.25s}
+.ob-dots i.on{width:28px;border-radius:99px;background:#14532F}
+.ob-next{width:100%;background:#14532F;color:#fff;border:0;border-radius:16px;padding:1rem;font-size:1.08rem;font-weight:900;box-shadow:0 8px 22px rgba(20,83,47,.3)}
+.ob-next:active{background:#1d6b3f}
+@media(prefers-reduced-motion:reduce){#zar3a-splash .sp-sprout,#zar3a-splash .sp-name,#zar3a-splash .sp-tag,#zar3a-splash .sp-dots i,.ob-ic,.ob-title,.ob-text{animation:none}}
 </style>
 </head>
 <body>
+<!-- v44 سبلاش: أول حاجة تظهر كل مرة ثانية أو اتنين وبعدها تختفي لوحدها -->
+<div id="zar3a-splash" role="status" aria-label="زرعة">
+  <svg class="sp-sprout" viewBox="0 0 200 200" aria-hidden="true"><path d="M97 94 C60 94 32 70 30 28 C42 24 58 28 72 38 C90 51 97 70 97 94Z" fill="#14532F"/><path d="M103 92 C108 64 128 44 164 38 C164 70 140 92 103 92Z" fill="#14532F"/><path d="M87 84 h26 l-2.5 84 a10.5 10.5 0 0 1 -21 0 Z" fill="#14532F"/></svg>
+  <div class="sp-name">زرعة</div>
+  <div class="sp-tag">معاك من أول ورقة لحد الحصاد</div>
+  <div class="sp-dots"><i></i><i></i><i></i></div>
+</div>
+<!-- v44 تعريف: ٣ شاشات أول مرة بس، وبعد تخطي/ابدأ مش هتظهر تاني -->
+<div id="zar3a-onboard" role="dialog" aria-modal="true" aria-label="تعريف بزرعة">
+  <button type="button" class="ob-skip" id="ob-skip">تخطي</button>
+  <div class="ob-body" id="ob-body"></div>
+  <div class="ob-foot">
+    <div class="ob-dots" id="ob-dots"><i></i><i></i><i></i></div>
+    <button type="button" class="ob-next" id="ob-next">التالي</button>
+  </div>
+</div>
+<script>
+/* حماية: لو app.js اتأخر أو ما حمّلش، السبلاش ما يعلّقش المستخدم */
+window.__zar3aSplashShownAt = Date.now();
+setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementById('zar3a-splash'); if(s){ s.classList.add('hide'); setTimeout(function(){s.remove();},500); } } }, 7000);
+</script>
+
 <header class="top"><div class="row">
 <svg class="logo" viewBox="0 0 100 100" aria-label="زرعة"><rect width="100" height="100" rx="22" fill="#0e3d22"/><path d="M50 82 V48" stroke="#F7F3EA" stroke-width="7" stroke-linecap="round"/><path d="M50 52 C50 34 62 22 82 20 C82 40 70 52 50 52Z" fill="#F7F3EA"/><path d="M50 62 C50 48 40 39 25 38 C25 53 35 62 50 62Z" fill="#D9A228"/></svg>
 <div><h1>زرعة</h1><div class="sub">تطبيق المهندس الزراعي — من تطوير مهندس محمود رضا</div></div>
@@ -528,7 +583,7 @@ body.app-modal-open{overflow:hidden}
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=43"></script>
-<script src="/app.js?v=43"></script>
+<script src="/data.js?v=44"></script>
+<script src="/app.js?v=44"></script>
 </body>
 </html>

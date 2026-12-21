@@ -719,11 +719,11 @@ async function fetchWeather(lat, lon, label, opts) {
       const name = new Intl.DateTimeFormat('ar-EG', { weekday: 'short' }).format(new Date(t + 'T12:00'));
       return `<div class="day">${name}<b>${Math.round(d.daily.temperature_2m_max[i])}°/${Math.round(d.daily.temperature_2m_min[i])}°</b>${(WMO[d.daily.weather_code[i]] || '').split(' ').pop()}<br>${d.daily.precipitation_sum[i] > 0 ? d.daily.precipitation_sum[i] + 'مم' : ''}</div>`;
     }).join('');
+    // اسم الموقع يظهر مرة واحدة بس في سطر «📍 موقعك»، والتفاصيل تبدأ بالحرارة والرطوبة
     const locEl = $('#weather-location');
     if (locEl) locEl.textContent = '📍 موقعك: ' + place;
     $('#weather-body').innerHTML =
-      `<div style="font-weight:700;color:var(--green);margin-bottom:4px">📍 موقعك: ${esc(place)}</div>` +
-      `<b>${esc(place)}</b> — دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%` +
+      `دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%` +
       `<div style="margin:12px 0">${days}</div>` +
       agriAdvice(d.daily).map(t => `<div>${t}</div>`).join('');
     localStorage.setItem('zr3a_loc', JSON.stringify({ lat, lon, label: place }));
@@ -3350,16 +3350,81 @@ function notifPrefsUI(container) {
   container.querySelectorAll('#np-plan-time,#np-plan-morning-time').forEach(c => c.onchange = savePrefs);
 }
 
+
+// ---------- v44: سبلاش كل مرة + ٣ شاشات تعريف أول مرة بس ----------
+const OB_SCREENS = [
+  { cls: 'c1', title: 'صوّر المحصول واعرف علاجه',
+    text: 'صوّر أي زرعة، وزرعة تشخّص المشكلة وتقولك على المبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>' },
+  { cls: 'c2', title: 'معاك خطوة بخطوة',
+    text: 'خطة زراعة وبرنامج تسميد يوم بيوم، وتذكير بصوت قبل كل خطوة، وطقس موقعك وتنبيه زراعي لبكرة عشان تاخد بالك.',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg>' },
+  { cls: 'c3', title: 'حوكا AI وأصحابك وركن ديني',
+    text: 'اسأل حوكا AI أي حاجة، وكلّم زمايلك شات وصوت وفيديو، وأذكار ومواقيت صلاة وأذان يوصلك في معاده.',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2.5"/><line x1="12" y1="8" x2="12" y2="4.5"/><circle cx="12" cy="3" r="1.2"/><line x1="9" y1="13.5" x2="9.01" y2="13.5"/><line x1="15" y1="13.5" x2="15.01" y2="13.5"/><path d="M9.5 17h5"/></svg>',
+    credit: 'من تطوير مهندس محمود رضا' },
+];
+function obSeen() { try { return localStorage.getItem('zar3a_onboarding_done') === '1'; } catch (e) { return true; } }
+function obMarkSeen() { try { localStorage.setItem('zar3a_onboarding_done', '1'); } catch (e) {} }
+function runOnboarding() {
+  const box = document.getElementById('zar3a-onboard');
+  if (!box) return;
+  const body = document.getElementById('ob-body');
+  const dots = [...document.querySelectorAll('#ob-dots i')];
+  const nextBtn = document.getElementById('ob-next');
+  let i = 0;
+  const finish = () => { obMarkSeen(); box.classList.add('hide'); setTimeout(() => box.remove(), 450); };
+  const render = () => {
+    const s = OB_SCREENS[i];
+    body.innerHTML = `<div class="ob-ic ${s.cls}">${s.icon}</div><div class="ob-title">${s.title}</div><p class="ob-text">${s.text}</p>` +
+      (s.credit ? `<div class="ob-credit">🌱 ${s.credit}</div>` : '');
+    dots.forEach((d, j) => d.classList.toggle('on', j === i));
+    nextBtn.textContent = i === OB_SCREENS.length - 1 ? 'ابدأ دلوقتي 🌱' : 'التالي';
+    document.getElementById('ob-skip').style.visibility = i === OB_SCREENS.length - 1 ? 'hidden' : 'visible';
+  };
+  nextBtn.onclick = () => { if (i < OB_SCREENS.length - 1) { i++; render(); } else finish(); };
+  document.getElementById('ob-skip').onclick = finish;
+  let tx = null;
+  box.addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, { passive: true });
+  box.addEventListener('touchend', e => {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx; tx = null;
+    if (dx > 45 && i < OB_SCREENS.length - 1) { i++; render(); }
+    else if (dx < -45 && i > 0) { i--; render(); }
+  }, { passive: true });
+  render();
+  box.classList.add('show');
+}
+async function zar3aIntro(loggedIn) {
+  // السبلاش يقعد ثانية ونص على الأقل من لحظة فتح التطبيق، وبعدين يختفي لوحده
+  const shownAt = window.__zar3aSplashShownAt || Date.now();
+  const wait = Math.max(0, 1600 - (Date.now() - shownAt));
+  await new Promise(r => setTimeout(r, wait));
+  window.__zar3aIntroDone = true;
+  const splash = document.getElementById('zar3a-splash');
+  if (splash) { splash.classList.add('hide'); setTimeout(() => splash.remove(), 500); }
+  // التعريف أول مرة بس: المستخدم الجديد يشوفه قبل الرئيسية/الدخول،
+  // واللي عنده حساب وداخل أصلًا ما نزعجوش — نعلّمه إنه شافه وخلاص
+  if (!obSeen()) {
+    if (loggedIn) { obMarkSeen(); document.getElementById('zar3a-onboard')?.remove(); }
+    else setTimeout(runOnboarding, 350);
+  } else {
+    document.getElementById('zar3a-onboard')?.remove();
+  }
+}
+
 // ---------- boot ----------
 (async () => {
-  try { ME = (await api('/api/me')).user; enterApp();
+  let __loggedIn = false;
+  try { ME = (await api('/api/me')).user; __loggedIn = !!ME; enterApp();
     const q = new URLSearchParams(location.search);
     if (q.get('open') === 'plans' && q.get('plan')) SECTIONS.plans(null, { planId: q.get('plan'), stepIndex: +q.get('step') || 0 });
     else if (q.get('open') && SECTIONS[q.get('open')]) SECTIONS[q.get('open')]();
   } catch (e) { show('auth'); }
+  zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '43' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '44' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -3371,7 +3436,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=43', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=44', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
