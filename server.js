@@ -703,6 +703,28 @@ function ensurePesticideSafety(reply, question){
   return out;
 }
 
+
+// Photo diagnosis quality gate (v31): unclear image => no firm diagnosis, no pesticide
+const DIAG_UNCLEAR = 'الصورة مش واضحة، صوّرها كويس 📸\n\nمش قادر أشخّص بثقة من الصورة دي، فمش هديك تشخيص مؤكد ولا اسم مبيد عشان ما ترشش على الفاضي أو تضر المحصول.\n\nصوّر تاني كده:\n• قرّب من العرض المصاب وخليه واضح في نص الصورة\n• صوّر في نور النهار من غير ضل ولا فلاش قوي\n• ثبّت إيدك ودوس على الورقة عشان الكاميرا تركّز (فوكس)\n• صوّر الورقة من قدام ومن ورا\n• وصوّر صورة تانية للنبات كله من بعيد شوية عشان نشوف الانتشار';
+const DIAG_CONFIDENCE_MIN = 70;
+function diagConfidence(text){
+  const ar = String(text||'').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  const m = /(?:نسبة الثقة|الثقة|ثقة)[^\d%]{0,20}(\d{1,3})\s*%/.exec(ar) || /(\d{1,3})\s*%\s*(?:ثقة|confidence)/i.exec(ar);
+  return m ? Math.min(100, parseInt(m[1],10)) : null;
+}
+function diagIsUnclear(text){
+  const x = String(text||'');
+  if (/الصورة مش واضحة|الصورة غير واضحة|صورة ضبابية|مش واضحة كفاية|غير كافية للتشخيص|مش قادر (?:أشخّص|اشخص|أحدد|احدد)|لا أستطيع (?:التشخيص|تحديد)|مش باين (?:المحصول|النبات|العرض)|الصورة (?:مظلمة|بعيدة|مهزوزة)|مش صورة (?:محصول|نبات)/.test(x)) return true;
+  const c = diagConfidence(x);
+  return c !== null && c < DIAG_CONFIDENCE_MIN;
+}
+function diagQualitySevere(q){
+  if (!q || typeof q !== 'object') return false;
+  const n = v => { const x = Number(v); return Number.isFinite(x) ? x : null; };
+  const w=n(q.width), h=n(q.height), b=n(q.brightness), blur=n(q.blur);
+  return (w!==null && h!==null && Math.max(w,h) < 200) || (b!==null && (b < 22 || b > 248)) || (blur!==null && blur < 8);
+}
+
 // Unified chat: OpenRouter first (if key), then Groq, Gemini fallback
 async function callAI(system, history, maxTokens) {
   const errors = [];
@@ -1637,8 +1659,11 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         age: String(a.age || '').slice(0, 60), lastSpray: String(a.lastSpray || '').slice(0, 120),
         spread: String(a.spread || '').slice(0, 120), notes: String(a.notes || '').slice(0, 300)
       };
+      const quality = (b.quality && typeof b.quality === 'object') ? b.quality : null;
+      if (diagQualitySevere(quality)) return sendJson(res, 200, { result: DIAG_UNCLEAR, quality: 'unclear', confidence: null });
       const system = 'أنت مهندس زراعي خبير داخل تطبيق «زرعة» الذي اخترعه مهندس محمود رضا. ' +
-        'حلّل صورة النبات باللهجة المصرية البسيطة وبنقاط واضحة: ١) المحصول اللي في الصورة ٢) الأعراض الظاهرة ٣) التشخيص الأقرب (مرض/آفة/نقص عنصر/مشكلة ري أو ملوحة) مع نسبة ثقة تقريبية ٤) هل آخر رش مذكور ممكن يكون له تأثير إيجابي أو سلبي دلوقتي ٥) العلاج على طول: اسم مبيد تجاري محدد مناسب في مصر + المادة الفعالة والتركيز + الجرعة للفدان والجرعة لكل رشاشة 20 لتر وكمية الماء للفدان وفترة ما قبل الحصاد PHI بالأيام والتوقيت والطريقة + بدائل للتدوير والوقاية ومعدات الوقاية ٦) معلومات ناقصة محتاجها للتأكيد. ' + PESTICIDE_RULE + ' التشخيص مبدئي من صورة ولا يغني عن فحص ميداني أو معمل.';
+        'بوابة جودة الصورة أولًا قبل أي تشخيص: قيّم وضوح الصورة. لو الصورة ضبابية/مهزوزة، مظلمة أو محروقة بالنور، بعيدة والعرض مش باين، مش صورة محصول/نبات أصلًا، أو نسبة ثقتك في التشخيص أقل من 70%، ردك يكون بالسطر ده بس في الأول: «الصورة مش واضحة، صوّرها كويس 📸» وبعده نصايح التصوير: قرّب من العرض، نور النهار، فوكس على الورقة، الورقة من قدام ومن ورا، وصورة للنبات كله. في الحالة دي ممنوع تمامًا تدي تشخيص مؤكد أو اسم مبيد أو جرعة. ' +
+        'لو الصورة واضحة وثقتك 70% أو أكتر، حلّل باللهجة المصرية البسيطة وبنقاط واضحة: ١) المحصول اللي في الصورة ٢) الأعراض الظاهرة ٣) التشخيص الأقرب (مرض/آفة/نقص عنصر/مشكلة ري أو ملوحة) مع كتابة «نسبة الثقة: XX%» صراحة ٤) هل آخر رش مذكور ممكن يكون له تأثير إيجابي أو سلبي دلوقتي ٥) العلاج على طول: اسم مبيد تجاري محدد مناسب في مصر + المادة الفعالة والتركيز + الجرعة للفدان والجرعة لكل رشاشة 20 لتر وكمية الماء للفدان وفترة ما قبل الحصاد PHI بالأيام والتوقيت والطريقة + بدائل للتدوير والوقاية ومعدات الوقاية ٦) معلومات ناقصة محتاجها للتأكيد. ' + PESTICIDE_RULE + ' التشخيص مبدئي من صورة ولا يغني عن فحص ميداني أو معمل.';
       const q = 'بيانات المهندس: المحصول: ' + (answers.crop || 'مش مذكور، حدده من الصورة') +
         ' | نوع التربة: ' + (answers.soil || 'مش مذكور') +
         ' | الري: ' + (answers.irrigation || 'مش مذكور') + '، آخر رية: ' + (answers.lastIrrigation || 'مش مذكور') +
@@ -1649,10 +1674,12 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const pestWeb = await houkaWebContext('مبيد ' + (answers.crop || '') + ' ' + (answers.notes || '') + ' ' + (answers.spread || '')).catch(() => '');
       try {
         const kbCtx = pestKbContext((answers.crop||'')+' '+(answers.notes||'')+' '+(answers.spread||''));
-        const result = ensurePesticideSafety(await callVision(system + (kbCtx ? '\n\n' + kbCtx : '') + (pestWeb ? '\n\n--- معلومات محدثة من الإنترنت ---\n' + pestWeb : ''), q, magicMime, m[2], 1600), (answers.crop||'')+' '+(answers.notes||'')+' '+(answers.spread||''));
+        const raw = await callVision(system + (kbCtx ? '\n\n' + kbCtx : '') + (pestWeb ? '\n\n--- معلومات محدثة من الإنترنت ---\n' + pestWeb : ''), q, magicMime, m[2], 1600);
+        if (diagIsUnclear(raw)) return sendJson(res, 200, { result: DIAG_UNCLEAR, quality: 'unclear', confidence: diagConfidence(raw) });
+        const result = ensurePesticideSafety(raw, (answers.crop||'')+' '+(answers.notes||'')+' '+(answers.spread||''));
         const item = { id: uid(), owner: me.id, created: Date.now(), answers, result };
         db.diagnoses.push(item); save();
-        return sendJson(res, 200, { result, id: item.id });
+        return sendJson(res, 200, { result, id: item.id, quality: 'ok', confidence: diagConfidence(raw) });
       } catch (e) {
         console.error('diagnose error', e.provider || '', e.status || '', e.message);
         return aiErrorReply(res, e, 'تشخيص الصورة');
