@@ -314,7 +314,7 @@ function serveStatic(req, res, urlPath) {
 
 
 // ---------- AI providers (Groq primary, Gemini fallback; free tiers) ----------
-const GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-flash-latest'];
 const GROQ_CHAT_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 const GROQ_VISION_MODELS = ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'];
 function aiErr(provider, status, code) {
@@ -413,7 +413,7 @@ async function aiStatus() {
     else out.modelsError = JSON.stringify(d.error || d).slice(0, 300);
   } catch (e) { out.modelsStatus = 0; out.modelsError = String(e.message).slice(0, 200); }
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'قل: تمام' }] }],
         generationConfig: { maxOutputTokens: 16 } })
