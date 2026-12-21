@@ -918,7 +918,8 @@ SECTIONS.reports = async function () {
       <button class="btn" id="rp-save">احفظ التقرير</button>
     </div>
     <div class="err" id="rp-err"></div></div>
-    <div id="rp-list"></div>`);
+    <div id="rp-list"></div>
+    ${xlSheetHTML()}`);
   const render = async () => {
     const { items } = await api('/api/reports');
     $('#rp-list').innerHTML = items.map(r => `<div class="card" id="rep-${r.id}">
@@ -957,7 +958,381 @@ SECTIONS.reports = async function () {
     rec.start();
   };
   render();
+  xlInit();
 };
+
+// ---------- v45: ركن استخدام شيت إكسيل جوه التقارير ----------
+const XL = { cur: null, sel: 'A1', saved: [] };
+const xlColName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+const xlColIdx = s => { let n = 0; for (const ch of s) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
+const xlRef = (r, c) => xlColName(c) + (r + 1);
+const xlParseRef = ref => { const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(ref); return m ? { c: xlColIdx(m[1]), r: +m[2] - 1 } : null; };
+const xlNum = v => {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  const s = String(v ?? '').trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/,/g, '.').replace(/٪/g, '%');
+  if (s.endsWith('%')) { const n = parseFloat(s); return isNaN(n) ? NaN : n / 100; }
+  const n = parseFloat(s); return s !== '' && !isNaN(n) && /^[+-]?[\d.]+$/.test(s) ? n : NaN;
+};
+function xlCellValue(cells, ref, seen) {
+  const raw = cells[ref];
+  if (raw === undefined || raw === '') return '';
+  const s = String(raw).trim();
+  if (!s.startsWith('=')) { const n = xlNum(s); return isNaN(n) ? s : n; }
+  if (seen.has(ref)) throw new Error('#دائري!');
+  seen.add(ref);
+  try { return xlEval(s.slice(1), cells, seen); } finally { seen.delete(ref); }
+}
+function xlEval(src, cells, seen) {
+  const toks = []; let i = 0;
+  const S = String(src).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  while (i < S.length) {
+    const ch = S[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === '"') { let j = i + 1, t = ''; while (j < S.length && S[j] !== '"') t += S[j++]; toks.push({ t: 'str', v: t }); i = j + 1; continue; }
+    const two = S.slice(i, i + 2);
+    if (['>=', '<=', '<>', '!='].includes(two)) { toks.push({ t: 'op', v: two === '!=' ? '<>' : two }); i += 2; continue; }
+    if ('+-*/%^(),;:=<>'.includes(ch)) { toks.push({ t: 'op', v: ch }); i++; continue; }
+    const rest = S.slice(i);
+    let m = /^\d+(?:\.\d+)?%?/.exec(rest);
+    if (m) { toks.push({ t: 'num', v: m[0].endsWith('%') ? parseFloat(m[0]) / 100 : parseFloat(m[0]) }); i += m[0].length; continue; }
+    m = /^\$?[A-Za-z]+\$?\d+/.exec(rest);
+    if (m && !/^[A-Za-z]+\(/.test(rest)) { toks.push({ t: 'ref', v: m[0].replace(/\$/g, '').toUpperCase() }); i += m[0].length; continue; }
+    m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(rest);
+    if (m) { toks.push({ t: 'name', v: m[0].toUpperCase() }); i += m[0].length; continue; }
+    throw new Error('#صيغة!');
+  }
+  let p = 0;
+  const peek = () => toks[p], next = () => toks[p++];
+  const isOp = v => peek() && peek().t === 'op' && peek().v === v;
+  function rangeVals(a, b) {
+    const A = xlParseRef(a), B = xlParseRef(b), out = [];
+    for (let r = Math.min(A.r, B.r); r <= Math.max(A.r, B.r); r++)
+      for (let c = Math.min(A.c, B.c); c <= Math.max(A.c, B.c); c++) out.push(xlCellValue(cells, xlRef(r, c), seen));
+    return out;
+  }
+  function primary() {
+    const tk = next(); if (!tk) throw new Error('#صيغة!');
+    if (tk.t === 'num' || tk.t === 'str') return tk.v;
+    if (tk.t === 'op' && tk.v === '(') { const v = compare(); if (!isOp(')')) throw new Error('#صيغة!'); next(); return v; }
+    if (tk.t === 'op' && tk.v === '-') return -xlNum(primary());
+    if (tk.t === 'op' && tk.v === '+') return xlNum(primary());
+    if (tk.t === 'ref') {
+      if (isOp(':')) { next(); const b = next(); if (!b || b.t !== 'ref') throw new Error('#صيغة!'); return rangeVals(tk.v, b.v); }
+      const v = xlCellValue(cells, tk.v, seen); return v === '' ? 0 : v;
+    }
+    if (tk.t === 'name') {
+      if (!isOp('(')) throw new Error('#اسم؟');
+      next(); const args = [];
+      if (!isOp(')')) { args.push(compare()); while (isOp(';') || isOp(',')) { next(); args.push(compare()); } }
+      if (!isOp(')')) throw new Error('#صيغة!'); next();
+      const flat = []; args.forEach(a => Array.isArray(a) ? flat.push(...a) : flat.push(a));
+      const nums = flat.map(xlNum).filter(n => !isNaN(n));
+      switch (tk.v) {
+        case 'SUM': return nums.reduce((a, b) => a + b, 0);
+        case 'AVERAGE': case 'AVG': return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+        case 'MIN': return nums.length ? Math.min(...nums) : 0;
+        case 'MAX': return nums.length ? Math.max(...nums) : 0;
+        case 'COUNT': return nums.length;
+        case 'COUNTA': return flat.filter(v => v !== '' && v !== undefined).length;
+        case 'ROUND': return Math.round(xlNum(args[0]) * 10 ** (xlNum(args[1]) || 0)) / 10 ** (xlNum(args[1]) || 0);
+        case 'ABS': return Math.abs(xlNum(args[0]));
+        case 'IF': return args[0] ? (args[1] !== undefined ? args[1] : true) : (args[2] !== undefined ? args[2] : false);
+        case 'AND': return flat.every(Boolean);
+        case 'OR': return flat.some(Boolean);
+        case 'NOT': return !args[0];
+        default: throw new Error('#اسم؟');
+      }
+    }
+    throw new Error('#صيغة!');
+  }
+  function power() { let v = primary(); while (isOp('^')) { next(); v = Math.pow(xlNum(v), xlNum(primary())); } return v; }
+  function term() { let v = power(); while (isOp('*') || isOp('/') || isOp('%')) { const op = next().v; const b = xlNum(power()); v = op === '*' ? xlNum(v) * b : op === '/' ? (b === 0 ? (() => { throw new Error('#قسمة/٠!'); })() : xlNum(v) / b) : xlNum(v) % b; } return v; }
+  function expr() { let v = term(); while (isOp('+') || isOp('-')) { const op = next().v; const b = term(); v = (typeof v === 'string' || typeof b === 'string') && op === '+' ? String(v) + String(b) : op === '+' ? xlNum(v) + xlNum(b) : xlNum(v) - xlNum(b); } return v; }
+  function compare() {
+    let v = expr();
+    while (peek() && peek().t === 'op' && ['>', '<', '>=', '<=', '=', '<>'].includes(peek().v)) {
+      const op = next().v, b = expr();
+      const x = xlNum(v), y = xlNum(b), bothNum = !isNaN(x) && !isNaN(y);
+      const a = bothNum ? x : String(v), c = bothNum ? y : String(b);
+      v = op === '>' ? a > c : op === '<' ? a < c : op === '>=' ? a >= c : op === '<=' ? a <= c : op === '=' ? a === c : a !== c;
+    }
+    return v;
+  }
+  const out = compare();
+  if (p < toks.length) throw new Error('#صيغة!');
+  return Array.isArray(out) ? out[0] ?? '' : out;
+}
+function xlDisplay(cells, ref) {
+  const raw = cells[ref]; if (raw === undefined || raw === '') return '';
+  try {
+    const v = xlCellValue(cells, ref, new Set());
+    if (typeof v === 'boolean') return v ? 'صح' : 'غلط';
+    if (typeof v === 'number') {
+      if (!isFinite(v)) return '#قيمة!';
+      const s = String(raw).trim();
+      if (!s.startsWith('=') && /[%٪]$/.test(s)) return (Math.round(v * 10000) / 100) + '%';
+      return String(Math.round(v * 10000) / 10000);
+    }
+    return String(v);
+  } catch (e) { return e.message || '#خطأ!'; }
+}
+const XL_TEMPLATES = {
+  blank: () => ({ name: 'شيت جديد', rows: 12, cols: 6, cells: {} }),
+  production: () => ({ name: 'تقرير إنتاج يومي', rows: 9, cols: 7, cells: {
+    A1: 'المحصول', B1: 'الكمية المستلمة', C1: 'السليم', D1: 'التالف', E1: 'نسبة السليم %', F1: 'نسبة التالف %', G1: 'حالة الجودة',
+    A2: 'بطاطس', B2: '500', C2: '450', D2: '=B2-C2', E2: '=IF(B2=0;0;C2/B2*100)', F2: '=IF(B2=0;0;D2/B2*100)', G2: '=IF(E2>=90;"ممتازة";IF(E2>=75;"جيدة";"تحتاج مراجعة"))',
+    A3: 'بصل', B3: '300', C3: '255', D3: '=B3-C3', E3: '=IF(B3=0;0;C3/B3*100)', F3: '=IF(B3=0;0;D3/B3*100)', G3: '=IF(E3>=90;"ممتازة";IF(E3>=75;"جيدة";"تحتاج مراجعة"))',
+    A4: 'طماطم', B4: '200', C4: '170', D4: '=B4-C4', E4: '=IF(B4=0;0;C4/B4*100)', F4: '=IF(B4=0;0;D4/B4*100)', G4: '=IF(E4>=90;"ممتازة";IF(E4>=75;"جيدة";"تحتاج مراجعة"))',
+    A6: 'الإجمالي', B6: '=SUM(B2:B4)', C6: '=SUM(C2:C4)', D6: '=SUM(D2:D4)', E6: '=IF(B6=0;0;C6/B6*100)', F6: '=IF(B6=0;0;D6/B6*100)',
+    A7: 'المتوسط', B7: '=AVERAGE(B2:B4)', C7: '=AVERAGE(C2:C4)', E7: '=AVERAGE(E2:E4)'
+  } }),
+  fertilizer: () => ({ name: 'حاسبة تسميد', rows: 9, cols: 7, cells: {
+    A1: 'المحصول', B1: 'المساحة (فدان)', C1: 'السماد', D1: 'الجرعة (كجم/فدان)', E1: 'الإجمالي (كجم)', F1: 'سعر الكجم (جنيه)', G1: 'التكلفة (جنيه)',
+    A2: 'بطاطس', B2: '2', C2: 'يوريا 46%', D2: '100', E2: '=B2*D2', F2: '20', G2: '=E2*F2',
+    A3: 'بطاطس', B3: '2', C3: 'سوبر فوسفات 15%', D3: '150', E3: '=B3*D3', F3: '12', G3: '=E3*F3',
+    A4: 'قمح', B4: '5', C4: 'نترات نشادر', D4: '75', E4: '=B4*D4', F4: '18', G4: '=E4*F4',
+    A6: 'الإجمالي', E6: '=SUM(E2:E4)', G6: '=SUM(G2:G4)', A7: 'متوسط التكلفة', G7: '=AVERAGE(G2:G4)'
+  } })
+};
+function xlDownload(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+}
+function xlExportCSV(sh) {
+  const lines = [];
+  for (let r = 0; r < sh.rows; r++) {
+    const row = [];
+    for (let c = 0; c < sh.cols; c++) { const v = xlDisplay(sh.cells, xlRef(r, c)); row.push(/[";,\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v); }
+    lines.push(row.join(';'));
+  }
+  xlDownload(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), (sh.name || 'zar3a-sheet') + '.csv');
+}
+// --- XLSX writer: zip (stored) + crc32, no dependencies ---
+const XL_CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function xlCrc32(bytes) { let c = 0xFFFFFFFF; for (const b of bytes) c = XL_CRC[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function xlZip(files) {
+  const enc = new TextEncoder(), chunks = [], central = []; let offset = 0;
+  const u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = xlCrc32(data);
+    const head = new Uint8Array([0x50, 0x4B, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)]);
+    chunks.push(head, name, data);
+    central.push(new Uint8Array([0x50, 0x4B, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+    offset += head.length + name.length + data.length;
+  }
+  let cenSize = 0; central.forEach(c => cenSize += c.length);
+  const end = new Uint8Array([0x50, 0x4B, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cenSize), ...u32(offset), ...u16(0)]);
+  return new Blob([...chunks, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function xlExportXLSX(sh) {
+  const xe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let rowsXml = '';
+  for (let r = 0; r < sh.rows; r++) {
+    let cellsXml = '';
+    for (let c = 0; c < sh.cols; c++) {
+      const ref = xlRef(r, c), raw = sh.cells[ref];
+      if (raw === undefined || raw === '') continue;
+      const s = String(raw).trim();
+      if (s.startsWith('=')) {
+        const disp = xlDisplay(sh.cells, ref), n = xlNum(disp);
+        cellsXml += isNaN(n)
+          ? `<c r="${ref}" t="str"><f>${xe(s.slice(1).replace(/;/g, ','))}</f><v>${xe(disp)}</v></c>`
+          : `<c r="${ref}"><f>${xe(s.slice(1).replace(/;/g, ','))}</f><v>${n}</v></c>`;
+      } else {
+        const n = xlNum(s);
+        cellsXml += isNaN(n)
+          ? `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xe(s)}</t></is></c>`
+          : `<c r="${ref}"><v>${n}</v></c>`;
+      }
+    }
+    if (cellsXml) rowsXml += `<row r="${r + 1}">${cellsXml}</row>`;
+  }
+  const sheetName = xe((sh.name || 'Sheet1').slice(0, 31).replace(/[\\/?*\[\]:]/g, ' ') || 'Sheet1');
+  const blob = xlZip([
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>` },
+    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>` },
+    { name: 'xl/worksheets/sheet1.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><sheetData>${rowsXml}</sheetData></worksheet>` }
+  ]);
+  xlDownload(blob, (sh.name || 'zar3a-sheet') + '.xlsx');
+}
+// --- Import CSV / XLSX ---
+function xlParseCSV(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  const delim = (text.split('\n')[0].match(/;/g) || []).length >= (text.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cur); cur = ''; }
+    else if (ch === '\n') { row.push(cur.replace(/\r$/, '')); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur !== '' || row.length) { row.push(cur.replace(/\r$/, '')); rows.push(row); }
+  return rows;
+}
+async function xlUnzip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), files = {};
+  let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('ملف إكسيل مش سليم');
+  const count = dv.getUint16(eocd + 10, true); let off = dv.getUint32(eocd + 16, true);
+  for (let n = 0; n < count; n++) {
+    const method = dv.getUint16(off + 10, true), compSize = dv.getUint32(off + 20, true);
+    const nameLen = dv.getUint16(off + 28, true), extraLen = dv.getUint16(off + 30, true), commentLen = dv.getUint16(off + 32, true);
+    const localOff = dv.getUint32(off + 42, true);
+    const name = new TextDecoder().decode(u8.slice(off + 46, off + 46 + nameLen));
+    const lNameLen = dv.getUint16(localOff + 26, true), lExtraLen = dv.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    const comp = u8.slice(dataStart, dataStart + compSize);
+    if (method === 0) files[name] = comp;
+    else if (method === 8 && window.DecompressionStream) {
+      const stream = new Blob([comp]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      files[name] = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  return files;
+}
+async function xlImportXLSX(file) {
+  const files = await xlUnzip(await file.arrayBuffer());
+  const dec = new TextDecoder();
+  const shared = [];
+  if (files['xl/sharedStrings.xml']) {
+    const doc = new DOMParser().parseFromString(dec.decode(files['xl/sharedStrings.xml']), 'text/xml');
+    doc.querySelectorAll('si').forEach(si => shared.push([...si.querySelectorAll('t')].map(t => t.textContent).join('')));
+  }
+  const sheetKey = Object.keys(files).find(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k));
+  if (!sheetKey) throw new Error('مش لاقي شيت جوه الملف');
+  const doc = new DOMParser().parseFromString(dec.decode(files[sheetKey]), 'text/xml');
+  const cells = {}; let maxR = 0, maxC = 0;
+  doc.querySelectorAll('c').forEach(cell => {
+    const ref = (cell.getAttribute('r') || '').toUpperCase(); const pos = xlParseRef(ref); if (!pos) return;
+    const f = cell.querySelector('f'), v = cell.querySelector('v'), is = cell.querySelector('is');
+    let val = '';
+    if (f) val = '=' + f.textContent;
+    else if (cell.getAttribute('t') === 's' && v) val = shared[+v.textContent] ?? '';
+    else if (is) val = [...is.querySelectorAll('t')].map(t => t.textContent).join('');
+    else if (v) val = v.textContent;
+    if (val !== '') { cells[ref] = String(val); maxR = Math.max(maxR, pos.r + 1); maxC = Math.max(maxC, pos.c + 1); }
+  });
+  return { name: file.name.replace(/\.(xlsx|csv)$/i, ''), rows: Math.max(12, maxR + 2), cols: Math.max(6, maxC), cells };
+}
+function xlSheetHTML() {
+  return `<div class="card" id="xl-card"><h2>📊 استخدام شيت إكسيل</h2>
+    <p class="muted">افتح شيت وحط محاصيلك وكمياتك ونسبك براحتك، واحنا نظبطلك المعادلات: اكتب <b dir="ltr">=SUM(B2:B4)</b> أو <b dir="ltr">=AVERAGE(E2:E4)</b> أو <b dir="ltr">=IF(E2&gt;=90;"ممتازة";"جيدة")</b> وهتتحسب لوحدها. النسبة اكتبها زي <b>90%</b> أو معادلة <b dir="ltr">=C2/B2*100</b>.</p>
+    <div class="flex" style="flex-wrap:wrap;margin-top:10px">
+      <button class="btn small" data-xl-tpl="production">🌾 قالب إنتاج يومي</button>
+      <button class="btn small gold" data-xl-tpl="fertilizer">🧪 قالب تسميد</button>
+      <button class="btn small ghost" data-xl-tpl="blank">➕ شيت فاضي</button>
+      <label class="btn small ghost" style="text-align:center;cursor:pointer;margin:0">📂 استيراد إكسيل/CSV<input type="file" id="xl-import" accept=".xlsx,.csv" hidden></label>
+    </div>
+    <div id="xl-saved" style="margin-top:10px"></div>
+    <div id="xl-editor"></div></div>`;
+}
+function xlRenderSaved() {
+  const box = $('#xl-saved'); if (!box) return;
+  box.innerHTML = XL.saved.length ? '<b style="color:var(--green)">شيتاتي المحفوظة:</b>' + XL.saved.map(s =>
+    `<div class="flex" style="align-items:center;margin-top:8px"><button class="btn small ghost" data-xl-open="${s.id}" style="text-align:right">📄 ${esc(s.name || 'شيت')}</button>
+     <button class="btn small ghost" data-xl-del="${s.id}" style="flex:0 0 52px">🗑️</button></div>`).join('')
+    : '<p class="muted">لسه مفيش شيتات محفوظة على حسابك.</p>';
+  box.querySelectorAll('[data-xl-open]').forEach(b => b.onclick = () => {
+    const s = XL.saved.find(x => x.id === b.dataset.xlOpen); if (s) xlOpenSheet(JSON.parse(JSON.stringify(s)));
+  });
+  box.querySelectorAll('[data-xl-del]').forEach(b => b.onclick = async () => {
+    if (await confirmModal('تحذف الشيت ده من حسابك؟')) { await api('/api/sheets/' + b.dataset.xlDel, { method: 'DELETE' }); xlLoadSaved(); }
+  });
+}
+async function xlLoadSaved() {
+  try { XL.saved = (await api('/api/sheets')).items || []; } catch (e) { XL.saved = []; }
+  xlRenderSaved();
+}
+function xlOpenSheet(sh, scroll = true) {
+  XL.cur = { id: sh.id || null, name: sh.name || 'شيت جديد', rows: Math.min(200, sh.rows || 12), cols: Math.min(26, sh.cols || 6), cells: sh.cells || {} };
+  XL.sel = 'A1'; xlRenderEditor();
+  if (scroll) $('#xl-editor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function xlRenderEditor() {
+  const box = $('#xl-editor'), sh = XL.cur; if (!box || !sh) return;
+  let head = '<tr><th class="xl-corner"></th>';
+  for (let c = 0; c < sh.cols; c++) head += `<th>${xlColName(c)}</th>`;
+  head += '</tr>';
+  let body = '';
+  for (let r = 0; r < sh.rows; r++) {
+    body += `<tr><th class="xl-rownum">${r + 1}</th>`;
+    for (let c = 0; c < sh.cols; c++) {
+      const ref = xlRef(r, c), raw = sh.cells[ref] ?? '';
+      const isFormula = String(raw).trim().startsWith('=');
+      body += `<td><input class="xl-cell${r === 0 ? ' xl-head' : ''}${isFormula ? ' xl-formula' : ''}" data-xl-ref="${ref}" value="${esc(xlDisplay(sh.cells, ref))}" autocomplete="off" spellcheck="false"></td>`;
+    }
+    body += '</tr>';
+  }
+  box.innerHTML = `
+    <div class="flex" style="margin-top:14px;align-items:center">
+      <input id="xl-name" value="${esc(sh.name)}" placeholder="اسم الشيت" style="font-weight:800">
+      <button class="btn small" id="xl-save" style="flex:0 0 120px">💾 احفظ الشيت</button>
+    </div>
+    <div class="xl-fbar" dir="ltr"><span id="xl-selref">${XL.sel}</span><input id="xl-finput" dir="ltr" value="${esc(sh.cells[XL.sel] ?? '')}" placeholder="fx  =SUM(B2:B4)" autocomplete="off" spellcheck="false"></div>
+    <div class="xl-wrap" dir="ltr"><table class="xl-grid"><thead>${head}</thead><tbody>${body}</tbody></table></div>
+    <div class="flex" style="flex-wrap:wrap;margin-top:10px">
+      <button class="btn small ghost" id="xl-addrow">➕ صف</button>
+      <button class="btn small ghost" id="xl-addcol">➕ عمود</button>
+      <button class="btn small gold" id="xl-xlsx">⬇️ تنزيل Excel ‏(.xlsx)</button>
+      <button class="btn small ghost" id="xl-csv">⬇️ تنزيل CSV</button>
+    </div>
+    <p class="muted" style="margin-top:8px">دوس على أي خلية واكتب رقم أو نسبة أو معادلة تبدأ بـ = — المعادلات بتتحسب لوحدها وبتفضل شغالة لما تنزّل الشيت إكسيل.</p>`;
+  const refresh = exceptRef => {
+    box.querySelectorAll('.xl-cell').forEach(inp => {
+      if (inp.dataset.xlRef !== exceptRef && document.activeElement !== inp) inp.value = xlDisplay(sh.cells, inp.dataset.xlRef);
+      inp.classList.toggle('xl-formula', String(sh.cells[inp.dataset.xlRef] ?? '').trim().startsWith('='));
+    });
+    const fi = $('#xl-finput'); if (fi && document.activeElement !== fi) fi.value = sh.cells[XL.sel] ?? '';
+    const sr = $('#xl-selref'); if (sr) sr.textContent = XL.sel;
+  };
+  box.querySelectorAll('.xl-cell').forEach(inp => {
+    const ref = inp.dataset.xlRef;
+    inp.onfocus = () => { XL.sel = ref; inp.value = sh.cells[ref] ?? ''; refresh(ref); inp.select(); };
+    inp.oninput = () => { sh.cells[ref] = inp.value; if (inp.value === '') delete sh.cells[ref]; refresh(ref); };
+    inp.onblur = () => { inp.value = xlDisplay(sh.cells, ref); refresh(); };
+    inp.onkeydown = e => {
+      if (e.key === 'Enter') { e.preventDefault(); const pos = xlParseRef(ref); const n = box.querySelector(`[data-xl-ref="${xlRef(Math.min(sh.rows - 1, pos.r + 1), pos.c)}"]`); if (n) n.focus(); }
+    };
+  });
+  $('#xl-finput').oninput = e => { sh.cells[XL.sel] = e.target.value; if (e.target.value === '') delete sh.cells[XL.sel]; refresh(); };
+  $('#xl-name').oninput = e => { sh.name = e.target.value; };
+  $('#xl-addrow').onclick = () => { sh.rows = Math.min(200, sh.rows + 1); xlRenderEditor(); };
+  $('#xl-addcol').onclick = () => { sh.cols = Math.min(26, sh.cols + 1); xlRenderEditor(); };
+  $('#xl-csv').onclick = () => xlExportCSV(sh);
+  $('#xl-xlsx').onclick = () => xlExportXLSX(sh);
+  $('#xl-save').onclick = async () => {
+    try {
+      const payload = { name: sh.name || 'شيت', rows: sh.rows, cols: sh.cols, cells: sh.cells };
+      const res = sh.id ? await api('/api/sheets/' + sh.id, { method: 'PUT', body: payload })
+        : await api('/api/sheets', { method: 'POST', body: payload });
+      sh.id = res.item.id; toast('اتحفظ الشيت على حسابك ✅'); xlLoadSaved();
+    } catch (e) { toast(e.message); }
+  };
+}
+function xlInit() {
+  document.querySelectorAll('[data-xl-tpl]').forEach(b => b.onclick = () => xlOpenSheet(XL_TEMPLATES[b.dataset.xlTpl]()));
+  const imp = $('#xl-import');
+  if (imp) imp.onchange = async () => {
+    const f = imp.files[0]; if (!f) return;
+    try {
+      if (/\.csv$/i.test(f.name)) {
+        const rowsArr = xlParseCSV(await f.text()), cells = {}; let cols = 6;
+        rowsArr.forEach((row, r) => row.forEach((v, c) => { if (v !== '') cells[xlRef(r, c)] = v; cols = Math.max(cols, row.length); }));
+        xlOpenSheet({ name: f.name.replace(/\.csv$/i, ''), rows: Math.max(12, rowsArr.length + 2), cols, cells });
+      } else xlOpenSheet(await xlImportXLSX(f));
+      toast('اتفتح الشيت، عدّل واحفظه على حسابك 📊');
+    } catch (e) { toast(e.message || 'مش قادر أفتح الملف ده'); }
+    imp.value = '';
+  };
+  xlLoadSaved();
+  xlOpenSheet(XL_TEMPLATES.production(), false);
+}
 
 // نوتة المهندس
 SECTIONS.notes = async function () {
@@ -3424,7 +3799,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '44' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '45' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -3436,7 +3811,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=44', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=45', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
