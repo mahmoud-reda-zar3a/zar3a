@@ -359,7 +359,7 @@ SECTIONS.reports = async function () {
   const render = async () => {
     const { items } = await api('/api/reports');
     $('#rp-list').innerHTML = items.map(r => `<div class="card" id="rep-${r.id}">
-      <div class="print-head"><b>زرعة 🌱</b><br>مهندس/ ${esc(ME.name)}<br>زيارة مزرعة/ ${esc(r.farm)}<br>للحاج أو الأستاذ/ ${esc(r.farmOwner || '')}<br>بتاريخ/ ${fmtDate(r.date)}</div>
+      <div class="print-head"><b>زرعة 🌱</b><br>مهندس/ ${esc(ME.name)}<br>زيارة مزرعة/ ${esc(r.farm || r.farmName || r.place || r.location || '—')}<br>للحاج أو الأستاذ/ ${esc(r.farmOwner || r.ownerName || '—')}<br>بتاريخ/ ${fmtDate(r.date)}</div>
       <div><b>المحصول:</b> ${esc(r.crop)}</div>
       <div><b>الحالة:</b> ${esc(r.cond)}</div>
       <div><b>المشاكل:</b> ${esc(r.prob)}</div>
@@ -562,7 +562,7 @@ function openA4(title, inner) {
   document.body.appendChild(ov);
   document.body.classList.add('a4-open');
   ov.querySelector('#a4-close').onclick = () => { ov.remove(); document.body.classList.remove('a4-open'); };
-  ov.querySelector('#a4-print').onclick = () => window.print();
+  ov.querySelector('#a4-print').onclick = () => { if (window.Zar3aNative && Zar3aNative.printPage) Zar3aNative.printPage(); else window.print(); };
   ov.scrollTop = 0;
 }
 
@@ -1802,7 +1802,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=14').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=15').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
