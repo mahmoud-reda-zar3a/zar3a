@@ -498,6 +498,102 @@ async function aiStatus() {
   } catch (e) { out.generateStatus = 0; out.generateError = String(e.message).slice(0, 200); }
   return out;
 }
+
+// ---------- Houka real internet: web search + currency (no API key) ----------
+function fetchTimeout(url, opts, ms) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms || 8000);
+  return fetch(url, Object.assign({}, opts || {}, { signal: c.signal })).finally(() => clearTimeout(t));
+}
+function decodeEnt(t) {
+  return String(t || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ')
+    .replace(/&#(\d+);/g, (m, n) => { try { return String.fromCodePoint(+n); } catch { return m; } })
+    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function parseBingRss(xml) {
+  const out = [];
+  for (const m of String(xml).matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const it = m[1];
+    const title = decodeEnt((it.match(/<title>([\s\S]*?)<\/title>/) || [])[1]);
+    const link = decodeEnt((it.match(/<link>([\s\S]*?)<\/link>/) || [])[1]);
+    const desc = decodeEnt((it.match(/<description>([\s\S]*?)<\/description>/) || [])[1]);
+    if (title && /^https?:\/\//.test(link)) out.push({ title, url: link, snippet: desc.slice(0, 300) });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+function parseDdgHtml(html) {
+  const out = [];
+  const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:class="result__snippet"[^>]*>([\s\S]*?)<\/a>)?/g;
+  for (const m of String(html).matchAll(re)) {
+    let url = decodeEnt(m[1]);
+    const ud = url.match(/[?&]uddg=([^&]+)/);
+    if (ud) { try { url = decodeURIComponent(ud[1]); } catch {} }
+    if (url.startsWith('//')) url = 'https:' + url;
+    const title = decodeEnt(m[2]);
+    if (title && /^https?:\/\//.test(url)) out.push({ title, url, snippet: decodeEnt(m[3] || '').slice(0, 300) });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+async function webSearch(query) {
+  const q = encodeURIComponent(query);
+  const ua = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Safari/537.36', 'Accept-Language': 'ar-EG,ar;q=0.9,en;q=0.8' };
+  try {
+    const r = await fetchTimeout('https://www.bing.com/search?format=rss&setlang=ar&q=' + q, { headers: ua }, 7000);
+    if (r.ok) { const res = parseBingRss(await r.text()); if (res.length) return res; }
+  } catch (e) { console.error('bing search', e.message); }
+  try {
+    const r = await fetchTimeout('https://html.duckduckgo.com/html/?q=' + q, { headers: ua }, 5000);
+    if (r.ok) return parseDdgHtml(await r.text());
+  } catch (e) { console.error('ddg search', e.message); }
+  return [];
+}
+async function currencyContext(text) {
+  if (!/دولار|يورو|ريال|درهم|دينار|جنيه استرليني|عملة|عملات|صرف|usd|eur|sar|aed|kwd|gbp/i.test(text)) return '';
+  try {
+    const r = await fetchTimeout('https://open.er-api.com/v6/latest/USD', {}, 8000);
+    if (!r.ok) return '';
+    const d = await r.json();
+    const rates = d.rates || {};
+    if (!rates.EGP) return '';
+    const per = (code) => rates[code] ? (rates.EGP / rates[code]).toFixed(2) : null;
+    const lines = ['سعر الدولار الأمريكي = ' + rates.EGP.toFixed(2) + ' جنيه مصري'];
+    for (const [code, name] of [['EUR','اليورو'],['SAR','الريال السعودي'],['AED','الدرهم الإماراتي'],['KWD','الدينار الكويتي'],['GBP','الجنيه الإسترليني']]) {
+      const v = per(code); if (v) lines.push(name + ' = ' + v + ' جنيه مصري');
+    }
+    return 'أسعار عملات محدثة من الإنترنت (مصدر: open.er-api.com، آخر تحديث ' +
+      (d.time_last_update_utc || 'اليوم') + '):\n' + lines.join('\n') +
+      '\nملحوظة: ده سعر استرشادي عالمي، وسعر البنك/السوق في مصر ممكن يفرق حاجة بسيطة.';
+  } catch (e) { console.error('currency', e.message); return ''; }
+}
+const WEB_QUERY_RE = /سعر|أسعار|بكام|دولار|يورو|دهب|ذهب|النهاردة|النهارده|اليوم|دلوقتي|حاليًا|حاليا|أخبار|اخبار|لينك|رابط|أغنية|اغنية|أغاني|اغاني|موسيقى|فيديو|يوتيوب|youtube|طقس|حالة الجو|مباراة|ماتش|نتيجة|مين كسب|وظيفة|وظائف|شغل|ابحث|دور على|دورلي|هاتلي|جيبلي|موعد|امتى|إمتى|فيلم|مسلسل|كورة|رياضة|عملة|بورصة|موبايل|آيفون|ايفون|سامسونج|رئيس|حكومة|انتخابات|سوق|شراء|اشتري|منين|عنوان|رقم تليفون|مطعم|سفر|طيران|قطار|مواقيت|صلاة/i;
+async function houkaWebContext(text) {
+  if (!WEB_QUERY_RE.test(text)) return '';
+  const wantsSong = /أغنية|اغنية|أغاني|اغاني|موسيقى|يوتيوب|youtube|فيديو/i.test(text);
+  let query = text.replace(/\s+/g, ' ')
+    .replace(/يعني|ماتقدرش|ما تقدرش|تقدر|تجيبلي|جيبلي|هاتلي|مثلا|مثلًا|لينك|رابط|لو سمحت|من فضلك/g, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (/دولار/.test(text)) query = 'سعر الدولار اليوم في مصر';
+  else if (/دهب|ذهب/.test(text)) query = 'سعر الذهب اليوم في مصر';
+  else if (wantsSong) {
+    const named = query.replace(/أغنية|اغنية|أغاني|اغاني/g, '').trim();
+    query = (named.length > 3 && !/حلوة|حلو/.test(named) ? named : 'أغاني عربية حلوة') + ' يوتيوب';
+  }
+  if (!query) query = text.slice(0, 120);
+  const [results, currency] = await Promise.all([webSearch(query), currencyContext(text)]);
+  const parts = [];
+  if (currency) parts.push(currency);
+  if (results.length) parts.push('نتائج بحث حقيقية من الإنترنت دلوقتي (استخدمها وحط الروابط زي ما هي):\n' +
+    results.map((r, i) => (i + 1) + '. ' + r.title + '\n' + r.url + (r.snippet ? '\n' + r.snippet : '')).join('\n'));
+  if (wantsSong) parts.push('رابط بحث يوتيوب جاهز: https://www.youtube.com/results?search_query=' +
+    encodeURIComponent(query.replace(/\s*يوتيوب\s*$/, '').trim() || 'أغاني عربية حلوة'));
+  return parts.join('\n\n');
+}
+
 // Unified chat: OpenRouter first (if key), then Groq, Gemini fallback
 async function callAI(system, history, maxTokens) {
   const errors = [];
@@ -1051,11 +1147,14 @@ async function api(req, res, url) {
       const when = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
       return sendJson(res, 200, { reply: `تمام يا بشمهندس ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
     }
-    const system = 'أنت «حوكا AI»، مساعد ذكي داخل تطبيق «زرعة». تتكلم باللهجة المصرية البسيطة الودودة. ' +
-      'تساعد المهندس الزراعي في الزراعة والاستزراع السمكي والحسابات والجداول والخطط والكتابة وأي سؤال عام. ' +
-      'كن دقيقًا: لا تخترع جرعات مبيدات أبدًا (الجرعة من ملصق المنتج المسجل فقط)، والتشخيص من الوصف مبدئي. ' +
+    const webCtx = lastMsg.role === 'user' ? await houkaWebContext(lastMsg.text).catch(() => '') : '';
+    const system = 'أنت «حوكا AI»، مساعد ذكاء اصطناعي عام داخل تطبيق «زرعة»، زي أي مساعد ذكي كبير. تتكلم باللهجة المصرية البسيطة الودودة. ' +
+      'تساعد في كل حاجة: زراعة واستزراع سمكي وحسابات وجداول وخطط وكتابة وترجمة وبرمجة ودراسة وأخبار وأسعار وأغاني وأفلام ورياضة وأي سؤال عام مهما كان. ممنوع ترفض موضوع بحجة إنه مش زراعة أو مش لعبتك؛ جاوب وساعد على طول. ' +
+      'أنت متصل بالإنترنت: لما توصلك نتائج بحث أو أسعار محدثة تحت، استخدمها في الإجابة وحط الروابط الحقيقية زي ما هي من غير ما تغيرها، واذكر المصدر. ممنوع تقول إن مفيش اتصال بالإنترنت أو إنك ما تقدرش تجيب لينك؛ لو طلب أغنية أو فيديو اديله لينك يوتيوب من النتائج أو رابط البحث الجاهز. ' +
+      'كن دقيقًا: لا تخترع جرعات مبيدات أبدًا (الجرعة من ملصق المنتج المسجل فقط)، والتشخيص من الوصف مبدئي، وما تخترعش أسعار أو أخبار أو روابط مش موجودة في النتائج اللي وصلتك. ' +
       'إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
-      'اسم المستخدم الحالي: ' + me.name + '.';
+      'اسم المستخدم الحالي: ' + me.name + '.' +
+      (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
       const reply = await callAI(system, history, 1200);
       if (!reply) throw new Error('empty reply');
