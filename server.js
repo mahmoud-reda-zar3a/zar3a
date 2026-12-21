@@ -80,6 +80,15 @@ function init() {
     // migrate old chat messages: id / reactions / seenAt
     for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; }
     if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
+    // owner profile seed (idempotent): fill only empty fields, never overwrite edits
+    const owner = db.users.find(u => u.username === 'mahmoudreda1');
+    if (owner) {
+      const seed = { name: 'محمود رضا', specialisation: 'مهندس زراعي — إنتاج نباتي واستزراع سمكي', governorate: 'البحيرة',
+        bio: 'مهندس زراعي من أبو حمص، خريج زراعة الأزهر 2025 بتقدير جيد جدًا والثاني على القسم، مشروع تخرج ممتاز في الأكوابونيك، ومخترع تطبيق زرعة.' };
+      let changed = false;
+      for (const [k, v] of Object.entries(seed)) if (!String(owner[k] || '').trim()) { owner[k] = v; changed = true; }
+      if (changed) await save();
+    }
     if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
   })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
   return initPromise;
@@ -580,6 +589,14 @@ async function api(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/api/me') { if (needAuth()) return; return sendJson(res, 200, { user: pubUser(me), counts: countsFor(me) }); }
+  if (p === '/api/admin/stats' && method === 'GET') {
+    if (needAuth()) return;
+    if (!isOwner(me)) return sendJson(res, 403, { error: 'الإحصائيات دي لصاحب التطبيق بس' });
+    return sendJson(res, 200, {
+      users: db.users.length, plans: db.plans.length, reports: db.reports.length,
+      friends: db.friends.filter(f => f.status === 'accepted').length, chats: db.chats.length,
+      list: db.users.map(u => ({ name: u.name, username: u.username, joined: u.created || null, isOwner: isOwner(u) })) });
+  }
 
   // ---------- حسابي / profile ----------
   if (p === '/api/profile' && method === 'POST') {
