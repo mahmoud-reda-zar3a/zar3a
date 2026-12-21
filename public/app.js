@@ -2,13 +2,24 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ME = null;
+const SUPPORT_PHONE = '01112506135';
+const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
+const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>🛠️ الدعم عند الأعطال</h2><p>${SUPPORT_TEXT}</p><div class="flex" style="margin-top:10px"><a class="btn small" style="text-decoration:none;text-align:center" href="tel:${SUPPORT_PHONE}">📞 اتصال</a><a class="btn small gold" style="text-decoration:none;text-align:center" href="https://wa.me/201112506135" target="_blank" rel="noopener">💬 واتساب</a></div></div>`;
 let chatToken = 0, chatPollTimer = null;
 
 async function api(path, opts = {}) {
-  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts,
-    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  let r;
+  try {
+    r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts,
+      body: opts.body ? JSON.stringify(opts.body) : undefined });
+  } catch (e) {
+    throw new Error('مش قادر أوصل للسيرفر دلوقتي، اتأكد من النت وجرّب تاني.\n' + SUPPORT_TEXT);
+  }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'حصلت مشكلة، جرّب تاني');
+  if (!r.ok) {
+    const msg = data.error || 'حصلت مشكلة، جرّب تاني';
+    throw new Error(r.status >= 500 || !data.error ? msg + '\n' + SUPPORT_TEXT : msg);
+  }
   return data;
 }
 function show(view) {
@@ -1242,6 +1253,7 @@ SECTIONS.account = async function () {
       <div style="height:8px"></div><button class="btn gold" id="ac-rec-go">ولّد كود استعادة</button></div>
     <div class="card" id="ac-np"></div>
     <div class="card" id="ac-adhan"></div>
+    ${supportCardHTML()}
     <div class="card"><button class="btn ghost" id="ac-logout">تسجيل الخروج</button></div>`);
   $('#ac-friends').onclick = () => SECTIONS.friends();
   if (ME.isOwner) (async () => {
@@ -1557,7 +1569,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=9').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=10').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
