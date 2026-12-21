@@ -5,6 +5,21 @@ let ME = null;
 // شارة مؤسس التطبيق جنب اسم محمود في كل مكان
 const founderBadge = u => (u && (u.isFounder || u.username === 'mahmoudreda1'))
   ? ' <span class="owner-badge">👑 مؤسس التطبيق</span>' : '';
+// اللقب حسب النوع والصفة: بشمهندس/بشمهندسة أو أستاذ/أستاذة
+const userTitle = (u = ME) => {
+  if (u && u.title) return u.title;
+  if (!u || !['male','female'].includes(u.gender) || !['engineer','interested'].includes(u.role)) return 'بشمهندس';
+  return u.role === 'engineer' ? (u.gender === 'female' ? 'بشمهندسة' : 'بشمهندس')
+    : (u.gender === 'female' ? 'أستاذة' : 'أستاذ');
+};
+const roleLabel = (u = ME) => {
+  if (u && u.roleLabel) return u.roleLabel;
+  if (!u || !['male','female'].includes(u.gender) || !['engineer','interested'].includes(u.role)) return '';
+  return u.role === 'engineer' ? (u.gender === 'female' ? 'مهندسة زراعية' : 'مهندس زراعي')
+    : (u.gender === 'female' ? 'مهتمة بالزراعة' : 'مهتم بالزراعة');
+};
+const identityLine = u => roleLabel(u) ? `<div class="muted">${esc(userTitle(u))} • ${esc(roleLabel(u))}</div>` : '';
+const houkaGreeting = () => ME && ME.role === 'interested' ? 'أهلاً يا ' + userTitle() : 'أهلاً يا هندسة';
 const IN_APP = /Zar3aApp/.test(navigator.userAgent);
 const permHint = what => IN_APP ? `اسمح لزرعة بـ${what} من إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات، وجرّب تاني` : `اسمح بالإذن من إعدادات المتصفح وجرّب تاني`;
 const SUPPORT_PHONE = '01112506135';
@@ -210,6 +225,7 @@ async function openUserProfile(username) {
     <button class="profile-x" aria-label="إغلاق">✕</button>
     <div class="profile-ava">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : '👤'}</div>
     <h2 class="profile-name">${esc(u.name)}${founderBadge(u)}</h2>
+    ${identityLine(u)}
     <div class="muted" dir="ltr">@${esc(u.username)}</div>
     ${u.online ? '<div class="presence on">🟢 متصل دلوقتي</div>' : ''}
     ${u.specialisation ? `<p class="profile-line">🌱 ${esc(u.specialisation)}</p>` : ''}
@@ -262,13 +278,13 @@ $('#auth-toggle').onclick = () => {
   $('#login-fields').style.display = authMode === 'login' ? '' : 'none';
   $('#auth-go').textContent = authMode === 'register' ? 'إنشاء حساب' : 'تسجيل الدخول';
   $('#auth-toggle').textContent = authMode === 'register' ? 'عندي حساب، سجّل دخول' : 'لسه معنديش حساب، إنشاء حساب';
-  $('#auth-title').textContent = authMode === 'register' ? 'أهلًا بيك في زرعة 🌱' : 'وحشتنا يا بشمهندس 🌱';
+  $('#auth-title').textContent = authMode === 'register' ? 'أهلًا بيك في زرعة 🌱' : 'وحشتنا في زرعة 🌱';
 };
 $('#auth-go').onclick = async () => {
   const err = $('#auth-err'); err.style.display = 'none';
   try {
     const body = authMode === 'register'
-      ? { name: $('#r-name').value, mobile: $('#r-mobile').value, username: $('#r-username').value, password: $('#auth-pw').value }
+      ? { name: $('#r-name').value, mobile: $('#r-mobile').value, username: $('#r-username').value, gender: $('#r-gender').value, role: $('#r-role').value, password: $('#auth-pw').value }
       : { identifier: $('#l-id').value, password: $('#auth-pw').value };
     const d = await api('/api/' + authMode, { method: 'POST', body });
     ME = d.user; enterApp();
@@ -338,9 +354,52 @@ const _mb = $('#head-messages'); if (_mb) _mb.onclick = () => SECTIONS.messages(
 $('#head-account').onclick = () => SECTIONS.account();
 $('#home-notifs').onclick = () => SECTIONS.notifications();
 
-function enterApp() {
+function paintGreeting() {
+  if (!ME) return;
   const h = new Date().getHours();
-  $('#greet').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + ' يا بشمهندس ' + ME.name.split(' ')[0] + ' 🌱';
+  $('#greet').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + ' يا ' + userTitle() + ' ' + ME.name.split(' ')[0] + ' 🌱';
+}
+// المستخدمين القدام: نسألهم مرة في الرئيسية، ويقدروا يغيروا بعدين من حسابي
+function renderIdentityPrompt() {
+  const box = $('#identity-prompt'); if (!box || !ME) return;
+  const dismissed = (() => { try { return localStorage.getItem('zr3a_identity_prompt_' + ME.username) === '1'; } catch (e) { return false; } })();
+  if (!ME.needsIdentity || dismissed) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card" style="border-color:var(--gold)">
+    <h2>🌱 عرّفنا بنفسك يا ${esc(userTitle())}</h2>
+    <p class="muted">اختار ذكر ولا أنثى، ومهندس ولا مهتم بالزراعة، عشان نناديك باللقب الصح.</p>
+    <div class="flex">
+      <div><label>ذكر ولا أنثى؟</label><select id="id-gender">
+        <option value="">اختار…</option>
+        <option value="male" ${ME.gender === 'male' ? 'selected' : ''}>ذكر</option>
+        <option value="female" ${ME.gender === 'female' ? 'selected' : ''}>أنثى</option>
+      </select></div>
+      <div><label>مهندس ولا مهتم بالزراعة؟</label><select id="id-role">
+        <option value="">اختار…</option>
+        <option value="engineer" ${ME.role === 'engineer' ? 'selected' : ''}>مهندس زراعي</option>
+        <option value="interested" ${ME.role === 'interested' ? 'selected' : ''}>مهتم بالزراعة</option>
+      </select></div>
+    </div>
+    <div class="err" id="id-err"></div>
+    <div class="flex" style="margin-top:12px">
+      <button class="btn small" id="id-save">احفظ</button>
+      <button class="btn small ghost" id="id-later">بعدين</button>
+    </div>
+  </div>`;
+  $('#id-later').onclick = () => {
+    try { localStorage.setItem('zr3a_identity_prompt_' + ME.username, '1'); } catch (e) {}
+    box.innerHTML = '';
+  };
+  $('#id-save').onclick = async () => {
+    const err = $('#id-err'); err.style.display = 'none';
+    try {
+      const d = await api('/api/profile', { method: 'POST', body: {
+        gender: $('#id-gender').value, role: $('#id-role').value } });
+      ME = d.user; paintGreeting(); renderIdentityPrompt();
+    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  };
+}
+function enterApp() {
+  paintGreeting(); renderIdentityPrompt();
   paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling(); syncSalawatNative();
 }
 
@@ -870,7 +929,7 @@ SECTIONS.inherit = function () {
     $('#i-contract-card').scrollIntoView({ behavior: 'smooth' });
   };
   $('#c-go').onclick = () => {
-    if (!last) return alert('احسب القسمة الأول يا بشمهندس');
+    if (!last) return alert('احسب القسمة الأول يا ' + userTitle());
     const amount = +$('#i-amount').value || 0, unit = $('#i-unit').value;
     const heirs = $('#c-heirs').value.split('\n').map(x => x.trim()).filter(Boolean);
     const today = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
@@ -1074,7 +1133,7 @@ SECTIONS.pest = function () {
     <p class="muted" style="margin-top:10px">⚠️ تشخيص مبدئي من الوصف. أي توصية مبيد لازم يكون معاها الجرعة للفدان والجرعة لكل رشاشة 20 لتر وكمية الماء للفدان وفترة ما قبل الحصاد PHI؛ لو خانة ناقصة: ${PEST_UNKNOWN} ${PEST_DISCLAIMER}</p></div>`);
   $('#pe-go').onclick = async () => {
     const q = $('#pe-q').value.trim();
-    if (!q) { $('#pe-out').innerHTML = '<div class="card">اكتب المرض أو الأعراض والمحصول الأول يا بشمهندس.</div>'; return; }
+    if (!q) { $('#pe-out').innerHTML = '<div class="card">اكتب المرض أو الأعراض والمحصول الأول يا ' + esc(userTitle()) + '.</div>'; return; }
     const hit = PEST_GUIDE.find(g => g.k.some(k => q.includes(k)));
     const mentioned = cropByName(q);
     const local = hit
@@ -1135,10 +1194,10 @@ SECTIONS.jobs = function () {
 let houkaHistory = [];
 SECTIONS.houka = function () {
   section(`<div class="card"><h2>🤖 حوكا AI</h2>
-    <p class="muted">أهلاً يا هندسة، أنا حوكا، مساعدك الزراعي والعام. فكرني بأي حاجة، احسب معايا، أو اسألني عن محصولك. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
+    <p class="muted">${esc(houkaGreeting())}، أنا حوكا، مساعدك الزراعي والعام. فكرني بأي حاجة، احسب معايا، أو اسألني عن محصولك. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
     <div id="h-msgs" style="margin-top:10px"></div>
     <div class="flex" style="margin-top:10px">
-      <input id="h-in" placeholder="اكتب سؤالك يا بشمهندس…" style="flex:3">
+      <input id="h-in" placeholder="اكتب سؤالك يا ${esc(userTitle())}…" style="flex:3">
       <button class="btn small" id="h-send">ابعت</button>
     </div></div>`);
   const msgs = $('#h-msgs');
@@ -1600,7 +1659,7 @@ SECTIONS.friends = async function (opts) {
   // اقتراحات أصدقاء: كل المستخدمين، ابعت طلب لأي حد
   let suggQ = '', suggOffset = 0, suggTotal = 0, suggLoaded = false;
   const suggCard = u => {
-    const meta = [u.specialisation, u.governorate].filter(Boolean).join(' • ');
+    const meta = [roleLabel(u), u.specialisation, u.governorate].filter(Boolean).join(' • ');
     const btn = u.status === 'pending_sent'
       ? '<button class="btn ghost small" disabled>اتبعت ✓ في الانتظار</button>'
       : u.status === 'pending_received'
@@ -1671,7 +1730,7 @@ SECTIONS.friends = async function (opts) {
     const box = $('#fr-nearby'); if (!box) return;
     const distLabel = km => km < 1 ? 'أقل من 1 كم منك' : 'على بعد ' + km.toLocaleString('ar-EG') + ' كم منك';
     const card = u => {
-      const meta = [u.specialisation, u.governorate].filter(Boolean).join(' • ');
+      const meta = [roleLabel(u), u.specialisation, u.governorate].filter(Boolean).join(' • ');
       const btn = u.status === 'friend'
         ? `<button class="btn small" data-near-chat="${esc(u.username)}" data-near-name="${esc(u.name)}">💬 شات</button>`
         : u.status === 'pending_sent' ? '<button class="btn ghost small" disabled>اتبعت ✓ في الانتظار</button>'
@@ -1798,7 +1857,7 @@ SECTIONS.friends = async function (opts) {
       const nm = $('#ch-peer-name');
       if (nm && pr.name) nm.innerHTML = esc(pr.name) + founderBadge(pr);
       const sp = $('#ch-peer-spec');
-      if (sp) sp.textContent = pr.specialisation || 'مهندس زراعي';
+      if (sp) sp.textContent = pr.specialisation || roleLabel(pr) || 'مهندس زراعي';
       const dot = $('#ch-online-dot');
       if (dot) dot.style.display = pr.online ? 'inline-block' : 'none';
     }).catch(() => {});
@@ -2365,6 +2424,7 @@ SECTIONS.account = async function () {
     ${ME.photo ? `<img class="avatar-big" id="ac-photo" src="${ME.photo}" alt="صورتي">`
                : `<div class="avatar-big" id="ac-photo" style="display:flex;align-items:center;justify-content:center;font-size:3rem">👤</div>`}
     <h2 style="margin-top:10px">${esc(ME.name)}</h2>
+    ${identityLine(ME)}
     <div class="muted" dir="ltr">@${esc(ME.username)}</div>
     ${ME.isOwner ? '<div style="margin-top:6px"><span class="owner-badge">👑 مؤسس التطبيق — مهندس محمود رضا</span></div>' : ''}
     <div class="stat-grid">
@@ -2382,6 +2442,18 @@ SECTIONS.account = async function () {
     <input id="ac-file" type="file" accept="image/*">
     <div class="flex" style="text-align:right"><div><label>الاسم</label><input id="ac-name" value="${esc(ME.name)}"></div>
     <div><label>رقم الموبايل</label><input id="ac-mobile" inputmode="tel" value="${esc(ME.mobile)}"></div></div>
+    <div class="flex" style="text-align:right">
+      <div><label>ذكر ولا أنثى؟</label><select id="ac-gender">
+        <option value="">اختار…</option>
+        <option value="male" ${ME.gender === 'male' ? 'selected' : ''}>ذكر</option>
+        <option value="female" ${ME.gender === 'female' ? 'selected' : ''}>أنثى</option>
+      </select></div>
+      <div><label>مهندس ولا مهتم بالزراعة؟</label><select id="ac-role">
+        <option value="">اختار…</option>
+        <option value="engineer" ${ME.role === 'engineer' ? 'selected' : ''}>مهندس زراعي</option>
+        <option value="interested" ${ME.role === 'interested' ? 'selected' : ''}>مهتم بالزراعة</option>
+      </select></div>
+    </div>
     <div class="flex" style="text-align:right"><div><label>التخصص</label><input id="ac-spec" placeholder="إنتاج نباتي / استزراع سمكي…" value="${esc(ME.specialisation || '')}"></div>
     <div><label>المحافظة</label><input id="ac-gov" placeholder="البحيرة" value="${esc(ME.governorate || '')}"></div></div>
     <label style="text-align:right">نبذة عنك (Bio)</label>
@@ -2464,10 +2536,11 @@ SECTIONS.account = async function () {
     try {
       const d = await api('/api/profile', { method: 'POST', body: {
         name: $('#ac-name').value, mobile: $('#ac-mobile').value,
+        gender: $('#ac-gender').value, role: $('#ac-role').value,
         specialisation: $('#ac-spec').value, governorate: $('#ac-gov').value,
         bio: $('#ac-bio').value, photo: photoData } });
-      ME = d.user; paintAvatar();
-      ok.textContent = 'اتحفظت بياناتك يا بشمهندس ✅'; ok.style.display = 'block';
+      ME = d.user; paintAvatar(); paintGreeting(); renderIdentityPrompt();
+      ok.textContent = 'اتحفظت بياناتك يا ' + userTitle() + ' ✅'; ok.style.display = 'block';
     } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
   };
   $('#ac-cv-public').onchange = async e => {
@@ -2625,7 +2698,7 @@ SECTIONS.diagnose = async function () {
   };
   $('#dg-go').onclick = async () => {
     const err = $('#dg-err'); err.style.display = 'none';
-    if (!imageData) { err.textContent = 'صوّر المحصول أو اختار صورة الأول يا بشمهندس 📸'; err.style.display = 'block'; return; }
+    if (!imageData) { err.textContent = 'صوّر المحصول أو اختار صورة الأول يا ' + userTitle() + ' 📸'; err.style.display = 'block'; return; }
     if (imageQuality && imageQuality.reasons.length && !qualityAck) { showQuality(); $('#dg-quality').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const btn = $('#dg-go'); btn.disabled = true; btn.textContent = 'بنحلّل الصورة… 🌱';
     try {
@@ -2923,7 +2996,7 @@ function notifPrefsUI(container) {
   } catch (e) { show('auth'); }
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '38' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '39' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -2935,7 +3008,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=38', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=39', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
