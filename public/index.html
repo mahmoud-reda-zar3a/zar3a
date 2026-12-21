@@ -6,17 +6,17 @@
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
 <script>
-/* v39 force-update: clear old service workers/caches once, reload fresh */
+/* v41 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='40';
+  var V='41';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=40(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','39'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=41(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','41'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=40">
+<link rel="manifest" href="/manifest.json?v=41">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -374,6 +374,54 @@ body.chat-open header.top,body.chat-open nav.bottom{display:none!important}
 .reply-bar-main b{color:#b07d10;font-size:.84rem}
 .reply-bar-main span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.92rem}
 .chat-toast{position:fixed;z-index:67;bottom:calc(96px + env(safe-area-inset-bottom));right:50%;transform:translateX(50%);background:#14532F;color:#f7f3ea;border-radius:999px;padding:9px 22px;font-weight:900;box-shadow:0 8px 24px rgba(20,83,47,.4)}
+
+/* v41: صفحة بروفايل كاملة جوه التطبيق */
+body.profile-open{overflow:hidden}
+.profile-page-overlay{align-items:stretch;justify-content:center;padding:0;background:rgba(14,61,34,.62);z-index:85}
+.profile-page{width:100%;max-width:640px;height:100dvh;background:var(--cream);display:flex;flex-direction:column;box-shadow:0 0 45px rgba(0,0,0,.35)}
+.profile-page-top{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--green);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 11px;border-bottom:3px solid var(--gold)}
+.profile-page-top b{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-size:1.25rem}
+.profile-back{display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,.13);color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:7px 13px 7px 9px;font-weight:900;cursor:pointer}
+.profile-back .ic{transform:scaleX(-1);width:19px;height:19px}
+.profile-top-user{font-size:.82rem;opacity:.85;min-width:74px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 14px 18px}
+.profile-loading{padding:70px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:16px}
+.profile-hero{margin:0 -14px;padding:28px 18px 20px;text-align:center;background:linear-gradient(180deg,#e9f2df,#fdf8ea 78%,var(--cream));border-bottom:1px solid var(--line)}
+.profile-ava-big{position:relative;width:132px;height:132px;margin:0 auto 12px;font-size:3.4rem;font-weight:900;color:var(--green);box-shadow:0 10px 28px rgba(20,83,47,.18)}
+.profile-online-dot{position:absolute;bottom:7px;inset-inline-end:9px;width:22px;height:22px;border-radius:50%;background:#2e9e4f;border:4px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.profile-online-dot.static{position:static;flex:0 0 auto;width:12px;height:12px;border-width:2px;margin-inline-start:auto}
+.profile-page .profile-name{font-size:1.75rem;line-height:1.45;color:var(--green)}
+.profile-username{color:var(--muted);font-weight:800;margin-top:-2px}
+.profile-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:12px 0 7px}
+.profile-chips span{background:#fff;border:1.5px solid #d9e6cf;color:var(--green);border-radius:999px;padding:4px 13px;font-size:.86rem;font-weight:900}
+.profile-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:16px}
+.profile-stats div{background:rgba(255,255,255,.82);border:1px solid var(--line);border-radius:16px;padding:10px 5px}
+.profile-stats b{display:block;color:var(--green);font-size:1.2rem;line-height:1.35}
+.profile-stats span{color:var(--muted);font-size:.78rem;font-weight:800}
+.profile-section{background:#fff;border:1px solid var(--line);border-radius:19px;padding:16px;margin-top:14px;box-shadow:0 2px 10px rgba(20,83,47,.05);text-align:right}
+.profile-section h3{color:var(--green);font-size:1.12rem;margin-bottom:10px}
+.profile-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.profile-info-grid div{background:#f8f5ec;border:1px solid #eee5cf;border-radius:14px;padding:9px 11px;min-width:0}
+.profile-info-grid span{display:block;color:var(--muted);font-size:.78rem;font-weight:800}
+.profile-info-grid b{display:block;color:var(--ink);line-height:1.55;word-break:break-word}
+.profile-bio-full{margin:0;white-space:pre-wrap;word-break:break-word}
+.profile-empty{color:var(--muted);background:#f8f5ec;border:1px dashed #ddd2b2;border-radius:14px;padding:12px;text-align:center}
+.profile-cv-full{margin:0}
+.profile-mutuals{display:flex;flex-direction:column}
+.profile-mutual{display:flex;align-items:center;gap:11px;width:100%;background:none;border:0;border-bottom:1px solid #f0e9d8;padding:10px 2px;text-align:right;cursor:pointer;font:inherit;color:inherit}
+.profile-mutual:last-child{border-bottom:0}
+.profile-mutual:active{background:#f4f8ef}
+.profile-mutual-ava{width:50px;height:50px;flex:0 0 50px;border-radius:50%;background:#eef4e9;border:2px solid var(--gold);display:flex;align-items:center;justify-content:center;font-weight:900;color:var(--green);overflow:hidden}
+.profile-mutual-ava img{width:100%;height:100%;object-fit:cover}
+.profile-mutual>span:nth-child(2){display:flex;flex-direction:column;min-width:0;line-height:1.45}
+.profile-mutual small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-bottom-space{height:8px}
+.profile-actions-sticky{flex:0 0 auto;margin:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:rgba(247,243,234,.97);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(20,83,47,.08)}
+.profile-main-action{font-size:1.05rem;padding:.85rem 1.2rem}
+.profile-action-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.profile-action-grid .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.profile-danger{color:var(--red)!important;border-color:#e5aaa6!important}
+@media(max-width:420px){.profile-info-grid{grid-template-columns:1fr 1fr}.profile-page .profile-name{font-size:1.5rem}.profile-ava-big{width:116px;height:116px}}
 </style>
 </head>
 <body>
@@ -459,7 +507,7 @@ body.chat-open header.top,body.chat-open nav.bottom{display:none!important}
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=40"></script>
-<script src="/app.js?v=40"></script>
+<script src="/data.js?v=41"></script>
+<script src="/app.js?v=41"></script>
 </body>
 </html>

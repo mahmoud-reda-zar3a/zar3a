@@ -195,68 +195,132 @@ function show(view) {
 }
 function section(html) { $('#section-body').innerHTML = html; show('section'); }
 
-// ---------- بروفايل مستخدم تاني ----------
+// ---------- بروفايل مستخدم تاني: صفحة كاملة جوه التطبيق ----------
 async function openUserProfile(username) {
   document.getElementById('profile-overlay')?.remove();
   const ov = document.createElement('div');
-  ov.id = 'profile-overlay'; ov.className = 'profile-overlay';
-  ov.innerHTML = `<div class="profile-card"><button class="profile-x" aria-label="إغلاق">✕</button>
-    <p class="muted" style="text-align:center;margin:24px 0">بنجيب البروفايل…</p></div>`;
+  ov.id = 'profile-overlay'; ov.className = 'profile-overlay profile-page-overlay';
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'بروفايل المستخدم');
+  ov.innerHTML = `<div class="profile-page">
+    <div class="profile-page-top"><button class="profile-back" aria-label="رجوع">${icon('chevron')}<span>رجوع</span></button><b>البروفايل</b><span></span></div>
+    <div class="profile-loading"><div class="profile-ava">👤</div><p class="muted">بنجيب بيانات البروفايل…</p></div>
+  </div>`;
   document.body.appendChild(ov);
-  const close = () => ov.remove();
+  document.body.classList.add('profile-open');
+  const close = () => { ov.remove(); document.body.classList.remove('profile-open'); };
+  ov.querySelector('.profile-back').onclick = close;
   ov.onclick = e => { if (e.target === ov) close(); };
-  ov.querySelector('.profile-x').onclick = close;
   let u;
   try { u = (await api('/api/users/' + encodeURIComponent(username) + '/profile')).profile; }
-  catch (e) { ov.querySelector('.profile-card').innerHTML =
-    `<button class="profile-x">✕</button><p class="muted" style="text-align:center;margin:24px 0">${esc(e.message)}</p>`;
-    ov.querySelector('.profile-x').onclick = close; return; }
+  catch (e) {
+    ov.querySelector('.profile-page').innerHTML = `<div class="profile-page-top"><button class="profile-back">${icon('chevron')}<span>رجوع</span></button><b>البروفايل</b><span></span></div>
+      <div class="profile-loading"><p class="muted">${esc(e.message)}</p><button class="btn ghost" id="pf-retry">حاول تاني</button></div>`;
+    ov.querySelector('.profile-back').onclick = close;
+    ov.querySelector('#pf-retry').onclick = () => openUserProfile(username);
+    return;
+  }
   const fmtD = d => d ? new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', year:'numeric' }).format(new Date(d)) : '';
+  const fmtDT = d => d ? new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' }).format(new Date(d)) : '';
+  const genderLabel = u.gender === 'female' ? 'أنثى' : u.gender === 'male' ? 'ذكر' : 'غير محدد';
+  const initial = esc(String(u.name || u.username || 'ز').trim().charAt(0));
+  const statusText = u.status === 'friend' ? 'صديقك على زرعة'
+    : u.status === 'pending_received' ? 'بعتلك طلب صداقة'
+    : u.status === 'pending_sent' ? 'طلب الصداقة في الانتظار'
+    : u.status === 'self' ? 'ده حسابك' : 'مش في أصدقائك لسه';
+  const info = [
+    ['اللقب', userTitle(u)], ['النوع', genderLabel], ['الصفة', roleLabel(u) || 'غير محددة'],
+    ['التخصص', u.specialisation || 'غير مكتوب'], ['المحافظة', u.governorate || 'غير مكتوبة'],
+    ['حالة الصداقة', statusText],
+    ...(u.joined ? [['عضو في زرعة من', fmtD(u.joined)]] : []),
+    ...(u.status === 'friend' && u.since ? [['أصدقاء من', fmtD(u.since)]] : []),
+  ];
   const actions =
-    u.status === 'friend' ? `<button class="btn" id="pf-msg">💬 رسالة</button>
-      <button class="btn ghost" id="pf-heart">❤️ قلب</button>
-      <button class="btn ghost" id="pf-unfriend">إلغاء الصداقة</button>`
-    : u.status === 'pending_received' ? `<button class="btn" id="pf-acc">اقبل طلب الصداقة</button>
-      <button class="btn ghost" id="pf-rej">ارفض</button>`
-    : u.status === 'pending_sent' ? `<button class="btn ghost" disabled>اتبعت طلب الصداقة ✓ في الانتظار</button>`
-    : u.status === 'self' ? `<button class="btn" id="pf-me">👤 حسابي</button>`
-    : `<button class="btn" id="pf-add">➕ ابعت طلب صداقة</button>`;
-  ov.querySelector('.profile-card').innerHTML = `
-    <button class="profile-x" aria-label="إغلاق">✕</button>
-    <div class="profile-ava">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : '👤'}</div>
-    <h2 class="profile-name">${esc(u.name)}${founderBadge(u)}</h2>
-    ${identityLine(u)}
-    <div class="muted" dir="ltr">@${esc(u.username)}</div>
-    ${u.online ? '<div class="presence on">🟢 متصل دلوقتي</div>' : ''}
-    ${u.specialisation ? `<p class="profile-line">🌱 ${esc(u.specialisation)}</p>` : ''}
-    ${u.governorate ? `<p class="profile-line">📍 ${esc(u.governorate)}</p>` : ''}
-    ${u.bio ? `<p class="profile-bio">${esc(u.bio)}</p>` : ''}
-    ${u.status === 'friend' && u.since ? `<p class="muted">🤝 أصدقاء من ${fmtD(u.since)}</p>` : ''}
-    ${u.mutual ? `<p class="muted">👥 ${u.mutual} صديق مشترك</p>` : ''}
-    ${u.cv ? `<div class="profile-cv"><b>📄 السيرة الذاتية</b>
-      <div class="muted">${esc(u.cv.name)} • ${(u.cv.size/1024).toFixed(0)} كيلوبايت • ${fmtD(u.cv.at)}</div>
-      <div class="flex" style="margin-top:8px">
-        <a class="btn small" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="/api/users/${encodeURIComponent(u.username)}/cv">👁️ عرض</a>
-        <a class="btn small gold" style="text-decoration:none;text-align:center" href="/api/users/${encodeURIComponent(u.username)}/cv?download=1">⬇️ تحميل</a>
-      </div></div>` : ''}
-    <div class="profile-actions">${actions}</div>`;
-  ov.querySelector('.profile-x').onclick = close;
+    u.status === 'friend' ? `<button class="btn profile-main-action" id="pf-msg">💬 رسالة</button>
+      <div class="profile-action-grid">
+        <button class="btn ghost" id="pf-heart">❤️ قلب</button>
+        <button class="btn ghost" id="pf-call">${icon('phone','sm')} مكالمة</button>
+        <button class="btn ghost" id="pf-video">${icon('video','sm')} فيديو</button>
+        <button class="btn ghost profile-danger" id="pf-unfriend">إلغاء الصداقة</button>
+      </div>`
+    : u.status === 'pending_received' ? `<button class="btn profile-main-action" id="pf-acc">اقبل طلب الصداقة</button>
+      <button class="btn ghost profile-danger" id="pf-rej">ارفض الطلب</button>`
+    : u.status === 'pending_sent' ? `<button class="btn ghost profile-main-action" disabled>اتبعت طلب الصداقة ✓ في الانتظار</button>`
+    : u.status === 'self' ? `<button class="btn profile-main-action" id="pf-me">👤 افتح حسابي وعدّل بياناتي</button>`
+    : `<button class="btn profile-main-action" id="pf-add">➕ ابعت طلب صداقة</button>`;
+  const mutual = Array.isArray(u.mutualFriends) ? u.mutualFriends : [];
+  ov.querySelector('.profile-page').innerHTML = `
+    <div class="profile-page-top"><button class="profile-back" aria-label="رجوع">${icon('chevron')}<span>رجوع</span></button><b>البروفايل</b><span class="profile-top-user" dir="ltr">@${esc(u.username)}</span></div>
+    <div class="profile-scroll">
+      <section class="profile-hero">
+        <div class="profile-ava profile-ava-big">${u.photo ? `<img src="${esc(u.photo)}" alt="صورة ${esc(u.name)}">` : `<span>${initial}</span>`}${u.online ? '<i class="profile-online-dot" title="متصل دلوقتي"></i>' : ''}</div>
+        <h2 class="profile-name">${esc(u.name)}${founderBadge(u)}</h2>
+        <div class="profile-username" dir="ltr">@${esc(u.username)}</div>
+        <div class="profile-chips">
+          <span>${esc(userTitle(u))}</span><span>${esc(roleLabel(u) || 'مستخدم زرعة')}</span><span>${esc(genderLabel)}</span>
+          ${u.governorate ? `<span>📍 ${esc(u.governorate)}</span>` : ''}
+        </div>
+        <div class="presence ${u.online ? 'on' : ''}">${u.online ? '🟢 متصل دلوقتي' : u.lastActive ? 'آخر نشاط: ' + fmtDT(u.lastActive) : 'غير متصل دلوقتي'}</div>
+        <div class="profile-stats">
+          <div><b>${Number(u.friendCount || 0).toLocaleString('ar-EG')}</b><span>صديق</span></div>
+          <div><b>${Number(u.mutual || mutual.length || 0).toLocaleString('ar-EG')}</b><span>صديق مشترك</span></div>
+          <div><b>${u.cv ? 'متاح' : '—'}</b><span>السيرة الذاتية</span></div>
+        </div>
+      </section>
+
+      <section class="profile-section">
+        <h3>بياناته</h3>
+        <div class="profile-info-grid">${info.map(([k,v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+      </section>
+
+      <section class="profile-section">
+        <h3>نبذة عنه</h3>
+        ${u.bio ? `<p class="profile-bio profile-bio-full">${esc(u.bio)}</p>` : '<p class="profile-empty">لسه ما كتبش نبذة عن نفسه.</p>'}
+      </section>
+
+      <section class="profile-section">
+        <h3>السيرة الذاتية</h3>
+        ${u.cv ? `<div class="profile-cv profile-cv-full"><b>📄 ${esc(u.cv.name)}</b>
+          <div class="muted">${Math.max(1, Math.round(Number(u.cv.size || 0)/1024))} كيلوبايت${u.cv.at ? ' • اترفعت ' + fmtD(u.cv.at) : ''}</div>
+          <div class="flex" style="margin-top:10px">
+            <a class="btn small" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="/api/users/${encodeURIComponent(u.username)}/cv">👁️ عرض الـCV</a>
+            <a class="btn small gold" style="text-decoration:none;text-align:center" href="/api/users/${encodeURIComponent(u.username)}/cv?download=1">⬇️ تحميل الـCV</a>
+          </div></div>`
+        : '<p class="profile-empty">ما حطش سيرة ذاتية ظاهرة في بروفايله.</p>'}
+      </section>
+
+      <section class="profile-section">
+        <h3>الأصدقاء المشتركون ${mutual.length ? '(' + mutual.length.toLocaleString('ar-EG') + ')' : ''}</h3>
+        ${mutual.length ? `<div class="profile-mutuals">${mutual.map(m => `
+          <button type="button" class="profile-mutual" data-mutual="${esc(m.username)}">
+            <span class="profile-mutual-ava">${m.photo ? `<img src="${esc(m.photo)}" alt="">` : esc(String(m.name || m.username).charAt(0))}</span>
+            <span><b>${esc(m.name)}${founderBadge(m)}</b><small>${esc(userTitle(m))}${m.specialisation ? ' • ' + esc(m.specialisation) : ''}</small><small dir="ltr">@${esc(m.username)}</small></span>
+            ${m.online ? '<i class="profile-online-dot static"></i>' : ''}
+          </button>`).join('')}</div>`
+        : '<p class="profile-empty">مفيش أصدقاء مشتركون بينكم لسه.</p>'}
+      </section>
+      <div class="profile-bottom-space"></div>
+    </div>
+    <div class="profile-actions profile-actions-sticky">${actions}</div>`;
+  ov.querySelector('.profile-back').onclick = close;
+  ov.querySelectorAll('[data-mutual]').forEach(b => b.onclick = () => openUserProfile(b.dataset.mutual));
   const on = (id, fn) => { const b = ov.querySelector('#' + id); if (b) b.onclick = fn; };
   on('pf-msg', () => { close(); SECTIONS.friends({ openUsername: u.username, openName: u.name }); });
+  on('pf-call', () => { close(); startCall(u.username, false, u.name); });
+  on('pf-video', () => { close(); startCall(u.username, true, u.name); });
   on('pf-me', () => { close(); SECTIONS.account(); });
   on('pf-heart', async e => { try { await api('/api/friends/heart', { method:'POST', body:{ username:u.username } });
-    e.target.textContent = '💖 اتبعت'; } catch (err) { alert(err.message); } });
+    e.currentTarget.textContent = '💖 اتبعت القلب'; } catch (err) { alert(err.message); } });
   on('pf-unfriend', async () => {
     if (!confirm('متأكد إنك عايز تلغي صداقتك مع @' + u.username + '؟ الشات بينكم هيتقفل.')) return;
     try { await api('/api/friends/remove', { method:'POST', body:{ username:u.username } });
       close(); SECTIONS.friends(); } catch (err) { alert(err.message); } });
-  on('pf-add', async e => { e.target.disabled = true;
+  on('pf-add', async e => { e.currentTarget.disabled = true;
     try { await api('/api/friends/request', { method:'POST', body:{ username:u.username } });
-      e.target.textContent = 'اتبعت ✓ في الانتظار'; }
-    catch (err) { e.target.disabled = false; alert(err.message); } });
+      e.currentTarget.textContent = 'اتبعت طلب الصداقة ✓ في الانتظار'; }
+    catch (err) { e.currentTarget.disabled = false; alert(err.message); } });
   const respond = accept => async () => {
     try { await api('/api/friends/respond', { method:'POST', body:{ username:u.username, accept } });
-      close(); SECTIONS.friends(); } catch (err) { alert(err.message); } };
+      if (accept) openUserProfile(u.username); else { close(); SECTIONS.friends(); } } catch (err) { alert(err.message); } };
   on('pf-acc', respond(true)); on('pf-rej', respond(false));
 }
 // أي عنصر عليه data-profile يفتح بروفايل صاحبه (من غير ما يشغّل اللي حواليه)
@@ -3030,7 +3094,7 @@ function notifPrefsUI(container) {
   } catch (e) { show('auth'); }
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '40' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '41' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -3042,7 +3106,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=40', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=41', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
