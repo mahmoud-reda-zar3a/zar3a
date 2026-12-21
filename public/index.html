@@ -8,15 +8,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='55';
+  var V='56';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=55(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','55'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=56(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','56'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=55">
+<link rel="manifest" href="/manifest.json?v=56">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -639,6 +639,11 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
 .call-overlay .call-ctl{box-shadow:0 12px 26px rgba(20,83,47,.22),inset 0 1px 0 rgba(255,255,255,.8)!important}
 @media(max-width:420px){.call-overlay{padding-inline:24px!important}.call-info{padding:11px 18px!important}.call-timer{font-size:1.08rem}}
 
+/* v56: زرار الاسبيكر في المكالمات */
+.call-controls{gap:14px!important}
+.call-overlay .ib-speaker{background:linear-gradient(145deg,#fffdf6,#f1ead6);color:#14532F;border-color:rgba(217,162,40,.75)}
+.call-overlay .ib-speaker.on{background:linear-gradient(145deg,#f6cf5f,var(--gold));color:#3a2c05;border-color:#14532F;box-shadow:0 0 0 3px rgba(217,162,40,.35),0 12px 26px rgba(20,83,47,.28)}
+.call-btn-wrap{min-width:64px}
 </style>
 </head>
 <body>
@@ -745,7 +750,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=55"></script>
-<script src="/app.js?v=55"></script>
+<script src="/data.js?v=56"></script>
+<script src="/app.js?v=56"></script>
 </body>
 </html>

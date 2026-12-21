@@ -160,6 +160,8 @@ const ICON_PATHS = {
   phone: '<path d="M6.8 3.4c.7-.2 1.5.2 1.8.9l1.1 2.5c.3.7.1 1.5-.4 2L7.9 10.2a13.6 13.6 0 0 0 5.9 5.9l1.4-1.4c.5-.5 1.3-.7 2-.4l2.5 1.1c.7.3 1.1 1.1.9 1.8l-.6 2.2c-.2.7-.9 1.2-1.6 1.1C10.5 20 4 13.5 3.5 5.6c-.1-.7.4-1.4 1.1-1.6l2.2-.6z"/><path d="M15.2 3.2a6.2 6.2 0 0 1 5.6 5.6"/><path d="M15.2 6.4a3.1 3.1 0 0 1 2.4 2.4"/>',
   video: '<rect x="2.5" y="6" width="13" height="12" rx="4"/><path d="M15.5 10.4 20 7.6a1.6 1.6 0 0 1 2.4 1.4v6a1.6 1.6 0 0 1-2.4 1.4l-4.5-2.8z"/><circle cx="7" cy="10" r=".7" fill="currentColor" stroke="none"/>',
   mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+  speaker: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  speakerOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
   micOff: '<line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   cameraOff: '<line x1="1" y1="1" x2="23" y2="23"/><path d="M21 21H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3m4-3h6l2 3h3a2 2 0 0 1 2 2v9.34"/><path d="M9.5 9.5a4 4 0 0 0 5 5"/>',
@@ -2521,6 +2523,7 @@ let callPollBusy = false;
 let incomingCall = null;   // {id, peer:{username,name}, video, offer}
 let callPollSince = 0, callPollTimer = null, ringTimer = null, ringTimeout = null, ringNodes = [], ringKind = null;
 let callTimer = null, callConnectedAt = 0; // v53: عدّاد مدة المكالمة HH:MM:SS
+let callSpeakerOn = false; // v56: الاسبيكر (مكبر الصوت) في مكالمات الصوت والفيديو
 const processedSignals = new Set();
 
 function callEls() {
@@ -2536,6 +2539,7 @@ function callEls() {
       <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div><div id="call-timer" class="call-timer" dir="ltr" aria-label="مدة المكالمة" style="display:none">00:00:00</div></div>
       <div class="call-controls">
         <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-cream" id="call-mute" title="كتم الصوت" aria-label="كتم الصوت">${icon('micOff')}</button><span id="call-mute-label">كتم</span></span>
+        <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-speaker" id="call-speaker" title="الاسبيكر" aria-label="تشغيل الاسبيكر" aria-pressed="false">${icon('speakerOff')}</button><span id="call-speaker-label">الاسبيكر</span></span>
         <span class="call-btn-wrap" id="call-cam-wrap"><button class="icon-btn call-ctl ib-blue" id="call-cam" title="الكاميرا" aria-label="الكاميرا">${icon('camera')}</button><span id="call-cam-label">الكاميرا</span></span>
         <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-end" id="call-end" title="إنهاء المكالمة" aria-label="إنهاء المكالمة">${icon('phone')}</button><span>إنهاء</span></span>
       </div>`;
@@ -2556,6 +2560,7 @@ function callEls() {
       const t = callState.stream.getAudioTracks()[0]; if (!t) return;
       t.enabled = !t.enabled; e.currentTarget.innerHTML = icon(t.enabled ? 'micOff' : 'mic'); const lb = document.getElementById('call-mute-label'); if (lb) lb.textContent = t.enabled ? 'كتم' : 'شغّل الصوت';
     };
+    ov.querySelector('#call-speaker').onclick = () => toggleCallSpeaker();
     ov.querySelector('#call-cam').onclick = e => {
       if (!callState || !callState.stream) return;
       const t = callState.stream.getVideoTracks()[0]; if (!t) return;
@@ -2569,6 +2574,63 @@ function callEls() {
     document.body.appendChild(bn);
   }
   return { ov, bn };
+}
+
+function renderCallSpeaker() {
+  const btn = document.getElementById('call-speaker');
+  const lb = document.getElementById('call-speaker-label');
+  if (btn) {
+    btn.innerHTML = icon(callSpeakerOn ? 'speaker' : 'speakerOff');
+    btn.classList.toggle('on', callSpeakerOn);
+    btn.setAttribute('aria-pressed', callSpeakerOn ? 'true' : 'false');
+    btn.setAttribute('aria-label', callSpeakerOn ? 'إيقاف الاسبيكر' : 'تشغيل الاسبيكر');
+    btn.title = callSpeakerOn ? 'الاسبيكر شغال — دوس عشان تقفله' : 'الاسبيكر';
+  }
+  if (lb) lb.textContent = callSpeakerOn ? 'اسبيكر شغال' : 'الاسبيكر';
+}
+// v56: تطبيق اختيار الاسبيكر — جوه التطبيق المثبت بنستخدم AudioManager الأصلي،
+// وفي المتصفح بنجرّب setSinkId على عنصر الصوت/الفيديو البعيد لو متاح.
+async function applyCallSpeaker(on) {
+  const native = window.Zar3aNative;
+  if (native && typeof native.setSpeakerphone === 'function') {
+    const ok = native.setSpeakerphone(!!on);
+    if (ok === false) throw new Error('مش قادر أشغّل الاسبيكر على الموبايل ده');
+    return true;
+  }
+  const el = document.getElementById(callState && callState.video ? 'call-remote' : 'call-remote-audio');
+  if (el && typeof el.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    const outs = devices.filter(d => d.kind === 'audiooutput');
+    const pick = on
+      ? outs.find(d => /speaker|loud|مكبر|اسبيكر/i.test(d.label || ''))
+      : outs.find(d => /earpiece|receiver|سماعة الأذن/i.test(d.label || '')) || outs.find(d => d.deviceId === 'default');
+    if (pick) { await el.setSinkId(pick.deviceId); return true; }
+    if (!on && outs.length) { await el.setSinkId(''); return true; }
+  }
+  if (on) throw new Error('المتصفح ده مش بيدعم تشغيل الاسبيكر من الصفحة، جرّب من تطبيق زرعة المثبت');
+  return true;
+}
+async function toggleCallSpeaker() {
+  const next = !callSpeakerOn;
+  try {
+    await applyCallSpeaker(next);
+    callSpeakerOn = next;
+    renderCallSpeaker();
+    toast(next ? 'الاسبيكر شغال 🔊' : 'الاسبيكر اتقفل');
+    if (callState) playRemote(false);
+  } catch (e) {
+    renderCallSpeaker();
+    toast(e.message || 'مش قادر أبدّل الاسبيكر، جرّب تاني');
+  }
+}
+function resetCallSpeaker() {
+  callSpeakerOn = false;
+  try {
+    const native = window.Zar3aNative;
+    if (native && typeof native.resetSpeakerphone === 'function') native.resetSpeakerphone();
+    else if (native && typeof native.setSpeakerphone === 'function') native.setSpeakerphone(false);
+  } catch (e) {}
+  renderCallSpeaker();
 }
 function setCallStatus(t) { const el = document.getElementById('call-status'); if (el) el.textContent = t; }
 function formatCallDuration(ms) {
@@ -2629,6 +2691,10 @@ function showCallUI(title, status, video, photo) {
   ov.querySelector('#call-cam').innerHTML = icon('camera');
   const ml = ov.querySelector('#call-mute-label'); if (ml) ml.textContent = 'كتم';
   const cl = ov.querySelector('#call-cam-label'); if (cl) cl.textContent = 'الكاميرا';
+  // v56: الفيديو يبدأ بالاسبيكر شغال، والصوت يبدأ على سماعة الأذن — والمستخدم يبدّل براحته
+  callSpeakerOn = !!video;
+  renderCallSpeaker();
+  applyCallSpeaker(callSpeakerOn).catch(() => { if (callSpeakerOn) { callSpeakerOn = false; renderCallSpeaker(); } });
 }
 function markCallConnected() {
   if (!callState) return;
@@ -2849,6 +2915,7 @@ async function drainPendingSignals(callId) {
 }
 function cleanupCall(statusMsg) {
   stopRinging();
+  resetCallSpeaker(); // v56: رجّع صوت الموبايل لطبيعته بعد المكالمة
   stopCallTimer(false); // العدّاد يقف على آخر مدة لحد ما الشاشة تقفل
   if (callState) {
     clearTimeout(callState.restartTimer);
@@ -4540,7 +4607,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '55' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '56' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4552,7 +4619,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=55', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=56', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
