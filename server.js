@@ -171,6 +171,114 @@ const cairoParts = (d = new Date()) => {
   return { date: `${o.year}-${o.month}-${o.day}`, hour: (+o.hour) % 24, minute: +o.minute, weekday: o.weekday };
 };
 const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
+// v50: فهم نية التذكير — السؤال الافتراضي/عن القدرة مش طلب فعلي،
+// ومفيش تذكير من غير حاجة محددة ووقت صريح (ما نخترعش تاريخ ولا ساعة).
+function parseHoukaReminder50(raw) {
+  const s = String(raw || '')
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[ً-ٰٟـ]/g, '')
+    .replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ').trim();
+  const wantsCall = /ترن عليا|رن عليا|تتصل بيا|اتصل بيا|مكالمه/.test(s);
+  const placeholder = /(حاجه|شيء|موضوع|امر)\s+(معينه|معين|ما)\b|(^|\s)كذا(\s|$)|(^|\s)حاجه(\s|$)/.test(s);
+  const negated = /لسه ما? ?طلبتش|مطلبتش|مش بطلب|ما طلبتش|متعملش تذكير|لا تعمل تذكير/.test(s);
+  const hypothetical = negated ||
+    /لو\s+(قولتلك|قلتلك|طلبت منك|سالتك|كلمتك)/.test(s) ||
+    /(افترض|تخيل|مثلا لو|مثال لو)/.test(s) ||
+    /(هتعمل|هتقدر تعمل|تقدر تعمل|ينفع تعمل|هتعرف تعمل)\s*(دا|ده|كده|كدا)?/.test(s) ||
+    /(ازاي|كيف)\s+.{0,25}(فكرني|تذكير|ترن)/.test(s) ||
+    (/لو\b/.test(s) && !/لو سمحت|لو تكرمت|لو ينفع/.test(s) &&
+      /(هتعمل|هتقدر|هيحصل|ينفع|تقدر|حاجه معينه|كذا)/.test(s));
+  // ---- الوقت الصريح ----
+  let at = null, hasClock = false, hasDay = false, pastExplicit = false;
+  const rel = /بعد\s+(نص ساعه|ساعتين|ساعه|(\d+)\s*(دقيقه|دقايق|ساعه|ساعات|يوم|ايام))/.exec(s);
+  if (rel && !/بعد بكره|بعد بكرة/.test(s)) {
+    const mins = rel[1] === 'نص ساعه' ? 30 : rel[1] === 'ساعتين' ? 120 : rel[1] === 'ساعه' ? 60
+      : (+rel[2]) * (/دقيقه|دقايق/.test(rel[3]) ? 1 : /يوم|ايام/.test(rel[3]) ? 1440 : 60);
+    if (mins > 0) at = Date.now() + mins * 60000;
+  }
+  const hourWords = { 'واحده':1,'اتنين':2,'تلاته':3,'اربعه':4,'خمسه':5,'سته':6,'سبعه':7,'تمانيه':8,'تسعه':9,'عشره':10,'حداشر':11,'اتناشر':12 };
+  const clockRe = /(?:الساعه|ساعه)\s*(\d{1,2}|واحده|اتنين|تلاته|اربعه|خمسه|سته|سبعه|تمانيه|تسعه|عشره|حداشر|اتناشر)(?::(\d{2}))?\s*(صباحا|الصبح|مساء|بالليل|العصر|المغرب|العشا|الضهر|الظهر)?|(\d{1,2})(?::(\d{2}))?\s*(صباحا|مساء|الصبح|بالليل)\b/;
+  const cm = clockRe.exec(s);
+  let hour = null, minute = 0;
+  if (cm) {
+    hour = /^\d+$/.test(cm[1] || cm[4]) ? +(cm[1] || cm[4]) : hourWords[cm[1]];
+    minute = +(cm[2] || cm[5] || 0);
+    const period = cm[3] || cm[6] || '';
+    if (hour > 23 || minute > 59) hour = null;
+    else {
+      hasClock = true;
+      if (/مساء|بالليل|العصر|المغرب|العشا/.test(period) && hour < 12) hour += 12;
+      if (/الضهر|الظهر/.test(period) && hour < 12) hour += 12;
+      if (/صباحا|الصبح/.test(period) && hour === 12) hour = 0;
+    }
+  }
+  const nowC = cairoParts();
+  let date = null;
+  if (/بعد بكره/.test(s)) { date = addDaysISO(nowC.date, 2); hasDay = true; }
+  else if (/بكره|غدا/.test(s)) { date = addDaysISO(nowC.date, 1); hasDay = true; }
+  else if (/النهارده|اليوم/.test(s)) { date = nowC.date; hasDay = true; }
+  const weekdays = { 'الاحد':0,'الاتنين':1,'الاثنين':1,'التلات':2,'الثلاثاء':2,'الاربع':3,'الاربعاء':3,'الخميس':4,'الجمعه':5,'السبت':6 };
+  const wdName = Object.keys(weekdays).find(w => new RegExp('(^|\\s)(يوم\\s+)?' + w + '(\\s|$)').test(s));
+  if (!date && wdName) {
+    const cur = { Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6 }[nowC.weekday];
+    let diff = (weekdays[wdName] - cur + 7) % 7;
+    date = addDaysISO(nowC.date, diff); hasDay = true;
+    if (diff === 0 && hasClock && (hour * 60 + minute) <= (nowC.hour * 60 + nowC.minute))
+      date = addDaysISO(nowC.date, 7); // نفس اليوم الأسبوع الجاي
+  }
+  const dm = /(?:يوم\s*)?(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/.exec(s);
+  if (!date && dm && +dm[1] >= 1 && +dm[1] <= 31 && +dm[2] >= 1 && +dm[2] <= 12) {
+    const y = dm[3] ? (+dm[3] < 100 ? 2000 + +dm[3] : +dm[3]) : +nowC.date.slice(0, 4);
+    date = `${y}-${String(+dm[2]).padStart(2,'0')}-${String(+dm[1]).padStart(2,'0')}`;
+    hasDay = true;
+    if (!dm[3] && date < nowC.date) date = `${y + 1}-${date.slice(5)}`;
+  }
+  const cairoEpoch = (iso, h, mi) => {
+    const guess = Date.parse(`${iso}T${String(h).padStart(2,'0')}:${String(mi).padStart(2,'0')}:00Z`);
+    const c = cairoParts(new Date(guess));
+    const asUTC = Date.parse(`${c.date}T${String(c.hour).padStart(2,'0')}:${String(c.minute).padStart(2,'0')}:00Z`);
+    return guess - ((asUTC - guess) / 60000) * 60000;
+  };
+  if (!at && hasClock) {
+    if (date) {
+      at = cairoEpoch(date, hour, minute);
+      if (at <= Date.now()) { pastExplicit = true; at = null; }
+    } else {
+      // ساعة صريحة من غير يوم = أقرب مرة جاية للساعة دي، ونقول التاريخ في التأكيد
+      at = cairoEpoch(nowC.date, hour, minute);
+      if (at <= Date.now()) at = cairoEpoch(addDaysISO(nowC.date, 1), hour, minute);
+    }
+  }
+  // ---- الحاجة المطلوب التذكير بيها ----
+  let thing = s
+    .replace(/لو\s+(قولتلك|قلتلك|طلبت منك|سالتك|كلمتك)/g, ' ')
+    .replace(/لو سمحت|لو تكرمت|من فضلك|ممكن|ينفع/g, ' ')
+    .replace(/تفكرني|تذكرني|فكرني|ذكرني|تذكير/g, ' ')
+    .replace(/بعد\s+(نص ساعه|ساعتين|ساعه|\d+\s*(دقيقه|دقايق|ساعه|ساعات|يوم|ايام))/g, ' ')
+    .replace(/(?:الساعه|ساعه)\s*(\d{1,2}|واحده|اتنين|تلاته|اربعه|خمسه|سته|سبعه|تمانيه|تسعه|عشره|حداشر|اتناشر)(:\d{2})?\s*(صباحا|الصبح|مساء|بالليل|العصر|المغرب|العشا|الضهر|الظهر)?/g, ' ')
+    .replace(/\d{1,2}(:\d{2})?\s*(صباحا|مساء|الصبح|بالليل)\b/g, ' ')
+    .replace(/بعد بكره|بكره|غدا|النهارده|اليوم/g, ' ')
+    .replace(/(يوم\s+)?(الاحد|الاتنين|الاثنين|التلات|الثلاثاء|الاربع|الاربعاء|الخميس|الجمعه|السبت)/g, ' ')
+    .replace(/(يوم\s*)?\d{1,2}[\/\-]\d{1,2}([\/\-]\d{2,4})?/g, ' ')
+    .replace(/وترن عليا|ترن عليا|رن عليا|وتتصل بيا|تتصل بيا|اتصل بيا/g, ' ')
+    .replace(/في وقتها|في وقته|وقتها|هتعمل دا|هتعمل ده|هتعمل كده|هتعمل كدا/g, ' ')
+    .replace(/[؟?!.،,]/g, ' ')
+    .replace(/\s+/g, ' ').trim()
+    .replace(/^(ب|في|عشان|علشان|اني|ان|ل|علي|و)\s+/, '')
+    .replace(/^ب(?=[\u0600-\u06FF]{3,})/, '')
+    .trim();
+  if (placeholder || /^(حاجه|كذا|شيء|موضوع|امر)(\s|$)/.test(thing) ||
+      /هتعمل|تقدر|ينفع|ازاي/.test(thing) || thing.length < 3) thing = '';
+  const capabilityQ = /(تقدر|هتقدر|بتقدر|ينفع|عندك قدره).{0,35}(فكرني|تذكرني|ترن|تتصل|تذكير)/.test(s) &&
+    (!thing || !at);
+  if (hypothetical || capabilityQ) return { kind: 'hypothetical', wantsCall, thing, at };
+  const missing = [];
+  if (!thing) missing.push('thing');
+  if (!at) missing.push(pastExplicit ? 'futureTime' : 'time');
+  if (missing.length) return { kind: 'missing', missing, wantsCall, thing, at };
+  return { kind: 'create', wantsCall, thing: thing.slice(0, 300), at };
+}
 function notify(userId, key, icon, title, body, target, meta) {
   if (db.notifications.some(n => n.user === userId && n.key === key)) return null;
   const n = { id: uid(), user: userId, key, icon, title, body, target: target || 'home', read: false, at: Date.now(), ...(meta ? { meta } : {}) };
@@ -468,10 +576,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '49' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '50' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '49' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '50' });
     res.end(data);
   });
 }
@@ -1383,8 +1491,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 49 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 49, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 50 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 50, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2398,24 +2506,63 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       if (wantVoice && obj.reply) obj.voice = await makeVoice49(obj.reply, me.id).catch(()=>null);
       return sendJson(res, 200, obj);
     };
-    if (lastMsg.role === 'user' && /فك[ّ]?رني|ذكرني/.test(lastMsg.text)) {
-      const nowC = cairoParts();
-      let date = nowC.date;
-      if (/بكرة|بكره|غدا|غدًا/.test(lastMsg.text)) date = addDaysISO(date, 1);
-      const hm = /(?:الساعة|ساعة)?\s*(\d{1,2})(?::(\d{2}))?\s*(صباحا|صباحًا|الصبح|مساء|مساءً|بالليل|العصر|المغرب)?/.exec(lastMsg.text.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
-      let hour = hm ? +hm[1] : 9; const minute = hm && hm[2] ? +hm[2] : 0;
-      if (hm && /مساء|بالليل|العصر|المغرب/.test(hm[3] || '') && hour < 12) hour += 12;
-      if (hour > 23) hour = 9;
-      // Cairo wall-clock -> epoch (handles Egypt DST +02/+03)
-      const guess = Date.parse(`${date}T${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}:00Z`);
-      const offMin = (() => { const c = cairoParts(new Date(guess)); const asUTC = Date.parse(`${c.date}T${String(c.hour).padStart(2,'0')}:${String(c.minute).padStart(2,'0')}:00Z`); return (asUTC - guess) / 60000; })();
-      let at = guess - offMin * 60000;
-      if (!/بكرة|بكره|غدا|غدًا/.test(lastMsg.text) && at <= Date.now()) at += 24 * 3600 * 1000;
-      const text = lastMsg.text.replace(/فك[ّ]?رني|ذكرني/g, '').trim() || 'تذكير من حوكا';
-      db.reminders.push({ id: uid(), user: me.id, text: text.slice(0, 300), at, notified: false, created: Date.now(), target: 'houka' });
+    // v50: تصحيح المستخدم بعد تذكير اتعمل بالغلط = إلغاؤه والاعتراف، مش جدال
+    if (lastMsg.role === 'user' && /(لسه ما? ?طلبتش|مطلبتش منك|ما طلبتش منك|مش بطلب منك)/.test(lastMsg.text)) {
+      const prevA50 = [...history].slice(0, -1).reverse().find(m => m.role === 'assistant');
+      let cancelled50 = false;
+      if (prevA50 && /هفكرك|سجلت تذكير|تمام.*تذكير/.test(prevA50.text)) {
+        const mine50 = db.reminders.filter(r => r.user === me.id && r.target === 'houka')
+          .sort((a, b) => b.created - a.created)[0];
+        if (mine50 && Date.now() - mine50.created < 30 * 60000) {
+          db.reminders = db.reminders.filter(r => r.id !== mine50.id); save(); cancelled50 = true;
+        }
+      }
+      return houkaSend({ reply:
+        `حقك عليا يا ${userTitle(me)}، عندك حق 🙏 إنت لسه ما طلبتش الحاجة ولا الوقت، وأنا اتسرعت. ` +
+        (cancelled50 ? 'لغيت التذكير اللي عملته بالغلط خلاص. ' : 'ما سجلتش أي تذكير. ') +
+        `أنا أقدر أفكرك بإشعار من زرعة في المعاد اللي تحدده، بس مش مكالمة تليفون حقيقية. ` +
+        `لما تحب تطلب فعليًا، قولي الحاجة والمعاد بالظبط وأنا أسجله.`,
+        reminder: { created: false, cancelled: cancelled50 } });
+    }
+    if (lastMsg.role === 'user' && /فك[ّ]?رني|ذكرني|تذكير|ترن عليا|رن عليا/.test(lastMsg.text)) {
+      const rem50 = parseHoukaReminder50(lastMsg.text);
+      const callNote50 = rem50.wantsCall
+        ? ' بس خليك عارف: أنا ما أقدرش أعمل مكالمة تليفون حقيقية؛ اللي بيوصلك إشعار من زرعة على شاشة الموبايل في المعاد، ولو مفعّل إشعارات الشاشة هيظهر حتى والتطبيق مقفول.'
+        : '';
+      if (rem50.kind === 'hypothetical') {
+        return houkaSend({ reply:
+          `أيوه يا ${userTitle(me)}، أقدر أعملك تذكير ✅${callNote50}\n\n` +
+          `أنا ما عملتش تذكير دلوقتي لأنك بتسألني عن الإمكانية ولسه ما حددتش الحاجة ولا الوقت. ` +
+          `لما تحب، قولي الحاجة والمعاد بالظبط، مثال: «فكرني بكرة الساعة ٦ الصبح أروي البطاطس»، وأنا أسجله على طول.`,
+          reminder: { created: false, hypothetical: true } });
+      }
+      if (rem50.kind === 'missing') {
+        const ask50 = rem50.missing.includes('thing') && rem50.missing.includes('time')
+          ? 'قولي أفكرك بإيه، وامتى بالظبط؟ مثال: «فكرني بكرة الساعة ٦ الصبح أروي البطاطس».'
+          : rem50.missing.includes('thing')
+            ? 'المعاد وصلني، بس أفكرك بإيه بالظبط؟'
+            : rem50.missing.includes('futureTime')
+              ? 'المعاد ده عدى يا ' + userTitle(me) + '، تحب أخليه امتى؟ قولي يوم وساعة جايين.'
+              : `تمام، هفكرك بـ«${rem50.thing}»، بس امتى بالظبط؟ قولي اليوم والساعة، مثال: «بكرة الساعة ٦ الصبح».`;
+        return houkaSend({ reply:
+          `تمام يا ${userTitle(me)}، لسه ما سجلتش التذكير عشان ما أخترعش معاد من عندي ⏰ ${ask50}${callNote50}`,
+          reminder: { created: false, missing: rem50.missing } });
+      }
+      db.reminders.push({ id: uid(), user: me.id, text: rem50.thing, at: rem50.at, notified: false, created: Date.now(), target: 'houka' });
       save();
-      const when = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
-      return houkaSend({ reply: `تمام يا ${userTitle(me)} ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
+      const when50 = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(rem50.at));
+      return houkaSend({ reply:
+        `تمام يا ${userTitle(me)} ✅ سجلت تذكير «${rem50.thing}» ${when50}، وهتلاقيه في شاشة الإشعارات 🔔${callNote50}`,
+        reminder: { created: true, text: rem50.thing, at: rem50.at } });
+    }
+    // v50: سؤال افتراضي/عن القدرة لأي خدمة = شرح وسؤال، مش تنفيذ
+    if (lastMsg.role === 'user' &&
+        (/لو\s+(قولتلك|قلتلك|طلبت منك|سألتك|سالتك)/.test(lastMsg.text) ||
+         /(هتعمل|هتقدر تعمل|تقدر تعمل|ينفع تعمل)\s*(دا|ده|كده|كدا)?\s*[؟?]?\s*$/.test(lastMsg.text.trim()))) {
+      return houkaSend({ reply:
+        `أيوه يا ${userTitle(me)}، أقدر أساعدك في كده ✅ بس أنا ما نفذتش حاجة دلوقتي لأنك بتسألني لو طلبت، ولسه ما طلبتش فعليًا. ` +
+        `قولي طلبك بالظبط بالتفاصيل اللي عندك، وأنا أعمله على طول من غير ما أخترع تفاصيل ناقصة.`,
+        hypothetical: true });
     }
     // v48: صور حقيقية / تصميم / CV — قبل الرد النصي العادي
     if (lastMsg.role === 'user') {
@@ -2485,6 +2632,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'أنت متصل بالإنترنت: لما توصلك نتائج بحث أو أسعار محدثة تحت، استخدمها في الإجابة وحط الروابط الحقيقية زي ما هي من غير ما تغيرها، واذكر المصدر. ممنوع تقول إن مفيش اتصال بالإنترنت أو إنك ما تقدرش تجيب لينك؛ لو طلب أغنية أو فيديو اديله لينك يوتيوب من النتائج أو رابط البحث الجاهز. ' +
       'كن دقيقًا: التشخيص من الوصف مبدئي، وما تخترعش أسعار أو أخبار أو روابط مش موجودة في النتائج اللي وصلتك. ' + PESTICIDE_RULE + ' ' +
       'لما تحيي المستخدم قوله «' + (me.role === 'interested' ? 'أهلاً يا ' + userTitle(me) : 'أهلاً يا هندسة') + '» وما تقولش «يا فنان». وخاطبه دايمًا بلقبه «يا ' + userTitle(me) + '» وبصيغة ' + (me.gender === 'female' ? 'المؤنث' : 'المذكر') + ' المناسبة. إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
+      'افهم النية قبل التنفيذ: السؤال الافتراضي أو عن القدرة زي «لو قولتلك... هتعمل دا؟» أو «تقدر تعمل كذا؟» من غير تفاصيل كاملة، جاوب عليه كسؤال واشرح تقدر تعمل إيه واسأل عن التفاصيل، وما تعتبرهوش طلبًا فعليًا ولا تدّعي إنك نفذت حاجة. ما تخترعش تاريخ أو ساعة أو معلومة ناقصة؛ لو الطلب ناقص اسأل عن الناقص بس. ' +
       'إنت تقدر تتكلم صوت: المستخدم يقدر يبعت لك ريكورد وإنت بترد عليه بريكورد صوت، فممنوع تقول إنك مساعد كتابي أو ما تقدرش تتكلم بصوت. ' +
       'لو طلب صورة، الصورة نفسها بتتبعت له في الشات من النظام، فممنوع تبعت رابط بحث جوجل أو رابط بحث صور بدل الصورة. ' +
       'اسم المستخدم الحالي: ' + me.name + '، وصفته: ' + (roleLabel(me) || 'غير محددة بعد') + '.' +
