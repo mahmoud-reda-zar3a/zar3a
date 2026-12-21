@@ -468,10 +468,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '46' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '47' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '46' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '47' });
     res.end(data);
   });
 }
@@ -869,6 +869,78 @@ function aiErrorReply(res, e, what, user) {
 }
 const geminiErrorReply = aiErrorReply;
 
+
+// ---------- v47: تنزيل شيت إكسيل/CSV من السيرفر ----------
+// الـWebView في التطبيق المثبت مش بيقبل تنزيل blob من الصفحة، فالملف
+// بيتبني على السيرفر ويتنزل برابط مؤقت (attachment) يلقطه DownloadManager.
+const XL_CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function xlCrc32Buf(buf) { let c = 0xFFFFFFFF; for (const b of buf) c = XL_CRC_T[(c ^ b) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function xlZipBuf(files) {
+  const chunks = [], central = []; let offset = 0;
+  const u16 = n => Buffer.from([n & 255, (n >> 8) & 255]);
+  const u32 = n => Buffer.from([n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255]);
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'utf8'), data = Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data, 'utf8');
+    const crc = xlCrc32Buf(data);
+    const head = Buffer.concat([Buffer.from([0x50,0x4B,3,4]), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), name, data]);
+    chunks.push(head);
+    central.push(Buffer.concat([Buffer.from([0x50,0x4B,1,2]), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset), name]));
+    offset += head.length;
+  }
+  const cen = Buffer.concat(central);
+  const end = Buffer.concat([Buffer.from([0x50,0x4B,5,6]), u16(0), u16(0), u16(files.length), u16(files.length), u32(cen.length), u32(offset), u16(0)]);
+  return Buffer.concat([...chunks, cen, end]);
+}
+function xlNumSrv(v) {
+  let s = String(v == null ? '' : v).trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, '');
+  let pct = false; if (s.endsWith('%')) { pct = true; s = s.slice(0, -1).trim(); }
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
+  const n = parseFloat(s); return pct ? n / 100 : n;
+}
+function xlRefSrv(r, c) { let s = ''; c++; while (c > 0) { const m = (c - 1) % 26; s = String.fromCharCode(65 + m) + s; c = Math.floor((c - 1) / 26); } return s + (r + 1); }
+function buildSheetFile(format, name, rows, cols, cells, display) {
+  if (format === 'csv') {
+    const lines = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) { const v = String(display[xlRefSrv(r, c)] ?? ''); row.push(/[";,\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v); }
+      lines.push(row.join(';'));
+    }
+    return { buf: Buffer.from('﻿' + lines.join('\r\n'), 'utf8'), mime: 'text/csv; charset=utf-8' };
+  }
+  const xe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let rowsXml = '';
+  for (let r = 0; r < rows; r++) {
+    let cellsXml = '';
+    for (let c = 0; c < cols; c++) {
+      const ref = xlRefSrv(r, c), raw = cells[ref];
+      if (raw === undefined || raw === '') continue;
+      const s = String(raw).trim();
+      if (s.startsWith('=')) {
+        const disp = String(display[ref] ?? ''), n = xlNumSrv(disp);
+        cellsXml += isNaN(n)
+          ? `<c r="${ref}" t="str"><f>${xe(s.slice(1).replace(/;/g, ','))}</f><v>${xe(disp)}</v></c>`
+          : `<c r="${ref}"><f>${xe(s.slice(1).replace(/;/g, ','))}</f><v>${n}</v></c>`;
+      } else {
+        const n = xlNumSrv(s);
+        cellsXml += isNaN(n)
+          ? `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xe(s)}</t></is></c>`
+          : `<c r="${ref}"><v>${n}</v></c>`;
+      }
+    }
+    if (cellsXml) rowsXml += `<row r="${r + 1}">${cellsXml}</row>`;
+  }
+  const sheetName = xe((name || 'Sheet1').slice(0, 31).replace(/[\\/?*\[\]:]/g, ' ') || 'Sheet1');
+  const buf = xlZipBuf([
+    { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>` },
+    { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${sheetName}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>` },
+    { name: 'xl/worksheets/sheet1.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews><sheetData>${rowsXml}</sheetData></worksheet>` }
+  ]);
+  return { buf, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+}
+
 // ---------- API ----------
 async function api(req, res, url) {
   const p = url.pathname;
@@ -882,8 +954,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 46 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 46, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 47 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 47, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -1204,6 +1276,36 @@ ${row('التوصيات والبرنامج المطلوب تنفيذه',rec)}<di
 function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3aNative&&Zar3aNative.shareText){Zar3aNative.shareText(document.title,t);}else if(navigator.share){navigator.share({title:document.title,url:location.href});}}</script></body></html>`;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(html);
+  }
+
+
+  // v47: تصدير الشيت من السيرفر — POST يبني الملف ويرجع رابط تنزيل مؤقت،
+  // وGET على الرابط ينزّل الملف attachment (يلقطه DownloadManager في التطبيق).
+  if (p === '/api/sheets/export' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const format = b.format === 'csv' ? 'csv' : 'xlsx';
+    const rows = Math.min(200, Math.max(1, parseInt(b.rows) || 12));
+    const cols = Math.min(26, Math.max(1, parseInt(b.cols) || 6));
+    const clean = src => { const out = {}; if (src && typeof src === 'object') for (const [k, v] of Object.entries(src).slice(0, 5200)) if (/^[A-Z]{1,2}[0-9]{1,4}$/.test(k)) out[k] = String(v ?? '').slice(0, 500); return out; };
+    const cells = clean(b.cells), display = clean(b.display);
+    const base = String(b.name || 'zar3a-sheet').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'zar3a-sheet';
+    const filename = base + '.' + format;
+    const { buf, mime } = buildSheetFile(format, base, rows, cols, cells, display);
+    const token = crypto.randomBytes(18).toString('hex');
+    await storeSet('export:' + token, { filename, mime, data: buf.toString('base64'), exp: Date.now() + 15 * 60 * 1000, owner: me.id });
+    if (!usePg) save();
+    return sendJson(res, 200, { ok: true, url: '/api/sheets/export/' + token, filename });
+  }
+  const exportMatch = /^\/api\/sheets\/export\/([a-f0-9]{36})$/.exec(p);
+  if (exportMatch && method === 'GET') {
+    const rec = await storeGet('export:' + exportMatch[1]);
+    if (!rec || !rec.data || rec.exp < Date.now()) { if (rec) storeDel('export:' + exportMatch[1]); return sendJson(res, 404, { error: 'رابط التنزيل خلص، دوس تنزيل تاني' }); }
+    const buf = Buffer.from(rec.data, 'base64');
+    res.writeHead(200, { 'Content-Type': rec.mime, 'Content-Length': buf.length,
+      'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(rec.filename),
+      'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
+    return res.end(buf);
   }
 
   // generic owned collections: plans / reports / notes
