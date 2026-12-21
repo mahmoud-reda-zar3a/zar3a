@@ -37,60 +37,50 @@ async function neonQuery(query, params) {
 }
 
 let pendingSave = Promise.resolve();
-let saveTimer = null;
-let saveResolvers = [];
 function save() {
-  // Debounced; returns a promise the handler awaits so serverless
-  // invocations do not freeze before the write lands.
-  return new Promise(resolve => {
-    saveResolvers.push(resolve);
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      const resolvers = saveResolvers; saveResolvers = [];
-      try {
-        if (usePg) {
-          await neonQuery(
-            "INSERT INTO zar3a_store(k, v) VALUES('db', $1::jsonb) " +
-            "ON CONFLICT(k) DO UPDATE SET v = EXCLUDED.v",
-            [JSON.stringify(db)]);
-        } else {
-          fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(db));
-          fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
-        }
-      } catch (e) { console.error('save failed', e.message); }
-      resolvers.forEach(r => r());
-    }, 50);
-    pendingSave = new Promise(r => saveResolvers.push(r));
+  const snapshot = JSON.stringify(db);
+  pendingSave = pendingSave.then(async () => {
+    try {
+      if (usePg) {
+        await neonQuery(
+          "INSERT INTO zar3a_store(k, v) VALUES('db', $1::jsonb) " +
+          "ON CONFLICT(k) DO UPDATE SET v = EXCLUDED.v", [snapshot]);
+      } else {
+        fs.writeFileSync(DATA_FILE + '.tmp', snapshot);
+        fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
+      }
+    } catch (e) { console.error('save failed', e.message); }
   });
+  return pendingSave;
+}
+async function loadDb() {
+  if (usePg) {
+    await neonQuery('CREATE TABLE IF NOT EXISTS zar3a_store(k text PRIMARY KEY, v jsonb NOT NULL)');
+    const d = await neonQuery("SELECT v FROM zar3a_store WHERE k = 'db'");
+    const row = d.rows && d.rows[0];
+    if (row && row.v) db = Object.assign({ users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null },
+      typeof row.v === 'string' ? JSON.parse(row.v) : row.v);
+  } else {
+    try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) {}
+  }
+  for (const k of ['users','plans','reports','notes','friends','chats','calls','chatUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
+  for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; }
+  if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
+  const owner = db.users.find(u => u.username === 'mahmoudreda1');
+  if (owner) {
+    const seed = { name: 'محمود رضا', specialisation: 'مهندس زراعي — إنتاج نباتي واستزراع سمكي', governorate: 'البحيرة',
+      bio: 'مهندس زراعي من أبو حمص، خريج زراعة الأزهر 2025 بتقدير جيد جدًا والثاني على القسم، مشروع تخرج ممتاز في الأكوابونيك، ومخترع تطبيق زرعة.' };
+    let changed = false;
+    for (const [k, v] of Object.entries(seed)) if (!String(owner[k] || '').trim()) { owner[k] = v; changed = true; }
+    if (changed) await save();
+  }
+  if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
 }
 
 let initPromise = null;
 function init() {
   if (initPromise) return initPromise;
-  initPromise = (async () => {
-    if (usePg) {
-      await neonQuery('CREATE TABLE IF NOT EXISTS zar3a_store(k text PRIMARY KEY, v jsonb NOT NULL)');
-      const d = await neonQuery("SELECT v FROM zar3a_store WHERE k = 'db'");
-      const row = d.rows && d.rows[0];
-      if (row && row.v) db = Object.assign(db, typeof row.v === 'string' ? JSON.parse(row.v) : row.v);
-    } else {
-      try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* fresh */ }
-    }
-    for (const k of ['users','plans','reports','notes','friends','chats','calls','chatUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
-    // migrate old chat messages: id / reactions / seenAt
-    for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; }
-    if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
-    // owner profile seed (idempotent): fill only empty fields, never overwrite edits
-    const owner = db.users.find(u => u.username === 'mahmoudreda1');
-    if (owner) {
-      const seed = { name: 'محمود رضا', specialisation: 'مهندس زراعي — إنتاج نباتي واستزراع سمكي', governorate: 'البحيرة',
-        bio: 'مهندس زراعي من أبو حمص، خريج زراعة الأزهر 2025 بتقدير جيد جدًا والثاني على القسم، مشروع تخرج ممتاز في الأكوابونيك، ومخترع تطبيق زرعة.' };
-      let changed = false;
-      for (const [k, v] of Object.entries(seed)) if (!String(owner[k] || '').trim()) { owner[k] = v; changed = true; }
-      if (changed) await save();
-    }
-    if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
-  })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
+  initPromise = (async () => { await loadDb(); })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
   return initPromise;
 }
 const secret = () => process.env.SESSION_SECRET || db.secret || 'zar3a-dev-secret';
@@ -832,6 +822,41 @@ async function api(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
 
+
+  const printMatch = /^\/api\/reports\/([a-f0-9]+)\/print$/.exec(p);
+  if (printMatch && method === 'GET') {
+    if (needAuth()) return;
+    const r = db.reports.find(x => x.id === printMatch[1] && x.owner === me.id);
+    if (!r) return sendJson(res, 404, { error: 'التقرير مش موجود' });
+    const escH = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fmt = d => { try { return new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long',year:'numeric'}).format(new Date(d)); } catch(e){ return escH(d); } };
+    const row = (k,v) => v ? `<div class="row"><b>${k}:</b><span>${escH(v)}</span></div>` : '';
+    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير زيارة — زرعة</title>
+<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>@page{size:A4;margin:15mm}*{box-sizing:border-box}body{margin:0;background:#e9e2cf;font-family:"Noto Naskh Arabic",Tahoma,serif;color:#22301f}
+.bar{position:sticky;top:0;background:#14532F;color:#fff;padding:10px;display:flex;gap:8px;justify-content:center;z-index:5}
+.bar button{background:#D9A228;border:0;border-radius:10px;padding:10px 18px;font-weight:800;font-size:1rem;cursor:pointer}
+.bar a{color:#fff;align-self:center;font-weight:700}
+.sheet{width:210mm;min-height:297mm;margin:14px auto;background:#fff;padding:18mm 16mm;box-shadow:0 4px 24px rgba(0,0,0,.18)}
+.head{text-align:center;border-bottom:3px double #14532F;padding-bottom:14px;margin-bottom:18px}
+.head .logo{font-size:1.6rem;color:#14532F;font-family:"Aref Ruqaa",serif;font-weight:700}
+.head h1{font-family:"Aref Ruqaa",serif;font-size:1.45rem;line-height:1.9;margin:6px 0}
+.row{display:flex;gap:8px;font-size:1.12rem;line-height:2;border-bottom:1px solid #eee5cb;padding:8px 0}.row b{color:#14532F;min-width:150px}
+.foot{margin-top:36px;display:flex;justify-content:space-between;font-size:1.05rem}
+@media(max-width:820px){.sheet{width:100%;min-height:auto;margin:0;padding:22px 18px;box-shadow:none}.row b{min-width:110px}}
+@media print{body{background:#fff}.bar{display:none}.sheet{width:auto;min-height:auto;margin:0;padding:0;box-shadow:none}}</style></head>
+<body><div class="bar"><button onclick="window.print()">🖨️ طباعة / حفظ PDF</button><a href="/">رجوع لزرعة</a></div>
+<div class="sheet"><div class="head"><div class="logo">🌱 زرعة</div>
+<h1>مهندس/ ${escH(me.name)}<br>زيارة مزرعة/ ${escH(r.farm)}<br>للحاج أو الأستاذ/ ${escH(r.farmOwner || '')}<br>بتاريخ/ ${fmt(r.date)}</h1></div>
+${row('المحصول',r.crop)}${row('حالة النبات والتربة والري',r.cond)}${row('المشاكل/الآفات/الأمراض',r.prob)}
+${row('التوصيات والبرنامج المطلوب تنفيذه',r.rec)}${r.next ? row('ميعاد الزيارة الجاية',fmt(r.next)) : ''}
+<div class="foot"><span>توقيع المهندس: ....................</span><span>توقيع صاحب المزرعة: ....................</span></div>
+</div><script>/* A4 sheet shown immediately; print button saves PDF */</script></body></html>`;
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(html);
+  }
+
   // generic owned collections: plans / reports / notes
   const coll = { '/api/plans': 'plans', '/api/reports': 'reports', '/api/notes': 'notes' }[p];
   if (coll) {
@@ -1220,7 +1245,8 @@ async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/')) {
     try {
-      await init();          // load durable DB before touching data
+      await init();
+      if (usePg) await loadDb(); // fresh copy: never overwrite newer profile/data from a stale instance
       await api(req, res, url);
       await pendingSave;     // flush writes before serverless freeze
     } catch (e) {
