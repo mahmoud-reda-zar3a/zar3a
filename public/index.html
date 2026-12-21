@@ -8,15 +8,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='48';
+  var V='49';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=48(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','48'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=49(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','49'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=48">
+<link rel="manifest" href="/manifest.json?v=49">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -514,6 +514,60 @@ body.app-modal-open{overflow:hidden}
 .houka-cv{margin-top:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;white-space:normal}
 .houka-cv iframe{width:100%;height:520px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:8px 0}
 #h-mic.recording{background:#c62828;color:#fff;border-radius:50%;animation:pulseGold 1s infinite}
+/* ---- v49: شات حوكا شيك بمساحة الشاشة كلها ---- */
+body.houka-open{overflow:hidden}
+body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{display:none!important}
+.houka-shell{position:fixed;inset:0;z-index:45;max-width:640px;margin:0 auto;height:100dvh;display:flex;flex-direction:column;background:#f6f1e7}
+.houka-head{flex:0 0 auto;display:flex;align-items:center;gap:11px;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;color:#f7f3ea;background:linear-gradient(135deg,#175c36,#14532F 55%,#0b3520);border-bottom:3px solid var(--gold);box-shadow:0 6px 22px rgba(11,53,32,.35);position:relative;overflow:hidden}
+.houka-head:after{content:"";position:absolute;inset-inline-end:-46px;top:-64px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgba(217,162,40,.5),rgba(217,162,40,0) 68%)}
+.houka-back{position:relative;z-index:1;background:rgba(247,243,234,.14);border:1px solid rgba(247,243,234,.35);color:#f7f3ea;width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.houka-ava{position:relative;z-index:1;width:54px;height:54px;flex:0 0 54px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fffdf6,#f3e7bd);border:2.5px solid var(--gold);display:flex;align-items:center;justify-content:center;color:#14532F;box-shadow:0 4px 14px rgba(0,0,0,.28)}
+.houka-ava .ic{width:30px;height:30px}
+.houka-ava .on{position:absolute;bottom:1px;inset-inline-end:1px;width:13px;height:13px;border-radius:50%;background:#2e9e4f;border:2.5px solid #14532F}
+.houka-head-main{position:relative;z-index:1;flex:1;min-width:0;line-height:1.35}
+.houka-name{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-size:1.55rem;font-weight:700;color:#fff}
+.houka-name b{color:var(--gold)}
+.houka-sub{font-size:.82rem;color:#d8e8d2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.houka-head-tools{position:relative;z-index:1;display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.houka-voice-btn{background:rgba(247,243,234,.14);border:1.5px solid rgba(217,162,40,.75);color:#ffe9a8;border-radius:999px;padding:5px 13px;font-weight:900;font-size:.8rem;cursor:pointer;font-family:inherit;white-space:nowrap}
+.houka-voice-btn.on{background:var(--gold);color:#3a2c05}
+.houka-stop-btn{background:transparent;border:0;color:#d8e8d2;font-size:.78rem;font-weight:800;cursor:pointer;font-family:inherit;padding:0}
+#h-voice-status{flex:0 0 auto;text-align:center;font-size:.82rem;font-weight:800;color:#7a5c00;background:#fdf3d7;padding:0 12px}
+#h-voice-status:not(:empty){padding:7px 12px;border-bottom:1px solid #efe3c2}
+.houka-chips{flex:0 0 auto;display:flex;gap:8px;padding:10px 14px 4px;overflow-x:auto;scrollbar-width:none;background:#f6f1e7}
+.houka-chips::-webkit-scrollbar{display:none}
+.houka-chips .fchip{flex:0 0 auto;margin:0;background:#fffdf6;border:1.5px solid #e8dcc0;color:#14532F;box-shadow:0 2px 8px rgba(60,50,20,.07);padding:8px 15px;font-size:.9rem}
+.houka-chips .fchip:active{background:#eef4e9;border-color:#a9d6b8}
+#h-msgs{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 14px 10px;scrollbar-width:thin;background:radial-gradient(circle at 88% 4%,rgba(217,162,40,.13),transparent 34%),radial-gradient(circle at 6% 92%,rgba(20,83,47,.10),transparent 36%),#f6f1e7}
+.houka-welcome{max-width:92%;margin:6px auto 16px;text-align:center;background:linear-gradient(160deg,#fffdf6,#fbf3dc);border:1.5px solid #ead9a8;border-radius:24px;padding:20px 18px 16px;box-shadow:0 8px 26px rgba(60,50,20,.10)}
+.houka-welcome .hw-ava{width:72px;height:72px;margin:0 auto 8px;border-radius:50%;background:linear-gradient(145deg,#175c36,#0b3520);border:3px solid var(--gold);display:flex;align-items:center;justify-content:center;color:#f7f3ea;box-shadow:0 8px 20px rgba(11,53,32,.35)}
+.houka-welcome .hw-ava .ic{width:40px;height:40px}
+.houka-welcome h3{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-size:1.5rem;color:#14532F;margin:2px 0 4px}
+.houka-welcome p{color:#4c5a45;line-height:1.8;margin:0;font-size:.95rem}
+.houka-welcome .hw-feats{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:12px}
+.houka-welcome .hw-feats span{background:#e7f4ea;border:1px solid #bcd8c2;color:#14532F;border-radius:999px;padding:4px 12px;font-size:.82rem;font-weight:800}
+.houka-shell .msg-row{display:flex;align-items:flex-end;gap:8px;margin:0 0 12px}
+.houka-shell .msg-row.me{justify-content:flex-end}
+.houka-shell .msg-avatar{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:linear-gradient(145deg,#175c36,#0b3520);border:2px solid var(--gold);color:#f7f3ea;display:flex;align-items:center;justify-content:center;margin-bottom:2px}
+.houka-shell .msg-avatar .ic{width:19px;height:19px}
+.houka-shell .msg{max-width:82%;margin:0;padding:12px 16px;border-radius:22px;line-height:1.75;font-size:1.02rem;word-break:break-word}
+.houka-shell .msg.them{background:#fff;border:1px solid #f0e9d8;color:#22301f;border-bottom-right-radius:7px;box-shadow:0 3px 12px rgba(60,50,20,.08)}
+.houka-shell .msg.me{background:linear-gradient(145deg,#1a6b3e,#14532F 60%,#0e4427);border:0;color:#f7f3ea;border-bottom-left-radius:7px;box-shadow:0 5px 16px rgba(20,83,47,.32)}
+.houka-shell .houka-images{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.houka-shell .houka-img-card{border-radius:18px;border-color:#ead9a8;box-shadow:0 4px 14px rgba(60,50,20,.10)}
+.houka-shell .voice-bubble{min-width:215px}
+.houka-composer{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:9px 14px calc(12px + env(safe-area-inset-bottom));background:#f6f1e7}
+.houka-pill{flex:1;min-width:0;display:flex;align-items:center;gap:4px;background:#fff;border:1.5px solid #e8dcc0;border-radius:999px;padding:5px 7px 5px 15px;box-shadow:0 4px 16px rgba(60,50,20,.10)}
+.houka-pill input{flex:1;min-width:0;border:0;background:transparent;padding:.6rem .25rem;font-size:1rem;outline:none;font-family:inherit;color:#22301f}
+#h-mic{width:44px;height:44px;flex:0 0 44px;border-radius:50%;border:0;background:linear-gradient(145deg,#f3e7bd,#e8d49a);color:#7a5c00;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;box-shadow:inset 0 0 0 1.5px rgba(217,162,40,.65)}
+#h-mic .ic{width:23px;height:23px}
+#h-mic.recording{width:auto;flex:0 0 auto;border-radius:999px;padding:0 15px;gap:7px;background:#c62828;color:#fff;font-weight:900;animation:recPulse 1s infinite}
+.houka-send{width:56px;height:56px;flex:0 0 56px;border-radius:50%;border:0;background:linear-gradient(145deg,#1a6b3e,#0e4427);color:#f7f3ea;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 7px 20px rgba(20,83,47,.42),inset 0 0 0 2px rgba(217,162,40,.55);padding:0}
+.houka-send:active{transform:scale(.93)}
+.houka-send .ic{width:27px;height:27px}
+.houka-hint{flex:0 0 auto;text-align:center;font-size:.72rem;color:#9aa08d;margin:0;padding:0 16px calc(7px + env(safe-area-inset-bottom));background:#f6f1e7}
+@media(max-width:420px){.houka-shell .msg{max-width:86%}.houka-ava{width:48px;height:48px;flex-basis:48px}.houka-name{font-size:1.35rem}.houka-send{width:52px;height:52px;flex-basis:52px}}
+
 </style>
 </head>
 <body>
@@ -622,7 +676,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=48"></script>
-<script src="/app.js?v=48"></script>
+<script src="/data.js?v=49"></script>
+<script src="/app.js?v=49"></script>
 </body>
 </html>

@@ -181,6 +181,8 @@ const ICON_PATHS = {
   pause: '<line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>',
   paperclip: '<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/>',
+  bot: '<rect x="4" y="8" width="16" height="12" rx="2.5"/><line x1="12" y1="8" x2="12" y2="4.5"/><circle cx="12" cy="3" r="1.2"/><line x1="9" y1="13.5" x2="9.01" y2="13.5"/><line x1="15" y1="13.5" x2="15.01" y2="13.5"/><path d="M9.5 17h5"/>',
+  sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
 const icon = (name, cls) =>
@@ -314,7 +316,7 @@ async function api(path, opts = {}) {
   return data;
 }
 function show(view) {
-  document.body.classList.remove('chat-open');
+  document.body.classList.remove('chat-open'); document.body.classList.remove('houka-open');
   const bk = $('#back'); if (bk) bk.style.display = '';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
   $('#view-' + view).classList.add('on');
@@ -2177,9 +2179,12 @@ SECTIONS.jobs = function () {
 let houkaHistory = [];
 let houkaVoiceMode = (() => { try { return localStorage.getItem('zar3a_houka_voice') === '1'; } catch(e){ return false; } })();
 let houkaRec = null, houkaListening = false, houkaSpeaking = false;
+let houkaAudioEl = null;
 function houkaStopVoice() {
   try { if (houkaRec) houkaRec.stop(); } catch(e){}
   houkaRec = null; houkaListening = false;
+  try { if (houkaAudioEl) { houkaAudioEl.pause(); houkaAudioEl.currentTime = 0; } } catch(e){}
+  try { if (window.Zar3aNative && Zar3aNative.stopSpeaking) Zar3aNative.stopSpeaking(); } catch(e){}
   try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch(e){}
   houkaSpeaking = false;
   const st = document.getElementById('h-voice-status'); if (st) st.textContent = '';
@@ -2188,7 +2193,18 @@ function houkaStopVoice() {
 function houkaSpeak(text) {
   const clean = String(text || '').replace(/https?:\/\/\S+/g,'').replace(/[#*_`>]/g,'').replace(/\s+/g,' ').trim().slice(0,900);
   if (!clean) return;
-  if (!('speechSynthesis' in window)) { toast('المتصفح ده مش بيدعم الرد الصوتي، الرد مكتوب قدامك 🔊'); return; }
+  const st = document.getElementById('h-voice-status');
+  // التطبيق المثبت: صوت أندرويد الأصلي (الـWebView غالبًا ما فيهوش speechSynthesis)
+  try {
+    if (window.Zar3aNative && Zar3aNative.speak) {
+      houkaSpeaking = true; if (st) st.textContent = '🔊 حوكا بيتكلم… دوس ⏹️ للمقاطعة';
+      Zar3aNative.speak(clean);
+      setTimeout(() => { houkaSpeaking = false; if (st && !houkaListening) st.textContent = ''; },
+        Math.min(60000, 2500 + clean.length * 95));
+      return;
+    }
+  } catch(e){}
+  if (!('speechSynthesis' in window)) { toast('الصوت مش متاح هنا، الرد مكتوب قدامك 🔊'); return; }
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(clean);
@@ -2196,31 +2212,95 @@ function houkaSpeak(text) {
     const voices = speechSynthesis.getVoices();
     const ar = voices.find(v => /^ar[-_]EG/i.test(v.lang)) || voices.find(v => /^ar/i.test(v.lang));
     if (ar) u.voice = ar;
-    const st = document.getElementById('h-voice-status');
     u.onstart = () => { houkaSpeaking = true; if (st) st.textContent = '🔊 حوكا بيتكلم… دوس ⏹️ للمقاطعة'; };
     u.onend = u.onerror = () => { houkaSpeaking = false; if (st && !houkaListening) st.textContent = ''; };
     speechSynthesis.speak(u);
   } catch(e) { houkaSpeaking = false; }
 }
+// v49: فقاعة ريكورد صوت (موجة + تشغيل) للمستخدم وحوكا
+function houkaVoiceBubble(url, duration, speakText) {
+  const wrap = document.createElement('div'); wrap.className = 'voice-bubble'; wrap.style.whiteSpace = 'normal';
+  const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'voice-play';
+  btn.innerHTML = icon('play'); btn.setAttribute('aria-label','شغّل الريكورد');
+  const wave = document.createElement('span'); wave.className = 'voice-wave';
+  const bars = [];
+  for (let i = 0; i < 26; i++) {
+    const b = document.createElement('i');
+    b.style.height = (7 + Math.round(Math.abs(Math.sin(i * 1.7)) * 20)) + 'px';
+    wave.appendChild(b); bars.push(b);
+  }
+  const dur = document.createElement('span'); dur.className = 'voice-dur';
+  const fmt = sec => Math.floor(sec/60) + ':' + String(Math.floor(sec%60)).padStart(2,'0');
+  dur.textContent = duration ? fmt(duration) : '0:00';
+  wrap.appendChild(btn); wrap.appendChild(wave); wrap.appendChild(dur);
+  let audio = null;
+  if (url) {
+    audio = new Audio(url); audio.preload = 'metadata';
+    audio.onloadedmetadata = () => { if (isFinite(audio.duration)) dur.textContent = fmt(audio.duration); };
+    audio.ontimeupdate = () => {
+      const ratio = audio.duration ? audio.currentTime / audio.duration : 0;
+      bars.forEach((b,i) => b.classList.toggle('played', i / bars.length <= ratio));
+      if (isFinite(audio.duration)) dur.textContent = fmt(Math.max(0, audio.duration - audio.currentTime));
+    };
+    audio.onended = () => { btn.innerHTML = icon('play'); houkaSpeaking = false;
+      bars.forEach(b => b.classList.remove('played'));
+      if (isFinite(audio.duration)) dur.textContent = fmt(audio.duration); };
+    audio.onpause = () => { if (!audio.ended) btn.innerHTML = icon('play'); };
+  }
+  btn.onclick = () => {
+    if (audio) {
+      if (!audio.paused) { audio.pause(); return; }
+      houkaStopVoice();
+      houkaAudioEl = audio; houkaSpeaking = true;
+      btn.innerHTML = icon('pause');
+      audio.play().catch(() => { btn.innerHTML = icon('play'); if (speakText) houkaSpeak(speakText); });
+    } else if (speakText) {
+      houkaSpeak(speakText);
+    }
+  };
+  wrap._play = () => btn.click();
+  return wrap;
+}
 SECTIONS.houka = function () {
-  section(`<div class="card"><h2>🤖 حوكا AI</h2>
-    <p class="muted">${esc(houkaGreeting())}، أنا حوكا، مساعدك الزراعي والعام. اسألني، أو قولي «ابعتلي صورة…» أجيب لك الصورة نفسها، أو «صمملي بوستر…»، أو «اعملّي CV» ونصممه سوا. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
-    <div class="flex houka-voice-bar">
-      <button type="button" class="btn small ${houkaVoiceMode ? 'gold' : 'ghost'}" id="h-voice-toggle" aria-pressed="${houkaVoiceMode}">🎙️ الوضع الصوتي ${houkaVoiceMode ? 'شغال' : 'مقفول'}</button>
-      <button type="button" class="btn small ghost" id="h-voice-stop">⏹️ وقّف الصوت</button>
-      <span class="muted" id="h-voice-status" role="status"></span>
+  document.body.classList.add('houka-open');
+  section(`<div class="houka-shell">
+    <div class="houka-head">
+      <button type="button" class="houka-back" id="h-back" title="رجوع للرئيسية" aria-label="رجوع للرئيسية">${icon('chevron')}</button>
+      <span class="houka-ava">${icon('bot')}<span class="on"></span></span>
+      <span class="houka-head-main">
+        <span class="houka-name">حوكا <b>AI</b></span>
+        <span class="houka-sub">مساعدك الزراعي والعام • متصل دلوقتي • من تطوير مهندس محمود رضا</span>
+      </span>
+      <span class="houka-head-tools">
+        <button type="button" class="houka-voice-btn ${houkaVoiceMode ? 'on' : ''}" id="h-voice-toggle" aria-pressed="${houkaVoiceMode}">🎙️ الصوت ${houkaVoiceMode ? 'شغال' : 'مقفول'}</button>
+        <button type="button" class="houka-stop-btn" id="h-voice-stop">⏹️ وقّف الصوت</button>
+      </span>
     </div>
-    <div class="flex houka-chips">
-      <button type="button" class="fchip" data-hchip="ابعتلي صورة نبات بطاطس">🖼️ ابعت صورة</button>
-      <button type="button" class="fchip" data-hchip="صمملي بوستر عن زرعة">🎨 صمم صورة</button>
+    <div id="h-voice-status" role="status"></div>
+    <div class="houka-chips">
+      <button type="button" class="fchip" data-hchip="ابعتلي صورة بحر وقت الغروب">🖼️ ابعت صورة أي حاجة</button>
+      <button type="button" class="fchip" data-hchip="صمملي بوستر عن زرعة">🎨 صمم بوستر</button>
       <button type="button" class="fchip" data-hchip="اعملّي CV">📄 اعمل CV</button>
+      <button type="button" class="fchip" data-hchip="إيه المبيد المناسب للحامول في البرسيم؟">🌱 اسأل عن مبيد</button>
     </div>
-    <div id="h-msgs" style="margin-top:10px"></div>
-    <div class="flex" style="margin-top:10px">
-      <button type="button" class="composer-ic" id="h-mic" title="اتكلم مع حوكا" aria-label="اتكلم مع حوكا">${icon('mic')}</button>
-      <input id="h-in" placeholder="اكتب أو اتكلم يا ${esc(userTitle())}…" style="flex:3">
-      <button class="btn small" id="h-send">ابعت</button>
-    </div></div>`);
+    <div id="h-msgs">
+      ${houkaHistory.length ? '' : `<div class="houka-welcome" id="h-welcome">
+        <div class="hw-ava">${icon('bot')}</div>
+        <h3>${esc(houkaGreeting())}</h3>
+        <p>أنا حوكا، مساعدك الزراعي والعام. اكتب لي أو دوس المايك وابعت ريكورد بصوتك وأنا أرد عليك بريكورد. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
+        <div class="hw-feats"><span>🖼️ صور أي حاجة</span><span>🎨 تصميم بوستر</span><span>📄 CV</span><span>🎙️ كلام صوت</span><span>🌱 مبيدات وزراعة</span></div>
+      </div>`}
+    </div>
+    <div class="houka-composer">
+      <div class="houka-pill">
+        <input id="h-in" placeholder="اكتب أو اتكلم يا ${esc(userTitle())}…">
+        <button type="button" id="h-mic" title="ابعت ريكورد بصوتك" aria-label="ابعت ريكورد بصوتك">${icon('mic')}</button>
+      </div>
+      <button type="button" class="houka-send" id="h-send" title="ابعت" aria-label="ابعت">${icon('arrowLeft')}</button>
+    </div>
+    <p class="houka-hint">دوس المايك وسجّل ريكورد، وحوكا يرد عليك بريكورد صوت • اطلب صورة أي حاجة وهيبعتها لك نفسها</p>
+  </div>`);
+  $('#h-back').onclick = () => { houkaStopVoice(); show('home'); };
   const msgs = $('#h-msgs');
   const shareItem = async (title, url) => {
     const full = new URL(url, location.href).href;
@@ -2274,13 +2354,32 @@ SECTIONS.houka = function () {
   const add = (text, mine, extra) => {
     const d = document.createElement('div');
     d.className = 'msg ' + (mine ? 'me' : 'them');
-    d.style.whiteSpace = 'pre-wrap'; d.textContent = text;
+    d.style.whiteSpace = 'pre-wrap';
+    if (mine && extra && extra.audioUrl) {
+      // ريكورد المستخدم يظهر صوت زي ما هو، مش كتابة
+      d.appendChild(houkaVoiceBubble(extra.audioUrl, extra.duration || 0, ''));
+    } else {
+      d.textContent = text;
+    }
+    if (!mine && extra && extra.voice) {
+      const vb = houkaVoiceBubble(extra.voice.url || '', extra.voice.duration || 0, extra.voice.text || text);
+      vb.style.marginTop = '8px';
+      d.appendChild(vb);
+      if (extra.autoplayVoice) setTimeout(() => vb._play && vb._play(), 350);
+    }
     if (!mine && !extra) {
       (String(text).match(/https?:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s)]*)?/gi) || []).slice(0,4)
         .forEach(u => renderExtra(d, { images:[{ url:u, fullUrl:u, downloadUrl:u, title:'صورة من حوكا' }] }));
     }
     renderExtra(d, extra);
-    msgs.appendChild(d); d.scrollIntoView({ behavior:'smooth' });
+    const row = document.createElement('div');
+    row.className = 'msg-row ' + (mine ? 'me' : 'them');
+    if (!mine) {
+      const av = document.createElement('span'); av.className = 'msg-avatar';
+      av.innerHTML = icon('bot'); row.appendChild(av);
+    }
+    row.appendChild(d);
+    msgs.appendChild(row); row.scrollIntoView({ behavior:'smooth' });
     return d;
   };
   houkaHistory.forEach(m => add(m.text, m.role === 'user', m.extra));
@@ -2288,15 +2387,24 @@ SECTIONS.houka = function () {
   async function send(preset, fromVoice) {
     const text = String(preset || $('#h-in').value || '').trim(); if (!text || sending) return;
     sending = true;
+    const hw = $('#h-welcome'); if (hw) hw.remove();
     $('#h-in').value = '';
     add(text, true); houkaHistory.push({ role:'user', text });
     const wait = add('حوكا بيفكر… 🌱', false);
     try {
-      const d = await api('/api/houka', { method:'POST', body:{ messages: houkaHistory.slice(-12).map(m=>({role:m.role,text:m.text})) } });
-      const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null };
-      wait.textContent = d.reply; renderExtra(wait, extra);
+      const d = await api('/api/houka', { method:'POST', body:{
+        messages: houkaHistory.slice(-12).map(m=>({role:m.role,text:m.text})),
+        wantVoice: !!(houkaVoiceMode || fromVoice) } });
+      const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null,
+        voice:d.voice || null, autoplayVoice: !!(houkaVoiceMode || fromVoice) };
+      wait.textContent = d.reply;
+      if (extra.voice) {
+        const vb = houkaVoiceBubble(extra.voice.url || '', extra.voice.duration || 0, extra.voice.text || d.reply);
+        vb.style.marginTop = '8px'; wait.appendChild(vb);
+        if (extra.autoplayVoice) setTimeout(() => vb._play && vb._play(), 350);
+      }
+      renderExtra(wait, extra);
       houkaHistory.push({ role:'assistant', text:d.reply, extra });
-      if (houkaVoiceMode || fromVoice) houkaSpeak(d.reply);
     } catch(e) { wait.textContent = e.message; if (houkaVoiceMode || fromVoice) houkaSpeak(e.message); }
     finally { sending = false; }
   }
@@ -2307,54 +2415,100 @@ SECTIONS.houka = function () {
   voiceToggle.onclick = () => {
     houkaVoiceMode = !houkaVoiceMode;
     try { localStorage.setItem('zar3a_houka_voice', houkaVoiceMode ? '1' : '0'); } catch(e){}
-    voiceToggle.className = 'btn small ' + (houkaVoiceMode ? 'gold' : 'ghost');
+    voiceToggle.className = 'houka-voice-btn' + (houkaVoiceMode ? ' on' : '');
     voiceToggle.setAttribute('aria-pressed', String(houkaVoiceMode));
-    voiceToggle.textContent = '🎙️ الوضع الصوتي ' + (houkaVoiceMode ? 'شغال' : 'مقفول');
+    voiceToggle.textContent = '🎙️ الصوت ' + (houkaVoiceMode ? 'شغال' : 'مقفول');
     if (!houkaVoiceMode) houkaStopVoice();
     else toast('الوضع الصوتي شغال 🎙️ دوس المايك واتكلم، وحوكا هيرد صوت وكتابة');
   };
   $('#h-voice-stop').onclick = () => { houkaStopVoice(); toast('وقّفت الصوت ⏹️'); };
+  // v49: ريكورد صوت حقيقي — يتبعت لحوكا زي ما هو، وهو يرد بريكورد
+  let houkaRecorder = null, houkaRecChunks = [], houkaRecTimer = null, houkaRecSecs = 0, houkaRecStream = null;
+  const blobToB64 = async blob => {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+    return btoa(bin);
+  };
+  async function sendVoiceRecord(blob, duration) {
+    if (sending) return;
+    sending = true;
+    const hw2 = $('#h-welcome'); if (hw2) hw2.remove();
+    const audioUrl = URL.createObjectURL(blob);
+    add('', true, { audioUrl, duration });
+    const wait = add('حوكا بيسمع الريكورد… 🎧', false);
+    try {
+      const data = await blobToB64(blob);
+      const mime = String(blob.type || 'audio/webm').split(';')[0];
+      const d = await api('/api/houka', { method:'POST', body:{
+        messages: houkaHistory.slice(-12).map(m=>({role:m.role,text:m.text})),
+        audio:{ data, mime, duration }, wantVoice:true } });
+      // النص المفرّغ للسياق الداخلي بس — اللي ظاهر للمستخدم هو الريكورد
+      houkaHistory.push({ role:'user', text:d.userTranscript || '(ريكورد صوت)',
+        extra:{ audioUrl, duration } });
+      const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null,
+        voice:d.voice || null, autoplayVoice:true };
+      wait.textContent = d.reply;
+      if (extra.voice) {
+        const vb = houkaVoiceBubble(extra.voice.url || '', extra.voice.duration || 0, extra.voice.text || d.reply);
+        vb.style.marginTop = '8px'; wait.appendChild(vb);
+        setTimeout(() => vb._play && vb._play(), 350);
+      }
+      renderExtra(wait, extra);
+      houkaHistory.push({ role:'assistant', text:d.reply, extra });
+    } catch(e) {
+      wait.textContent = e.message;
+      houkaSpeak(e.message);
+    } finally { sending = false; }
+  }
   $('#h-mic').onclick = async () => {
-    if (houkaListening || houkaSpeaking) { houkaStopVoice(); return; } // مقاطعة فورية
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      await noticeModal('المتصفح أو نسخة التطبيق دي مش بتدعم تحويل الكلام لنص. جرّب من Chrome على أندرويد، أو اكتب سؤالك وحوكا هيرد عليك كتابة وصوت لو الوضع الصوتي شغال.', 'المايك مش متاح هنا', '🎙️');
+    const mic = $('#h-mic'), st = $('#h-voice-status');
+    if (houkaRecorder && houkaRecorder.state === 'recording') { houkaRecorder.stop(); return; }
+    if (houkaSpeaking) { houkaStopVoice(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      await noticeModal('المتصفح أو نسخة التطبيق دي مش بتدعم تسجيل الريكورد. جرّب من Chrome على أندرويد، أو اكتب سؤالك وحوكا هيرد عليك.', 'المايك مش متاح هنا', '🎙️');
       return;
     }
-    const ok = await appModal({ title:'إذن استخدام المايك', iconText:'🎙️',
-      body:'حوكا هيستخدم المايك بس عشان يسمع سؤالك ويحوله لنص، وبعدها يرد عليك. المتصفح أو الموبايل هيطلب إذن المايك دلوقتي، دوس «اسمح». تقدر توقف في أي وقت من زرار ⏹️.',
-      buttons:[{label:'اسمح بالمايك',value:true,kind:'primary'},{label:'إلغاء',value:false,kind:'ghost'}] });
-    if (ok !== true) return;
-    try { if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
-      stream.getTracks().forEach(t => t.stop());
-    } } catch(e) {
-      await noticeModal(permHint('المايك'), 'مش قادر أوصل للمايك', '🎙️'); return;
+    // إذن المايك: الشرح مرة واحدة بس، وبعدها التسجيل على طول
+    let primerDone = false;
+    try { primerDone = localStorage.getItem('zar3a_houka_mic_primer_done') === '1'; } catch(e){}
+    if (!primerDone) {
+      const ok = await appModal({ title:'إذن استخدام المايك', iconText:'🎙️',
+        body:'حوكا هيستخدم المايك عشان تسجّل ريكورد بصوتك ويوصله زي ما هو، وهو يرد عليك بريكورد صوت. الموبايل هيطلب إذن المايك مرة واحدة، دوس «اسمح». بعد كده كل مرة تدوس المايك هتسجّل على طول.',
+        buttons:[{label:'اسمح بالمايك',value:true,kind:'primary'},{label:'إلغاء',value:false,kind:'ghost'}] });
+      if (ok !== true) return;
     }
-    const rec = new SR(); houkaRec = rec;
-    rec.lang = 'ar-EG'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    let finalText = '';
-    const mic = $('#h-mic'), st = $('#h-voice-status'), input = $('#h-in');
-    rec.onstart = () => { houkaListening = true; mic.classList.add('recording'); mic.innerHTML = icon('stop','sm');
-      if (st) st.textContent = '🔴 بسمعك… اتكلم، ودوس المايك للمقاطعة'; };
-    rec.onresult = e => {
-      let interim = '';
-      for (const r of e.results) { if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
-      input.value = (finalText + interim).trim();
-    };
-    rec.onerror = e => {
-      houkaListening = false; houkaRec = null; mic.classList.remove('recording'); mic.innerHTML = icon('mic');
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio:true }); }
+    catch(e) { await noticeModal(permHint('المايك'), 'مش قادر أوصل للمايك', '🎙️'); return; }
+    try { localStorage.setItem('zar3a_houka_mic_primer_done','1'); } catch(e){}
+    houkaRecStream = stream;
+    const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg']
+      .find(t => { try { return MediaRecorder.isTypeSupported(t); } catch(e){ return false; } }) || '';
+    houkaRecorder = new MediaRecorder(stream, mime ? { mimeType:mime } : undefined);
+    houkaRecChunks = []; houkaRecSecs = 0; houkaListening = true;
+    houkaRecorder.ondataavailable = e => { if (e.data.size) houkaRecChunks.push(e.data); };
+    houkaRecorder.onstop = async () => {
+      clearInterval(houkaRecTimer);
+      try { houkaRecStream.getTracks().forEach(t => t.stop()); } catch(e){}
+      houkaListening = false;
+      mic.classList.remove('recording'); mic.innerHTML = icon('mic');
       if (st) st.textContent = '';
-      if (e.error !== 'aborted') toast(e.error === 'not-allowed' ? permHint('المايك') : 'ما سمعتش كويس، قرّب الموبايل وجرّب تاني 🎙️');
+      const blob = new Blob(houkaRecChunks, { type: houkaRecorder.mimeType || 'audio/webm' });
+      houkaRecorder = null;
+      if (blob.size < 800 || houkaRecSecs < 1) { toast('الريكورد قصير أوي، سجّل تاني 🎙️'); return; }
+      sendVoiceRecord(blob, houkaRecSecs);
     };
-    rec.onend = () => {
-      const wasListening = houkaListening;
-      houkaListening = false; houkaRec = null; mic.classList.remove('recording'); mic.innerHTML = icon('mic');
-      if (st) st.textContent = '';
-      const text = (finalText || input.value || '').trim();
-      if (wasListening && text) send(text, true);
-    };
-    try { rec.start(); } catch(e) { houkaListening=false; toast('مش قادر أشغّل المايك دلوقتي، جرّب تاني 🎙️'); }
+    houkaRecorder.start();
+    mic.classList.add('recording');
+    mic.innerHTML = icon('stop','sm') + '<span>0:00</span>';
+    if (st) st.textContent = '🔴 بسجّل… اتكلم، ودوس المايك تاني عشان تبعت الريكورد';
+    houkaRecTimer = setInterval(() => {
+      houkaRecSecs++;
+      mic.innerHTML = icon('stop','sm') + '<span>' + Math.floor(houkaRecSecs/60) + ':' +
+        String(houkaRecSecs%60).padStart(2,'0') + '</span>';
+      if (houkaRecSecs >= 120 && houkaRecorder && houkaRecorder.state === 'recording') houkaRecorder.stop();
+    }, 1000);
   };
 };
 
@@ -4273,7 +4427,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '48' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '49' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4285,7 +4439,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=48', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=49', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
