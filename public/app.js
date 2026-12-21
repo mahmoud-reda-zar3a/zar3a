@@ -568,7 +568,7 @@ SECTIONS.reports = async function () {
     <div><label>تاريخ الزيارة</label><input id="rp-date" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
     <label>حالة النبات والتربة والري</label><textarea id="rp-cond" rows="2"></textarea>
     <label>المشاكل/الآفات/الأمراض اللي شفتها</label><textarea id="rp-prob" rows="2"></textarea>
-    <label>التوصيات والبرنامج المطلوب تنفيذه</label><textarea id="rp-rec" rows="3"></textarea>
+    <label>التوصيات والبرنامج المطلوب تنفيذه</label><textarea id="rp-rec" rows="3" placeholder="لو فيه مبيد اكتب: المنتج + الجرعة للفدان + الجرعة لكل رشاشة 20 لتر + كمية الماء للفدان + PHI بالأيام + التوقيت والطريقة"></textarea><p class="muted">⚠️ التوصية إرشادية، واتأكد إن المبيد مسجل في لجنة المبيدات المصرية واقرأ ملصق العبوة قبل الاستخدام.</p>
     <label>ميعاد الزيارة الجاية</label><input id="rp-next" type="date">
     <div class="flex" style="margin-top:12px">
       <button class="btn gold" id="rp-voice">🎙️ سجل صوت</button>
@@ -583,7 +583,7 @@ SECTIONS.reports = async function () {
       <div><b>المحصول:</b> ${esc(r.crop)}</div>
       <div><b>الحالة:</b> ${esc(r.cond)}</div>
       <div><b>المشاكل:</b> ${esc(r.prob)}</div>
-      <div><b>التوصيات والبرنامج:</b> ${esc(r.rec)}</div>
+      <div><b>التوصيات والبرنامج:</b> ${esc(r.rec)}</div><div class="muted">⚠️ التوصية إرشادية، واتأكد إن المبيد مسجل في لجنة المبيدات المصرية واقرأ ملصق العبوة قبل الاستخدام. أي جرعة أو كمية ماء أو PHI غير مكتوبة: لا تستخدمه قبل تأكيد الجرعة وفترة الأمان من ملصق العبوة المسجلة.</div>
       ${r.next ? `<div><b>الزيارة الجاية:</b> ${fmtDate(r.next)}</div>` : ''}
       <div class="flex noprint" style="margin-top:12px">
         <button class="btn small" data-print="${r.id}">🖨️ طباعة / PDF</button>
@@ -1046,6 +1046,8 @@ function calcFaraid(H) {
   return { shares, blocked, notes };
 }
 
+const PEST_DISCLAIMER = '⚠️ التوصية إرشادية، واتأكد إن المبيد مسجل في لجنة المبيدات المصرية واقرأ ملصق العبوة قبل الاستخدام.';
+const PEST_UNKNOWN = 'لا تستخدمه قبل تأكيد الجرعة وفترة الأمان من ملصق العبوة المسجلة.';
 // المبيد المناسب
 SECTIONS.pest = function () {
   section(`<div class="card"><h2>🐛 المبيد المناسب</h2>
@@ -1053,7 +1055,7 @@ SECTIONS.pest = function () {
     <textarea id="pe-q" rows="2" placeholder="مثال: بقع مائية على ورق البطاطس / من على الخيار"></textarea>
     <div style="height:12px"></div><button class="btn" id="pe-go">قولّي اسم المبيد المناسب</button>
     <div id="pe-out"></div>
-    <p class="muted" style="margin-top:10px">⚠️ تشخيص مبدئي من الوصف. اتأكد من جرعة ملصق المنتج المسجل على محصولك قبل الرش، والتزم بفترة الأمان قبل الحصاد PHI ومعدات الوقاية، وبدّل المجموعات ضد المقاومة.</p></div>`);
+    <p class="muted" style="margin-top:10px">⚠️ تشخيص مبدئي من الوصف. أي توصية مبيد لازم يكون معاها الجرعة للفدان والجرعة لكل رشاشة 20 لتر وكمية الماء للفدان وفترة ما قبل الحصاد PHI؛ لو خانة ناقصة: ${PEST_UNKNOWN} ${PEST_DISCLAIMER}</p></div>`);
   $('#pe-go').onclick = async () => {
     const q = $('#pe-q').value.trim();
     if (!q) { $('#pe-out').innerHTML = '<div class="card">اكتب المرض أو الأعراض والمحصول الأول يا بشمهندس.</div>'; return; }
@@ -1062,8 +1064,8 @@ SECTIONS.pest = function () {
     const local = hit
       ? `<div class="card">${cropImg(mentioned, true)}<h2>الأقرب: ${hit.d}</h2><div><b>💊 المبيد المناسب:</b> ${hit.p || hit.a}</div>
          <div><b>المادة الفعالة:</b> ${hit.a}</div>
-         <div><b>فترة الأمان PHI:</b> ${hit.phi}</div><div class="muted" style="margin-top:6px">${hit.tip}</div>
-         <div class="muted">اتأكد من الجرعة وطريقة الاستخدام من ملصق المنتج المسجل على محصولك قبل الرش.</div></div>`
+         <div><b>الجرعة للفدان:</b> ${hit.dose || PEST_UNKNOWN}</div><div><b>الجرعة لكل رشاشة 20 لتر:</b> ${hit.dose20 || PEST_UNKNOWN}</div><div><b>كمية الماء للفدان:</b> ${hit.water || PEST_UNKNOWN}</div><div><b>فترة ما قبل الحصاد PHI:</b> ${hit.phi || PEST_UNKNOWN}</div><div><b>معدات الوقاية:</b> جوانتي ونضارة وكمامة وملابس طويلة أثناء الخلط والرش.</div><div class="muted">${PEST_DISCLAIMER}</div><div class="muted" style="margin-top:6px">${hit.tip}</div>
+         </div>`
       : '';
     $('#pe-out').innerHTML = local + '<div class="card muted">⏳ بجيبلك اسم المبيد والجرعة بالتفصيل…</div>';
     try {
@@ -2273,7 +2275,7 @@ SECTIONS.diagnose = async function () {
         spread: $('#dg-spread').value, notes: $('#dg-notes').value } } });
       $('#dg-out').innerHTML = `<div class="card"><h2>🔍 نتيجة التشخيص المبدئي</h2>
         <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
-        <p class="muted" style="margin-top:8px">⚠️ الجرعة من ملصق المنتج المسجل فقط، والتزم بفترة الأمان PHI والوقاية. اتحفظت في تشخيصاتك تحت.</p></div>`;
+        <p class="muted" style="margin-top:8px">${PEST_DISCLAIMER} لو الجرعة أو كمية الماء أو PHI مش مكتوبة فوق: ${PEST_UNKNOWN} اتحفظت في تشخيصاتك تحت.</p></div>`;
       renderHistory();
     } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
     btn.disabled = false; btn.textContent = 'شخّص الصورة 🌱';
@@ -2539,7 +2541,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=29').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=30').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
