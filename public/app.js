@@ -1,0 +1,585 @@
+// زرعة — client app (vanilla JS, no external dependencies)
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let ME = null;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'حصلت مشكلة، جرّب تاني');
+  return data;
+}
+function show(view) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
+  $('#view-' + view).classList.add('on');
+  $('#bottomnav').style.display = ME ? 'flex' : 'none';
+  window.scrollTo(0, 0);
+}
+function section(html) { $('#section-body').innerHTML = html; show('section'); }
+$('#back').onclick = () => show('home');
+
+// ---------- auth ----------
+let authMode = 'register';
+$('#auth-toggle').onclick = () => {
+  authMode = authMode === 'register' ? 'login' : 'register';
+  $('#reg-fields').style.display = authMode === 'register' ? '' : 'none';
+  $('#login-fields').style.display = authMode === 'login' ? '' : 'none';
+  $('#auth-go').textContent = authMode === 'register' ? 'إنشاء حساب' : 'تسجيل الدخول';
+  $('#auth-toggle').textContent = authMode === 'register' ? 'عندي حساب، سجّل دخول' : 'لسه معنديش حساب، إنشاء حساب';
+  $('#auth-title').textContent = authMode === 'register' ? 'أهلًا بيك في زرعة 🌱' : 'وحشتنا يا بشمهندس 🌱';
+};
+$('#auth-go').onclick = async () => {
+  const err = $('#auth-err'); err.style.display = 'none';
+  try {
+    const body = authMode === 'register'
+      ? { name: $('#r-name').value, mobile: $('#r-mobile').value, username: $('#r-username').value, password: $('#auth-pw').value }
+      : { identifier: $('#l-id').value, password: $('#auth-pw').value };
+    const d = await api('/api/' + authMode, { method: 'POST', body });
+    ME = d.user; enterApp();
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+};
+$('#logout').onclick = async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; show('auth'); };
+
+function enterApp() {
+  const h = new Date().getHours();
+  $('#greet').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + ' يا بشمهندس ' + ME.name.split(' ')[0] + ' 🌱';
+  show('home'); loadWeatherSaved();
+}
+
+// clock + dates
+setInterval(() => {
+  const now = new Date();
+  $('#clock').textContent = now.toLocaleTimeString('ar-EG');
+  try {
+    const hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+    const greg = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+    $('#dates').textContent = greg + ' • ' + hijri;
+  } catch (e) {}
+}, 1000);
+
+// ---------- tiles ----------
+const TILES = [
+ ['plans','🌱','معاك خطوة بخطوة','خطة زراعة يوم بيوم','#e7f4ea','#2e7d32'],
+ ['guide','📖','دليل المحصول المصري','مواعيد وحصاد وإجراءات','#fff4d6','#b8860b'],
+ ['fert','🧪','برنامج تسميدي','برنامج حسب عمر النبات','#e3f0ff','#1565c0'],
+ ['reports','📋','تقارير الزيارة','تقرير رسمي PDF','#fdecea','#b3261e'],
+ ['notes','🗒️','نوتة المهندس','ملاحظاتك ومزارعك','#f3e8fd','#6a1b9a'],
+ ['deeni','🕌','ديني','أذكار وصلاة وقرآن','#e0f2f1','#00695c'],
+ ['inherit','⚖️','الميراث الشرعي','قسمة الأرض والتركة','#fff0e0','#e65100'],
+ ['pest','🐛','المبيد المناسب','تشخيص ومادة فعالة','#f1f8e9','#558b2f'],
+ ['jobs','💼','توظيف','فرص مهندسين وعمال','#e8eaf6','#283593'],
+ ['houka','🤖','حوكا AI','اسأل أي حاجة','#fce4ec','#ad1457'],
+ ['friends','👥','الأصدقاء','ابحث واتكلم مع زمايلك','#e0f7fa','#00838f'],
+];
+$('#tiles').innerHTML = TILES.map(t =>
+ `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
+document.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => SECTIONS[b.dataset.sec]());
+document.querySelectorAll('#bottomnav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#bottomnav button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on');
+  if (b.dataset.go === 'home') show('home'); else SECTIONS[b.dataset.go]();
+});
+
+// ---------- weather (Open-Meteo, no key) ----------
+const WMO = {0:'صافي ☀️',1:'صافي غالبًا 🌤️',2:'غائم جزئيًا ⛅',3:'غائم ☁️',45:'ضباب 🌫️',48:'ضباب 🌫️',51:'رذاذ 🌦️',53:'رذاذ 🌦️',55:'رذاذ 🌦️',61:'مطر خفيف 🌧️',63:'مطر 🌧️',65:'مطر غزير 🌧️',80:'زخات مطر 🌦️',81:'زخات مطر 🌧️',82:'زخات غزيرة ⛈️',95:'عاصفة رعدية ⛈️'};
+function agriAdvice(d) {
+  const tips = [];
+  const tmin = Math.min(...d.temperature_2m_min.slice(0, 3)), tmax = Math.max(...d.temperature_2m_max.slice(0, 3));
+  const rain = d.precipitation_sum.slice(0, 3).reduce((a, b) => a + b, 0);
+  const wind = Math.max(...(d.wind_speed_10m_max || [0]).slice(0, 3));
+  if (tmin <= 5) tips.push('⚠️ صقيع محتمل: غطِّ الشتلات الحساسة واروِ قبل الفجر إن أمكن.');
+  if (tmax >= 38) tips.push('🔥 موجة حر: ري الصبح بدري أو آخر النهار، وتجنب الرش وقت الظهيرة.');
+  if (rain >= 5) tips.push('🌧️ مطر متوقع: أجّل الرش والتسميد الورقي لحد ما المطر يخلص.');
+  if (wind >= 30) tips.push('💨 رياح قوية: أجّل رش المبيدات عشان ما تنجرفش.');
+  if (!tips.length) tips.push('✅ الجو مناسب للري والرش والعمليات الزراعية العادية.');
+  return tips;
+}
+async function fetchWeather(lat, lon, label) {
+  $('#weather-body').textContent = 'بنجيب الطقس…';
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&current=temperature_2m,relative_humidity_2m,weather_code&timezone=auto&forecast_days=7`;
+    const d = await (await fetch(u)).json();
+    const days = d.daily.time.map((t, i) => {
+      const name = new Intl.DateTimeFormat('ar-EG', { weekday: 'short' }).format(new Date(t + 'T12:00'));
+      return `<div class="day">${name}<b>${Math.round(d.daily.temperature_2m_max[i])}°/${Math.round(d.daily.temperature_2m_min[i])}°</b>${(WMO[d.daily.weather_code[i]] || '').split(' ').pop()}<br>${d.daily.precipitation_sum[i] > 0 ? d.daily.precipitation_sum[i] + 'مم' : ''}</div>`;
+    }).join('');
+    $('#weather-body').innerHTML =
+      `<b>${esc(label)}</b> — دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%` +
+      `<div style="margin:12px 0">${days}</div>` +
+      agriAdvice(d.daily).map(t => `<div>${t}</div>`).join('');
+    localStorage.setItem('zr3a_loc', JSON.stringify({ lat, lon, label }));
+  } catch (e) { $('#weather-body').textContent = 'مش قادر أجيب الطقس دلوقتي، اتأكد من النت وجرّب تاني.'; }
+}
+async function weatherByCity(city) {
+  $('#weather-body').textContent = 'بندوّر على المدينة…';
+  try {
+    const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=1&language=ar')).json();
+    if (!g.results || !g.results.length) { $('#weather-body').textContent = 'مش لاقي المدينة دي، جرّب اسم تاني أو استخدم موقعك.'; return; }
+    const r = g.results[0];
+    fetchWeather(r.latitude, r.longitude, r.name);
+  } catch (e) { $('#weather-body').textContent = 'حصلت مشكلة، جرّب تاني.'; }
+}
+function loadWeatherSaved() {
+  try { const l = JSON.parse(localStorage.getItem('zr3a_loc')); if (l) return fetchWeather(l.lat, l.lon, l.label); } catch (e) {}
+  weatherByCity('أبو حمص');
+}
+$('#city-go').onclick = () => { const c = $('#city').value.trim(); if (c) weatherByCity(c); };
+$('#gps-go').onclick = () => {
+  if (!navigator.geolocation) return alert('المتصفح مش بيدعم تحديد الموقع');
+  $('#weather-body').textContent = 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.';
+  navigator.geolocation.getCurrentPosition(
+    p => fetchWeather(p.coords.latitude, p.coords.longitude, 'موقعك الحالي 📍'),
+    () => { $('#weather-body').textContent = 'ما قدرناش نحدد موقعك. اسمح بالموقع من إعدادات المتصفح أو اكتب اسم المدينة.'; },
+    { timeout: 10000 });
+};
+
+// ---------- helpers ----------
+const cropOptions = sel => CROPS.map(c => `<option ${c.name === sel ? 'selected' : ''}>${c.name}</option>`).join('');
+const fmtDate = iso => new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso + 'T12:00'));
+function addDays(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+
+function genSteps(crop, start, irrigation) {
+  const D = crop.days;
+  const raw = [
+    [0, 'تجهيز الأرض والحرث والتسوية وإضافة السماد العضوي'],
+    [0, 'الزراعة/الشتل — الكمية التقريبية: ' + crop.seed],
+    [2, 'رية الزراعة والتأكد من الإنبات/تثبيت الشتلات'],
+    [Math.round(D * .08), 'ترقيع الجور الغائبة وخربشة أولى ومكافحة حشائش'],
+    [Math.round(D * .15), 'خف النباتات الزائدة + دفعة تسميد أزوتي أولى'],
+    [Math.round(D * .25), 'عزيق وترديم (حسب المحصول) + فحص آفات وأمراض'],
+    [Math.round(D * .35), 'دفعة تسميد ثانية + ري منتظم (' + irrigation + ') بدون تغريق'],
+    [Math.round(D * .5), 'فحص شامل: آفات/أمراض/نقص عناصر، ورش وقائي عند الحاجة حسب الملصق'],
+    [Math.round(D * .65), 'دفعة تسميد أخيرة (بوتاسيوم لجودة الثمار) وتقليل الأزوت'],
+    [Math.round(D * .8), 'متابعة النضج وضبط الري، ووقف الرش قبل الحصاد بفترة الأمان PHI'],
+    [Math.round(D * .93), 'تقليل/وقف الري قبل الحصاد حسب المحصول'],
+    [D, 'الحصاد: ' + crop.harvest],
+  ];
+  return raw.map(([off, text]) => ({ date: addDays(start, off), text, done: false }));
+}
+
+// ---------- sections ----------
+const SECTIONS = {};
+
+// معاك خطوة بخطوة
+SECTIONS.plans = async function (prefillCrop) {
+  section(`<div class="card"><h2>🌱 معاك خطوة بخطوة</h2>
+    <label>هتزرع إيه؟</label><select id="p-crop">${cropOptions(prefillCrop)}</select>
+    <div class="flex"><div><label>المساحة (فدان)</label><input id="p-area" type="number" step="0.25" value="1"></div>
+    <div><label>نوع التربة</label><select id="p-soil"><option>طينية</option><option>رملية</option><option>طميية</option><option>صفراء</option></select></div></div>
+    <div class="flex"><div><label>طريقة الري</label><select id="p-irr"><option>غمر</option><option>تنقيط</option><option>رش</option><option>محوري</option></select></div>
+    <div><label>تاريخ البدء</label><input id="p-start" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
+    <div style="height:12px"></div><button class="btn" id="p-create">اعمل الخطة</button>
+    <div class="err" id="p-err"></div></div>
+    <div id="p-list"></div>`);
+  const render = async () => {
+    const { items } = await api('/api/plans');
+    $('#p-list').innerHTML = items.map(pl => {
+      const done = pl.steps.filter(s => s.done).length;
+      return `<div class="card"><h2>${esc(pl.crop)} — ${esc(pl.area)} فدان</h2>
+      <div class="muted">تربة ${esc(pl.soil)} • ري ${esc(pl.irrigation)} • بدء ${fmtDate(pl.start)} • أنجزت ${done}/${pl.steps.length}</div>
+      ${pl.steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
+        <div class="st"><b>${fmtDate(s.date)}</b><br>${esc(s.text)}</div></div>`).join('')}
+      <div style="height:10px"></div><button class="btn ghost small" data-del="${pl.id}">حذف الخطة</button></div>`;
+    }).join('') || '<div class="card muted">لسه معملتش خطط، اعمل أول خطة فوق 🌱</div>';
+    document.querySelectorAll('#p-list input[type=checkbox]').forEach(cb => cb.onchange = async () => {
+      const { items } = await api('/api/plans');
+      const pl = items.find(x => x.id === cb.dataset.plan);
+      pl.steps[+cb.dataset.i].done = cb.checked;
+      await api('/api/plans/' + pl.id, { method: 'PUT', body: { steps: pl.steps } });
+      render();
+    });
+    document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (confirm('تحذف الخطة دي؟')) { await api('/api/plans/' + b.dataset.del, { method: 'DELETE' }); render(); }
+    });
+  };
+  $('#p-create').onclick = async () => {
+    try {
+      const crop = CROPS.find(c => c.name === $('#p-crop').value);
+      const start = $('#p-start').value;
+      await api('/api/plans', { method: 'POST', body: {
+        crop: crop.name, area: $('#p-area').value, soil: $('#p-soil').value,
+        irrigation: $('#p-irr').value, start, steps: genSteps(crop, start, $('#p-irr').value) } });
+      render();
+    } catch (e) { const x = $('#p-err'); x.textContent = e.message; x.style.display = 'block'; }
+  };
+  render();
+};
+
+// دليل المحصول
+SECTIONS.guide = function () {
+  section(`<div class="card"><h2>📖 دليل المحصول المصري</h2>
+    <input id="g-q" placeholder="ابحث عن محصول…">
+    <div style="margin-top:8px">${['الكل','خضار','محصول حقلي','فاكهة','علف'].map(t => `<button class="chip" data-type="${t}">${t}</button>`).join('')}</div>
+    </div><div id="g-list"></div>`);
+  let type = 'الكل';
+  const render = () => {
+    const q = $('#g-q').value.trim();
+    $('#g-list').innerHTML = CROPS.filter(c => (type === 'الكل' || c.type === type) && c.name.includes(q))
+      .map(c => `<div class="card"><h2>${c.name} <span class="chip">${c.type}</span><span class="chip">${c.season}</span></h2>
+        <div><b>ميعاد الزراعة:</b> ${c.plant}</div><div><b>الحصاد:</b> ${c.harvest}</div>
+        <div><b>كمية التقاوي/الشتلات:</b> ${c.seed}</div><div class="muted" style="margin-top:6px">${c.notes}</div>
+        <div style="height:10px"></div><button class="btn small" data-start="${c.name}">ابدأ ${c.name} في خطوة بخطوة</button></div>`).join('')
+      || '<div class="card muted">مفيش محصول بالاسم ده في الدليل لسه.</div>';
+    document.querySelectorAll('[data-start]').forEach(b => b.onclick = () => SECTIONS.plans(b.dataset.start));
+  };
+  $('#g-q').oninput = render;
+  document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { type = b.dataset.type; render(); });
+  render();
+};
+
+// برنامج تسميدي
+SECTIONS.fert = function () {
+  section(`<div class="card"><h2>🧪 برنامج تسميدي</h2>
+    <label>المحصول</label><select id="f-crop">${cropOptions()}</select>
+    <div class="flex"><div><label>عمر النبات (يوم)</label><input id="f-age" type="number" value="20"></div>
+    <div><label>المساحة (فدان)</label><input id="f-area" type="number" step="0.25" value="1"></div></div>
+    <div class="flex"><div><label>نوع التربة</label><select id="f-soil"><option>طينية</option><option>رملية</option><option>طميية</option><option>صفراء</option></select></div>
+    <div><label>طريقة الري</label><select id="f-irr"><option>غمر</option><option>تنقيط</option><option>رش</option></select></div></div>
+    <div style="height:12px"></div><button class="btn" id="f-go">اعمل البرنامج</button>
+    <div id="f-out"></div>
+    <p class="muted" style="margin-top:10px">⚠️ الكميات إرشادية عامة للفدان وتتغير حسب تحليل التربة والصنف والملوحة؛ أكّدها مع مهندس المنطقة أو تحليل تربة قبل التطبيق.</p></div>`);
+  $('#f-go').onclick = () => {
+    const crop = CROPS.find(c => c.name === $('#f-crop').value);
+    const age = +$('#f-age').value || 0, area = +$('#f-area').value || 1;
+    const sandy = $('#f-soil').value === 'رملية';
+    const totalN = sandy ? 120 : 100; // kg N/feddan guidance
+    const stages = [
+      [.1, 'نمو خضري مبكر', 'نترات نشادر ٣٣٪', totalN * .2 / .33, 'نثر قبل الري'],
+      [.3, 'نمو خضري نشط', 'يوريا ٤٦٪', totalN * .35 / .46, 'نثر قبل الري / مع ماء الري بالتنقيط'],
+      [.5, 'بداية التزهير/العقد', 'نترات نشادر + سلفات بوتاسيوم', totalN * .25 / .33, 'مع الري'],
+      [.7, 'امتلاء الثمار/الحبوب', 'سلفات بوتاسيوم ٤٨٪', 50, 'مع الري'],
+      [.85, 'قبل الحصاد', 'نترات كالسيوم (عند الحاجة)', 25, 'مع الري أو رش ورقي حسب الملصق'],
+    ];
+    const rows = stages.filter(([f]) => crop.days * f >= age - 7)
+      .map(([f, stage, fert, kg, how]) => `<tr><td>يوم ${Math.round(crop.days * f)}</td><td>${stage}</td><td>${fert}</td><td>${Math.round(kg * area)} كجم</td><td>${how}</td></tr>`).join('');
+    $('#f-out').innerHTML = `<table><tr><th>التوقيت</th><th>المرحلة</th><th>السماد</th><th>الكمية لمساحتك</th><th>الطريقة</th></tr>${rows}</table>
+      <p class="muted" style="margin-top:8px">سوبر فوسفات ١٥٪ يضاف عند تجهيز الأرض (١٥٠–٢٠٠ كجم/فدان) وسماد عضوي متحلل ١٠–٢٠ م³/فدان إن أمكن. في التربة الرملية قسّم الدفعات على مرات أكثر.</p>`;
+  };
+};
+
+// تقارير الزيارة
+SECTIONS.reports = async function () {
+  section(`<div class="card"><h2>📋 تقرير زيارة جديد</h2>
+    <p class="muted">سهلت عليك علشان عارف انك في الشمس، سجل صوت وانا أكتبلك 🎙️</p>
+    <div class="flex"><div><label>اسم المزرعة/المكان</label><input id="rp-farm"></div>
+    <div><label>صاحب المزرعة</label><input id="rp-owner" placeholder="الحاج/الأستاذ …"></div></div>
+    <div class="flex"><div><label>المحصول</label><input id="rp-crop"></div>
+    <div><label>تاريخ الزيارة</label><input id="rp-date" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
+    <label>حالة النبات والتربة والري</label><textarea id="rp-cond" rows="2"></textarea>
+    <label>المشاكل/الآفات/الأمراض اللي شفتها</label><textarea id="rp-prob" rows="2"></textarea>
+    <label>التوصيات والبرنامج المطلوب تنفيذه</label><textarea id="rp-rec" rows="3"></textarea>
+    <label>ميعاد الزيارة الجاية</label><input id="rp-next" type="date">
+    <div class="flex" style="margin-top:12px">
+      <button class="btn gold" id="rp-voice">🎙️ سجل صوت</button>
+      <button class="btn" id="rp-save">احفظ التقرير</button>
+    </div>
+    <div class="err" id="rp-err"></div></div>
+    <div id="rp-list"></div>`);
+  const render = async () => {
+    const { items } = await api('/api/reports');
+    $('#rp-list').innerHTML = items.map(r => `<div class="card" id="rep-${r.id}">
+      <div class="print-head"><b>زرعة 🌱</b><br>مهندس/ ${esc(ME.name)}<br>زيارة مزرعة/ ${esc(r.farm)}<br>للحاج أو الأستاذ/ ${esc(r.farmOwner || '')}<br>بتاريخ/ ${fmtDate(r.date)}</div>
+      <div><b>المحصول:</b> ${esc(r.crop)}</div>
+      <div><b>الحالة:</b> ${esc(r.cond)}</div>
+      <div><b>المشاكل:</b> ${esc(r.prob)}</div>
+      <div><b>التوصيات والبرنامج:</b> ${esc(r.rec)}</div>
+      ${r.next ? `<div><b>الزيارة الجاية:</b> ${fmtDate(r.next)}</div>` : ''}
+      <div class="flex noprint" style="margin-top:12px">
+        <button class="btn small" data-print="${r.id}">🖨️ طباعة / PDF</button>
+        <button class="btn ghost small" data-rdel="${r.id}">حذف</button>
+      </div></div>`).join('') || '<div class="card muted">لسه مفيش تقارير.</div>';
+    document.querySelectorAll('[data-print]').forEach(b => b.onclick = () => window.print());
+    document.querySelectorAll('[data-rdel]').forEach(b => b.onclick = async () => {
+      if (confirm('تحذف التقرير؟')) { await api('/api/reports/' + b.dataset.rdel, { method: 'DELETE' }); render(); }
+    });
+  };
+  $('#rp-save').onclick = async () => {
+    try {
+      await api('/api/reports', { method: 'POST', body: {
+        farm: $('#rp-farm').value, farmOwner: $('#rp-owner').value, crop: $('#rp-crop').value,
+        date: $('#rp-date').value, cond: $('#rp-cond').value, prob: $('#rp-prob').value,
+        rec: $('#rp-rec').value, next: $('#rp-next').value } });
+      render(); window.scrollTo(0, document.body.scrollHeight);
+    } catch (e) { const x = $('#rp-err'); x.textContent = e.message; x.style.display = 'block'; }
+  };
+  $('#rp-voice').onclick = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return alert('المتصفح ده مش بيدعم التسجيل الصوتي، جرّب كروم على أندرويد.');
+    const rec = new SR(); rec.lang = 'ar-EG'; rec.interimResults = false;
+    $('#rp-voice').textContent = '🔴 بسمعك… اتكلم';
+    rec.onresult = e => { $('#rp-rec').value += ( $('#rp-rec').value ? ' ' : '') + e.results[0][0].transcript; };
+    rec.onend = () => { $('#rp-voice').textContent = '🎙️ سجل صوت'; };
+    rec.onerror = () => { $('#rp-voice').textContent = '🎙️ سجل صوت'; alert('ما سمعتش كويس، جرّب تاني واسمح بالمايك.'); };
+    rec.start();
+  };
+  render();
+};
+
+// نوتة المهندس
+SECTIONS.notes = async function () {
+  section(`<div class="card"><h2>🗒️ نوتة المهندس</h2>
+    <label>عنوان</label><input id="n-title" placeholder="مثال: مزرعة الحاج عبد الرحمن">
+    <label>الملاحظة</label><textarea id="n-body" rows="3" placeholder="وصلت لحد فين في الشغل؟"></textarea>
+    <div style="height:12px"></div><button class="btn" id="n-save">احفظ</button></div>
+    <div id="n-list"></div>`);
+  const render = async () => {
+    const { items } = await api('/api/notes');
+    $('#n-list').innerHTML = items.map(n => `<div class="card"><h2>${esc(n.title)}</h2>
+      <div class="muted">${new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long'}).format(new Date(n.created))}</div>
+      <p style="white-space:pre-wrap;line-height:1.8">${esc(n.body)}</p>
+      <div style="height:8px"></div><button class="btn ghost small" data-ndel="${n.id}">حذف</button></div>`).join('')
+      || '<div class="card muted">النوتة فاضية، اكتب أول ملاحظة.</div>';
+    document.querySelectorAll('[data-ndel]').forEach(b => b.onclick = async () => { await api('/api/notes/' + b.dataset.ndel, { method: 'DELETE' }); render(); });
+  };
+  $('#n-save').onclick = async () => {
+    if (!$('#n-title').value.trim() && !$('#n-body').value.trim()) return;
+    await api('/api/notes', { method: 'POST', body: { title: $('#n-title').value, body: $('#n-body').value } });
+    $('#n-title').value = ''; $('#n-body').value = ''; render();
+  };
+  render();
+};
+
+// ديني
+SECTIONS.deeni = function () {
+  section(`<div class="card"><h2>🕌 ديني</h2>
+    <div class="flex">
+      <button class="btn small" data-d="azkar-morning">أذكار الصباح</button>
+      <button class="btn small" data-d="azkar-evening">أذكار المساء</button>
+      <button class="btn small gold" data-d="prayer">مواقيت الصلاة</button>
+      <button class="btn small gold" data-d="quran">القرآن الكريم</button>
+    </div><div id="d-body"></div></div>`);
+  const body = $('#d-body');
+  async function azkar(kind) {
+    const set = AZKAR[kind];
+    const today = new Date().toISOString().slice(0, 10);
+    let progress = {};
+    try { progress = (await api('/api/azkar')).progress || {}; } catch (e) {}
+    if (progress.date !== today) progress = { date: today };
+    progress[kind] = progress[kind] || {};
+    const render = () => {
+      body.innerHTML = `<h2 style="margin-top:14px">${set.title}</h2>` + set.items.map((it, i) => {
+        const c = progress[kind][i] || 0;
+        return `<div class="azkar-item"><p>${it.t}</p>
+          <div class="muted">${it.s} • التكرار ${it.n}</div>
+          <button class="countbtn ${c >= it.n ? 'done' : ''}" data-az="${i}">${c >= it.n ? 'تم ✓' : c + ' / ' + it.n}</button></div>`;
+      }).join('');
+      body.querySelectorAll('[data-az]').forEach(b => b.onclick = async () => {
+        const i = +b.dataset.az;
+        progress[kind][i] = Math.min((progress[kind][i] || 0) + 1, set.items[i].n);
+        render();
+        api('/api/azkar', { method: 'POST', body: { progress } }).catch(() => {});
+      });
+    };
+    render();
+  }
+  function prayer() {
+    body.innerHTML = `<h2 style="margin-top:14px">مواقيت الصلاة</h2>
+      <div class="flex"><input id="pr-city" placeholder="المدينة، مثال: أبو حمص" value="أبو حمص" style="flex:2">
+      <button class="btn small" id="pr-go">هات المواقيت</button></div><div id="pr-out" class="muted" style="margin-top:10px"></div>`;
+    const names = { Fajr: 'الفجر', Sunrise: 'الشروق', Dhuhr: 'الظهر', Asr: 'العصر', Maghrib: 'المغرب', Isha: 'العشاء' };
+    const show = d => {
+      const t = d.data.timings;
+      $('#pr-out').innerHTML = `<div class="muted">${d.data.date.hijri.day} ${d.data.date.hijri.month.ar} ${d.data.date.hijri.year} هـ — الطريقة المصرية</div>` +
+        Object.keys(names).map(k => `<div class="surah"><span>${names[k]}</span><b>${t[k].slice(0, 5)}</b></div>`).join('');
+    };
+    $('#pr-go').onclick = async () => {
+      $('#pr-out').textContent = 'بنجيب المواقيت…';
+      try {
+        const city = $('#pr-city').value.trim();
+        const d = await (await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=Egypt&method=5`)).json();
+        show(d);
+      } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت، اتأكد من اسم المدينة والنت.'; }
+    };
+    $('#pr-go').click();
+  }
+  function quran() {
+    body.innerHTML = `<h2 style="margin-top:14px">القرآن الكريم</h2>
+      <p class="muted">القراءة من مصدر موثّق (Quran.com) والسماع بصوت مشاري راشد العفاسي. النص القرآني لا يُعدَّل داخل التطبيق.</p>
+      <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div>`;
+    const render = () => {
+      const q = $('#q-q').value.trim();
+      $('#q-list').innerHTML = SURAHS.map((s, i) => ({ s, n: i + 1 })).filter(x => x.s.includes(q))
+        .map(x => `<div class="surah"><span>${x.n}. سورة ${x.s}</span>
+          <span><a href="https://quran.com/${x.n}" target="_blank" rel="noopener">اقرأ</a> •
+          <a href="https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${x.n}.mp3" target="_blank" rel="noopener">اسمع 🎧</a></span></div>`).join('');
+    };
+    $('#q-q').oninput = render; render();
+  }
+  body.parentElement.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+    const d = b.dataset.d;
+    if (d === 'azkar-morning') azkar('morning');
+    else if (d === 'azkar-evening') azkar('evening');
+    else if (d === 'prayer') prayer();
+    else quran();
+  });
+  azkar(new Date().getHours() < 15 ? 'morning' : 'evening');
+};
+
+// الميراث الشرعي (حالات شائعة)
+SECTIONS.inherit = function () {
+  section(`<div class="card"><h2>⚖️ الميراث الشرعي</h2>
+    <p class="muted">حاسبة للحالات الشائعة (زوج/زوجة، أبناء، بنات، أب، أم). الحالات الخاصة (إخوة، جد، عول ورد معقد) راجع فيها عالمًا أو المحكمة.</p>
+    <div class="flex"><div><label>قيمة التركة أو مساحة الأرض</label><input id="i-amount" type="number" value="24"></div>
+    <div><label>الوحدة</label><select id="i-unit"><option>قيراط</option><option>فدان</option><option>جنيه</option><option>متر</option></select></div></div>
+    <label>الزوج/الزوجة</label><select id="i-spouse"><option value="">لا يوجد</option><option value="wife">زوجة (أو أكثر تُقسم بينهن)</option><option value="husband">زوج</option></select>
+    <div class="flex"><div><label>عدد الأبناء الذكور</label><input id="i-sons" type="number" value="0" min="0"></div>
+    <div><label>عدد البنات</label><input id="i-daughters" type="number" value="0" min="0"></div></div>
+    <div class="flex"><div><label>الأب</label><select id="i-father"><option value="0">متوفى</option><option value="1">حي</option></select></div>
+    <div><label>الأم</label><select id="i-mother"><option value="0">متوفاة</option><option value="1">حية</option></select></div></div>
+    <div style="height:12px"></div><button class="btn" id="i-go">احسب القسمة</button>
+    <div id="i-out"></div>
+    <p class="muted" style="margin-top:10px">قال تعالى: ﴿يُوصِيكُمُ اللَّهُ فِي أَوْلَادِكُمْ ۖ لِلذَّكَرِ مِثْلُ حَظِّ الْأُنثَيَيْنِ﴾ [النساء: ١١]. قبل القسمة تُسدد الديون وتُنفذ الوصية في حدود الثلث. النتيجة إرشادية وتُراجع شرعيًا وقانونيًا قبل التوثيق.</p></div>`);
+  $('#i-go').onclick = () => {
+    const amount = +$('#i-amount').value || 0, unit = $('#i-unit').value;
+    const spouse = $('#i-spouse').value, sons = +$('#i-sons').value || 0, daughters = +$('#i-daughters').value || 0;
+    const father = $('#i-father').value === '1', mother = $('#i-mother').value === '1';
+    const hasKids = sons + daughters > 0;
+    const shares = []; let fixed = 0;
+    const add = (who, frac, why) => { shares.push({ who, frac, why }); fixed += frac; };
+    if (spouse === 'wife') add('الزوجة', hasKids ? 1/8 : 1/4, hasKids ? 'الثمن لوجود فرع وارث' : 'الربع لعدم وجود فرع وارث');
+    if (spouse === 'husband') add('الزوج', hasKids ? 1/4 : 1/2, hasKids ? 'الربع لوجود فرع وارث' : 'النصف لعدم وجود فرع وارث');
+    if (mother) add('الأم', hasKids ? 1/6 : 1/3, hasKids ? 'السدس لوجود فرع وارث' : 'الثلث');
+    if (father && hasKids) add('الأب', 1/6, 'السدس لوجود فرع وارث');
+    if (!sons && daughters === 1) add('البنت', 1/2, 'النصف لانفرادها');
+    if (!sons && daughters >= 2) add('البنات مجتمعات', 2/3, 'الثلثان');
+    let rest = 1 - fixed;
+    if (rest < 0) { // عول بسيط: تخفيض نسبي
+      shares.forEach(s => s.frac = s.frac / fixed); rest = 0;
+      shares.push({ who: 'ملحوظة', frac: 0, why: 'حصل عول: خُفضت الأنصبة نسبيًا، راجع عالمًا للتأكيد' });
+    }
+    if (sons > 0 && rest > 0) {
+      const parts = sons * 2 + daughters;
+      shares.push({ who: 'كل ابن', frac: rest * 2 / parts, why: 'عصبة: للذكر مثل حظ الأنثيين' });
+      if (daughters) shares.push({ who: 'كل بنت', frac: rest / parts, why: 'عصبة مع الابن' });
+      rest = 0;
+    } else if (father && !hasKids && rest > 0) {
+      shares.push({ who: 'الأب', frac: rest, why: 'الباقي عصبة' }); rest = 0;
+    }
+    const rows = shares.map(s => `<tr><td>${s.who}</td><td>${(s.frac * 100).toFixed(2)}%</td><td>${(s.frac * amount).toFixed(3)} ${unit}</td><td class="muted">${s.why}</td></tr>`).join('');
+    $('#i-out').innerHTML = `<table><tr><th>الوارث</th><th>النسبة</th><th>النصيب</th><th>السبب</th></tr>${rows}</table>` +
+      (rest > 0.0001 ? `<p class="muted">باقي ${(rest*100).toFixed(2)}% لم يُوزع في هذه الحاسبة المبسطة (رد/عصبات أخرى) — راجع عالمًا.</p>` : '');
+  };
+};
+
+// المبيد المناسب
+SECTIONS.pest = function () {
+  section(`<div class="card"><h2>🐛 المبيد المناسب</h2>
+    <label>اكتب اسم المرض أو اوصف الأعراض والمحصول</label>
+    <textarea id="pe-q" rows="2" placeholder="مثال: بقع مائية على ورق البطاطس / من على الخيار"></textarea>
+    <div style="height:12px"></div><button class="btn" id="pe-go">شخّص وقولّي المادة الفعالة</button>
+    <div id="pe-out"></div>
+    <p class="muted" style="margin-top:10px">⚠️ تشخيص مبدئي من الوصف. الجرعة من ملصق المنتج المسجل فقط — لا تخترع جرعة أبدًا — والتزم بفترة الأمان قبل الحصاد PHI ومعدات الوقاية، وبدّل المجموعات ضد المقاومة.</p></div>`);
+  $('#pe-go').onclick = () => {
+    const q = $('#pe-q').value;
+    const hit = PEST_GUIDE.find(g => g.k.some(k => q.includes(k)));
+    $('#pe-out').innerHTML = hit
+      ? `<div class="card"><h2>الأقرب: ${hit.d}</h2><div><b>المادة الفعالة:</b> ${hit.a}</div>
+         <div><b>فترة الأمان PHI:</b> ${hit.phi}</div><div class="muted" style="margin-top:6px">${hit.tip}</div>
+         <div class="muted">الجرعة وطريقة الاستخدام من ملصق المنتج المسجل على محصولك.</div></div>`
+      : `<div class="card">مش قادر أحدد من الوصف ده. اكتب أعراض أوضح (شكل البقع، مكانها، حشرات شايفها؟) أو صوّر النبات وراجع مهندسًا — التشخيص الغلط يكلفك رش على الفاضي.</div>`;
+  };
+};
+
+// توظيف
+SECTIONS.jobs = function () {
+  section(`<div class="card"><h2>💼 توظيف</h2>
+    <p class="muted">روابط بحث حقيقية في مواقع التوظيف للمهندسين الزراعيين والعمال. التقديم بيتم على موقع المصدر نفسه، والتطبيق مش بيقدم باسمك. تجميع الإعلانات داخل زرعة وتحديثها اليومي بيجهز في النسخة الجاية.</p></div>` +
+    JOBS_LINKS.map(j => `<div class="card"><h2>${j.t}</h2><div class="muted">المصدر: ${j.s}</div>
+      <div style="height:10px"></div><a class="btn small" style="display:inline-block;text-decoration:none" href="${j.u}" target="_blank" rel="noopener">افتح الإعلانات وقدّم</a></div>`).join(''));
+};
+
+// حوكا AI
+let houkaHistory = [];
+SECTIONS.houka = function () {
+  section(`<div class="card"><h2>🤖 حوكا AI</h2>
+    <p class="muted">أنا حوكا، مساعدك الزراعي والعام. فكرني بأي حاجة، احسب معايا، أو اسألني عن محصولك. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
+    <div id="h-msgs" style="margin-top:10px"></div>
+    <div class="flex" style="margin-top:10px">
+      <input id="h-in" placeholder="اكتب سؤالك يا بشمهندس…" style="flex:3">
+      <button class="btn small" id="h-send">ابعت</button>
+    </div></div>`);
+  const msgs = $('#h-msgs');
+  const add = (text, mine) => {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (mine ? 'me' : 'them');
+    d.style.whiteSpace = 'pre-wrap'; d.textContent = text;
+    msgs.appendChild(d); d.scrollIntoView({ behavior: 'smooth' });
+    return d;
+  };
+  houkaHistory.forEach(m => add(m.text, m.role === 'user'));
+  async function send() {
+    const text = $('#h-in').value.trim(); if (!text) return;
+    $('#h-in').value = '';
+    add(text, true); houkaHistory.push({ role: 'user', text });
+    const wait = add('حوكا بيفكر… 🌱', false);
+    try {
+      const d = await api('/api/houka', { method: 'POST', body: { messages: houkaHistory.slice(-12) } });
+      wait.textContent = d.reply;
+      houkaHistory.push({ role: 'assistant', text: d.reply });
+    } catch (e) { wait.textContent = e.message; }
+  }
+  $('#h-send').onclick = send;
+  $('#h-in').onkeydown = e => { if (e.key === 'Enter') send(); };
+};
+
+// الأصدقاء
+SECTIONS.friends = async function () {
+  section(`<div class="card"><h2>👥 الأصدقاء</h2>
+    <div class="flex"><input id="fr-q" placeholder="ابحث باليوزر أو الاسم" style="flex:2">
+    <button class="btn small" id="fr-go">ابحث</button></div>
+    <div id="fr-results"></div></div>
+    <div id="fr-list"></div>
+    <div id="fr-chat"></div>`);
+  const renderList = async () => {
+    const d = await api('/api/friends');
+    $('#fr-list').innerHTML =
+      (d.incoming.length ? `<div class="card"><h2>طلبات جايالك</h2>${d.incoming.map(u =>
+        `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span></span>
+         <span><button class="btn small" data-acc="${esc(u.username)}">اقبل</button>
+         <button class="btn ghost small" data-rej="${esc(u.username)}">ارفض</button></span></div>`).join('')}</div>` : '') +
+      `<div class="card"><h2>أصدقائي</h2>${d.friends.map(u =>
+        `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span>
+         ${u.since ? `<span class="muted">• أصدقاء من ${new Intl.DateTimeFormat('ar-EG').format(new Date(u.since))}</span>` : ''}</span>
+         <button class="btn small" data-chat="${esc(u.username)}">💬 شات</button></div>`).join('')
+        || '<div class="muted">لسه معندكش أصدقاء، ابحث عن زمايلك فوق.</div>'}</div>`;
+    document.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.acc, accept: true } }); renderList(); });
+    document.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.rej, accept: false } }); renderList(); });
+    document.querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat));
+  };
+  async function openChat(username) {
+    $('#fr-chat').innerHTML = `<div class="card"><h2>💬 @${esc(username)}</h2><div id="ch-msgs"></div>
+      <div class="flex" style="margin-top:10px"><input id="ch-in" placeholder="اكتب رسالة…" style="flex:3">
+      <button class="btn small" id="ch-send">ابعت</button></div></div>`;
+    const load = async () => {
+      const d = await api('/api/chat/' + username);
+      $('#ch-msgs').innerHTML = d.messages.map(m => `<div class="msg ${m.mine ? 'me' : 'them'}">${esc(m.text)}</div>`).join('')
+        || '<div class="muted">ابدأ الكلام 👋</div>';
+    };
+    $('#ch-send').onclick = async () => {
+      const t = $('#ch-in').value.trim(); if (!t) return;
+      await api('/api/chat/' + username, { method: 'POST', body: { text: t } });
+      $('#ch-in').value = ''; load();
+    };
+    load();
+    $('#fr-chat').scrollIntoView({ behavior: 'smooth' });
+  }
+  $('#fr-go').onclick = async () => {
+    const d = await api('/api/users?q=' + encodeURIComponent($('#fr-q').value.trim()));
+    $('#fr-results').innerHTML = d.users.map(u => `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span></span>
+      <button class="btn small" data-add="${esc(u.username)}">ابعت طلب صداقة</button></div>`).join('')
+      || '<div class="muted" style="margin-top:8px">مفيش نتائج.</div>';
+    document.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
+      try { await api('/api/friends/request', { method: 'POST', body: { username: b.dataset.add } }); b.textContent = 'اتبعت ✓'; b.disabled = true; }
+      catch (e) { alert(e.message); }
+    });
+  };
+  renderList();
+};
+
+// ---------- boot ----------
+(async () => {
+  try { ME = (await api('/api/me')).user; enterApp(); }
+  catch (e) { show('auth'); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+})();
