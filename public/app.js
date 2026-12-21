@@ -1493,8 +1493,10 @@ async function pushState() {
   const sub = await reg.pushManager.getSubscription();
   return { supported: true, permission: Notification.permission, subscribed: !!sub, reg, sub };
 }
+const IN_APP = /Zar3aApp/.test(navigator.userAgent);
 async function enableScreenPush(statusEl) {
   const say = t => { if (statusEl) statusEl.textContent = t; };
+  if (IN_APP) { say('إشعارات الشاشة شغالة من التطبيق ✅ هتوصلك من فوق حتى والتطبيق مقفول، بس اسمح بإشعارات زرعة من إعدادات الموبايل.'); return true; }
   try {
     const st = await pushState();
     if (!st.supported) { say('المتصفح ده مش بيدعم إشعارات الشاشة، جرّب Chrome وثبّت زرعة على الشاشة الرئيسية.'); return false; }
@@ -1543,7 +1545,8 @@ function notifPrefsUI(container) {
   container.querySelector('#np-test').onclick = () => { unlockAudio(); playChime('notif'); };
   const pushBtn = container.querySelector('#np-push');
   const pushStatus = container.querySelector('#np-push-status');
-  pushState().then(st => {
+  if (IN_APP) { pushBtn.textContent = '📲 إشعارات الشاشة شغالة من التطبيق ✓'; pushStatus.textContent = 'إشعارات الشاشة شغالة من التطبيق، هتوصلك من فوق حتى والتطبيق مقفول.'; }
+  else pushState().then(st => {
     if (!st.supported) pushStatus.textContent = 'المتصفح ده مش بيدعم إشعارات الشاشة، جرّب Chrome.';
     else if (st.subscribed && st.permission === 'granted') { pushBtn.textContent = '📲 إشعارات الشاشة مفعّلة ✓ (ابعت تجريبي)'; }
   }).catch(() => {});
@@ -1569,7 +1572,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=11').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=12').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
