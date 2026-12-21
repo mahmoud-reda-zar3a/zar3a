@@ -1555,6 +1555,7 @@ SECTIONS.friends = async function (opts) {
     <div class="flex"><input id="fr-q" placeholder="ابحث باليوزر أو الاسم" style="flex:2">
     <button class="btn small" id="fr-go">ابحث</button></div>
     <div id="fr-results"></div></div>
+    <div id="fr-nearby"></div>
     <div id="fr-list"></div>
     <div id="fr-sugg"></div>
     <div id="fr-chat"></div>`);
@@ -1652,6 +1653,84 @@ SECTIONS.friends = async function (opts) {
     } catch (e) {
       if (reset || !suggLoaded) box.innerHTML =
         `<div class="card"><h2>✨ اقتراحات أصدقاء</h2><p class="muted">مش قادر أجيب الاقتراحات دلوقتي، جرّب تاني.</p></div>`;
+    }
+  };
+
+  // من قريب مني: موقع تقريبي اختياري، مسافة بالكيلومتر بس
+  const loadNearby = async () => {
+    const box = $('#fr-nearby'); if (!box) return;
+    const distLabel = km => km < 1 ? 'أقل من 1 كم منك' : 'على بعد ' + km.toLocaleString('ar-EG') + ' كم منك';
+    const card = u => {
+      const meta = [u.specialisation, u.governorate].filter(Boolean).join(' • ');
+      const btn = u.status === 'friend'
+        ? `<button class="btn small" data-near-chat="${esc(u.username)}" data-near-name="${esc(u.name)}">💬 شات</button>`
+        : u.status === 'pending_sent' ? '<button class="btn ghost small" disabled>اتبعت ✓ في الانتظار</button>'
+        : u.status === 'pending_received'
+          ? `<span><button class="btn small" data-near-acc="${esc(u.username)}">اقبل</button>
+             <button class="btn ghost small" data-near-rej="${esc(u.username)}">ارفض</button></span>`
+          : `<button class="btn small" data-near-add="${esc(u.username)}">➕ ابعت طلب صداقة</button>`;
+      return `<div class="conv" style="cursor:default">
+        ${profileLink(u, `<span class="conv-ava">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : '👤'}</span>`)}
+        <span class="conv-main">
+          <span class="conv-top">${profileLink(u, `<b>${esc(u.name)}${founderBadge(u)}</b>`)}<span class="muted">@${esc(u.username)}</span></span>
+          <span class="conv-prev">📍 ${distLabel(u.distanceKm)}</span>
+          ${meta ? `<span class="conv-prev">${esc(meta)}</span>` : ''}
+        </span>${btn}</div>`;
+    };
+    const bind = () => {
+      bindProfileLinks(box);
+      box.querySelectorAll('[data-near-add]').forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        try { await api('/api/friends/request', { method:'POST', body:{ username:b.dataset.nearAdd } });
+          b.textContent = 'اتبعت ✓ في الانتظار'; b.className = 'btn ghost small'; }
+        catch (e) { b.disabled = false; alert(e.message); }
+      });
+      box.querySelectorAll('[data-near-chat]').forEach(b => b.onclick = () => openChat(b.dataset.nearChat, b.dataset.nearName));
+      const respond = accept => async b => {
+        try { await api('/api/friends/respond', { method:'POST', body:{ username:b.dataset.nearAcc || b.dataset.nearRej, accept } });
+          renderList(); loadNearby(); }
+        catch (e) { alert(e.message); }
+      };
+      box.querySelectorAll('[data-near-acc]').forEach(b => b.onclick = () => respond(true)(b));
+      box.querySelectorAll('[data-near-rej]').forEach(b => b.onclick = () => respond(false)(b));
+      const share = async () => {
+        if (!navigator.geolocation) { alert('المتصفح ده مش بيدعم تحديد الموقع، جرّب من تطبيق زرعة أو Chrome.'); return; }
+        const btn = $('#near-share'); if (btn) { btn.disabled = true; btn.textContent = 'بيحدد موقعك…'; }
+        navigator.geolocation.getCurrentPosition(async pos => {
+          try { await api('/api/friends/nearby/location', { method:'POST',
+            body:{ lat: pos.coords.latitude, lon: pos.coords.longitude } }); loadNearby(); }
+          catch (e) { alert(e.message); loadNearby(); }
+        }, () => { alert('مش قادر أحدد موقعك. اسمح بالموقع لزرعة من إعدادات الموبايل وجرّب تاني.'); loadNearby(); },
+        { timeout: 15000, maximumAge: 300000 });
+      };
+      const sh = $('#near-share'); if (sh) sh.onclick = () => {
+        if (confirm('هنشارك موقعك التقريبي (حوالي كيلومتر) عشان نجيبلك أقرب مستخدمي زرعة ليك.\nمحدش هيشوف مكانك بالظبط ولا رقم موبايلك، بس المسافة بالكيلومتر.\nوتقدر تقفلها وتمسح موقعك في أي وقت.')) share();
+      };
+      const upd = $('#near-update'); if (upd) upd.onclick = share;
+      const off = $('#near-off'); if (off) off.onclick = async () => {
+        if (!confirm('تقفل «من قريب مني» وتمسح موقعك التقريبي من عندنا؟')) return;
+        try { await api('/api/friends/nearby/off', { method:'POST', body:{} }); loadNearby(); }
+        catch (e) { alert(e.message); }
+      };
+    };
+    try {
+      const d = await api('/api/friends/nearby');
+      if (!d.enabled) {
+        box.innerHTML = `<div class="card"><h2>📍 من قريب مني</h2>
+          <p class="muted">فعّل مشاركة موقعك التقريبي وهنرتبلك مستخدمي زرعة من الأقرب ليك. محدش هيشوف مكانك بالظبط ولا رقمك، بس المسافة بالكيلومتر، وتقدر تقفلها وتمسح موقعك في أي وقت.</p>
+          <button class="btn gold" id="near-share" style="width:100%">📍 فعّل «من قريب مني»</button></div>`;
+      } else {
+        box.innerHTML = `<div class="card"><h2>📍 من قريب مني</h2>
+          <p class="muted">أقرب مستخدمي زرعة ليك الأول، والمسافة تقريبية.</p>
+          ${d.users.length ? d.users.map(card).join('') :
+            '<p class="muted">لسه مفيش حد مفعّل «من قريب مني» غيرك، ادعي زمايلك يفعّلوها 🌱</p>'}
+          <div class="flex" style="margin-top:10px">
+            <button class="btn ghost small" id="near-update">حدّث موقعي</button>
+            <button class="btn ghost small" id="near-off">اقفل وامسح موقعي</button></div></div>`;
+      }
+      bind();
+    } catch (e) {
+      box.innerHTML = `<div class="card"><h2>📍 من قريب مني</h2><p class="muted">مش قادر أجيب القريبين دلوقتي، جرّب تاني.</p></div>`;
     }
   };
   async function openChat(username, peerName) {
@@ -1914,7 +1993,7 @@ SECTIONS.friends = async function (opts) {
     });
   };
   if (chatOnly) openChat(opts.openUsername, opts.openName || '');
-  else { renderList(); loadSugg(true); }
+  else { renderList(); loadNearby(); loadSugg(true); }
 };
 
 // الرسايل — Messenger-style inbox
@@ -2627,7 +2706,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=33').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=34').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
