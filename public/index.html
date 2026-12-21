@@ -8,15 +8,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='50';
+  var V='51';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=50(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','50'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=51(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','51'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=50">
+<link rel="manifest" href="/manifest.json?v=51">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -568,6 +568,55 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
 .houka-hint{flex:0 0 auto;text-align:center;font-size:.72rem;color:#9aa08d;margin:0;padding:0 16px calc(7px + env(safe-area-inset-bottom));background:#f6f1e7}
 @media(max-width:420px){.houka-shell .msg{max-width:86%}.houka-ava{width:48px;height:48px;flex-basis:48px}.houka-name{font-size:1.35rem}.houka-send{width:52px;height:52px;flex-basis:52px}}
 
+
+/* v51: مكالمات ألطف — أيقونات ناعمة، صورة، حلقات نابضة، تدرج أنيق */
+.call-head-btn{width:42px!important;height:42px!important;flex-basis:42px!important;border-radius:50%!important;box-shadow:0 5px 14px rgba(20,83,47,.13),inset 0 1px 0 rgba(255,255,255,.9);transition:transform .15s,box-shadow .15s}
+.call-head-btn .ic{width:22px;height:22px;stroke-width:2}
+.call-head-btn.voice{background:linear-gradient(145deg,#eef9ef,#cdeed6)!important;border-color:#a9d6b8!important;color:#176b3a!important}
+.call-head-btn.video{background:linear-gradient(145deg,#eef5ff,#d7e8ff)!important;border-color:#b9d2f7!important;color:#2b5ea7!important}
+.call-head-btn:active{transform:scale(.9)}
+.profile-call-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;border-radius:999px!important}
+.profile-call-btn .call-action-ic{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.profile-call-btn.voice .call-action-ic{background:linear-gradient(145deg,#eef9ef,#cdeed6);color:#176b3a}
+.profile-call-btn.video .call-action-ic{background:linear-gradient(145deg,#eef5ff,#d7e8ff);color:#2b5ea7}
+.call-overlay{background:radial-gradient(circle at 50% 28%,rgba(217,162,40,.28),transparent 34%),radial-gradient(circle at 12% 88%,rgba(70,180,110,.28),transparent 38%),linear-gradient(165deg,#1d6b3f 0%,#14532F 48%,#082d1a 100%);overflow:hidden}
+.call-glow{position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none;opacity:.55}
+.call-glow-a{width:300px;height:300px;top:-130px;inset-inline-start:-90px;background:radial-gradient(circle,rgba(255,233,168,.35),transparent 68%)}
+.call-glow-b{width:360px;height:360px;bottom:-180px;inset-inline-end:-120px;background:radial-gradient(circle,rgba(96,205,140,.3),transparent 68%)}
+#call-avatar-wrap{position:relative;z-index:1;width:176px;height:176px;display:grid;place-items:center;margin-bottom:4px}
+.call-overlay #call-avatar{position:relative;width:142px;height:142px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,rgba(255,253,246,.24),rgba(255,255,255,.08));border:3px solid rgba(255,233,168,.9);box-shadow:0 18px 45px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.45);color:#ffe9a8;font-family:"Aref Ruqaa",serif;font-size:4.4rem;font-weight:700}
+.call-overlay #call-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.call-ring{position:absolute;inset:8px;border-radius:50%;border:2px solid rgba(255,233,168,.55);opacity:0;pointer-events:none}
+.call-overlay.ringing .call-ring{animation:callPulse 2.4s ease-out infinite}
+.call-overlay.ringing .ring-2{animation-delay:.8s}.call-overlay.ringing .ring-3{animation-delay:1.6s}
+@keyframes callPulse{0%{transform:scale(.82);opacity:.75}75%,100%{transform:scale(1.22);opacity:0}}
+#call-kind-badge{position:absolute;bottom:12px;inset-inline-end:12px;width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#ffe9a8,#d9a228);color:#14532F;border:3px solid #14532F;box-shadow:0 8px 20px rgba(0,0,0,.28);z-index:2}
+#call-kind-badge .ic{width:21px;height:21px;stroke-width:2.1}
+.call-info{background:rgba(6,38,22,.42)!important;border:1px solid rgba(255,233,168,.22);border-radius:22px!important;padding:12px 24px!important;backdrop-filter:blur(8px);box-shadow:0 12px 30px rgba(0,0,0,.2);max-width:min(92vw,520px)}
+.call-info b{font-family:"Aref Ruqaa",serif;font-size:1.55rem;line-height:1.5}
+.call-controls{gap:22px!important;margin-top:8px}
+.call-ctl{width:64px!important;height:64px!important;flex-basis:64px!important;border-width:2px;box-shadow:0 12px 26px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.75);transition:transform .15s,box-shadow .15s}
+.call-ctl .ic{width:28px;height:28px;stroke-width:2}
+.call-ctl:active{transform:scale(.9)}
+.call-overlay .ib-cream{background:linear-gradient(145deg,#fffdf6,#f1ead6);color:#14532F;border-color:rgba(255,233,168,.75)}
+.call-overlay .ib-blue{background:linear-gradient(145deg,#eef5ff,#cfe2ff);color:#2b5ea7;border-color:#b9d2f7}
+.ib-end{background:linear-gradient(145deg,#e0524d,#b3261e)!important;color:#fff!important;border-color:#ffb4ab!important}
+.ib-accept{background:linear-gradient(145deg,#43c46f,#178a45)!important;color:#fff!important;border-color:#a9e6bb!important}
+.ib-reject{background:linear-gradient(145deg,#e0524d,#b3261e)!important;color:#fff!important;border-color:#ffb4ab!important}
+.ib-reject .ic{transform:rotate(135deg)}
+.call-incoming{background:linear-gradient(150deg,#fffdf6,#f3f8ec)!important;border:2px solid rgba(217,162,40,.75)!important;border-radius:26px!important;padding:16px 18px!important;box-shadow:0 20px 55px rgba(8,45,26,.35)!important}
+.incoming-main{display:flex;align-items:center;gap:14px}
+.incoming-avatar-wrap{position:relative;width:76px;height:76px;flex:0 0 76px;display:grid;place-items:center}
+.incoming-ring{position:absolute;inset:2px;border-radius:50%;border:2px solid rgba(23,138,69,.5);animation:callPulse 1.8s ease-out infinite}
+.incoming-avatar{width:64px;height:64px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#e7f4ea,#fdf3d7);border:3px solid var(--gold);color:var(--green);font-family:"Aref Ruqaa",serif;font-size:1.9rem;font-weight:700;box-shadow:0 9px 22px rgba(20,83,47,.2)}
+.incoming-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.incoming-kind{position:absolute;bottom:0;inset-inline-end:0;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#43c46f,#178a45);color:#fff;border:2px solid #fffdf6}
+.incoming-copy{display:flex;flex-direction:column;min-width:0;line-height:1.45}
+.incoming-copy small{color:#178a45;font-weight:900}.incoming-copy b{font-size:1.18rem;color:var(--green);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.incoming-copy span{color:var(--muted);font-size:.85rem}
+.incoming-actions{display:flex;justify-content:center;gap:54px;margin-top:14px}
+.incoming-actions .call-btn-wrap{color:var(--green)}
+@media(prefers-reduced-motion:reduce){.call-overlay.ringing .call-ring,.incoming-ring{animation:none}}
 </style>
 </head>
 <body>
@@ -676,7 +725,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=50"></script>
-<script src="/app.js?v=50"></script>
+<script src="/data.js?v=51"></script>
+<script src="/app.js?v=51"></script>
 </body>
 </html>

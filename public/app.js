@@ -157,8 +157,8 @@ async function geocodeEgyptCity(city) {
 let chatToken = 0, chatPollTimer = null;
 // ---------- أيقونات SVG شيك (بدل الإيموجي في الشات والمكالمات) ----------
 const ICON_PATHS = {
-  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
-  video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+  phone: '<path d="M6.8 3.4c.7-.2 1.5.2 1.8.9l1.1 2.5c.3.7.1 1.5-.4 2L7.9 10.2a13.6 13.6 0 0 0 5.9 5.9l1.4-1.4c.5-.5 1.3-.7 2-.4l2.5 1.1c.7.3 1.1 1.1.9 1.8l-.6 2.2c-.2.7-.9 1.2-1.6 1.1C10.5 20 4 13.5 3.5 5.6c-.1-.7.4-1.4 1.1-1.6l2.2-.6z"/><path d="M15.2 3.2a6.2 6.2 0 0 1 5.6 5.6"/><path d="M15.2 6.4a3.1 3.1 0 0 1 2.4 2.4"/>',
+  video: '<rect x="2.5" y="6" width="13" height="12" rx="4"/><path d="M15.5 10.4 20 7.6a1.6 1.6 0 0 1 2.4 1.4v6a1.6 1.6 0 0 1-2.4 1.4l-4.5-2.8z"/><circle cx="7" cy="10" r=".7" fill="currentColor" stroke="none"/>',
   mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
   micOff: '<line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
   camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
@@ -369,8 +369,8 @@ async function openUserProfile(username) {
     u.status === 'friend' ? `<button class="btn profile-main-action" id="pf-msg">💬 رسالة</button>
       <div class="profile-action-grid">
         <button class="btn ghost" id="pf-heart">❤️ قلب</button>
-        <button class="btn ghost" id="pf-call">${icon('phone','sm')} مكالمة</button>
-        <button class="btn ghost" id="pf-video">${icon('video','sm')} فيديو</button>
+        <button class="btn ghost profile-call-btn voice" id="pf-call"><span class="call-action-ic">${icon('phone','sm')}</span> مكالمة</button>
+        <button class="btn ghost profile-call-btn video" id="pf-video"><span class="call-action-ic">${icon('video','sm')}</span> فيديو</button>
         <button class="btn ghost profile-danger" id="pf-unfriend">إلغاء الصداقة</button>
       </div>`
     : u.status === 'pending_received' ? `<button class="btn profile-main-action" id="pf-acc">اقبل طلب الصداقة</button>
@@ -436,8 +436,8 @@ async function openUserProfile(username) {
   ov.querySelectorAll('[data-mutual]').forEach(b => b.onclick = () => openUserProfile(b.dataset.mutual));
   const on = (id, fn) => { const b = ov.querySelector('#' + id); if (b) b.onclick = fn; };
   on('pf-msg', () => { close(); SECTIONS.friends({ openUsername: u.username, openName: u.name }); });
-  on('pf-call', () => { close(); startCall(u.username, false, u.name); });
-  on('pf-video', () => { close(); startCall(u.username, true, u.name); });
+  on('pf-call', () => { close(); startCall(u.username, false, u.name, u.photo); });
+  on('pf-video', () => { close(); startCall(u.username, true, u.name, u.photo); });
   on('pf-me', () => { close(); SECTIONS.account(); });
   on('pf-heart', async e => { try { await api('/api/friends/heart', { method:'POST', body:{ username:u.username } });
     e.currentTarget.textContent = '💖 اتبعت القلب'; } catch (err) { toast(err.message); } });
@@ -485,7 +485,7 @@ $('#auth-go').onclick = async () => {
     ME = d.user; enterApp();
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
 };
-async function doLogout() { if (callState) await endCall(true); hideIncoming(); await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; show('auth'); }
+async function doLogout() { stopRinging(); if (callState) await endCall(true); hideIncoming(); await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; show('auth'); }
 function paintAvatar() {
   $('#head-account').innerHTML = ME && ME.photo ? `<img src="${ME.photo}" alt="حسابي">` : '👤';
 }
@@ -2519,7 +2519,7 @@ let callState = null;      // {id, peer, peerName, video, pc, stream, pendingIce
 const pendingCallSignals = new Map(); // callId -> signals that arrived before accept (ICE!) — never drop them
 let callPollBusy = false;
 let incomingCall = null;   // {id, peer:{username,name}, video, offer}
-let callPollSince = 0, callPollTimer = null, ringTimer = null;
+let callPollSince = 0, callPollTimer = null, ringTimer = null, ringTimeout = null, ringNodes = [], ringKind = null;
 const processedSignals = new Set();
 
 function callEls() {
@@ -2528,22 +2528,23 @@ function callEls() {
     ov = document.createElement('div');
     ov.id = 'call-overlay'; ov.className = 'call-overlay'; ov.style.display = 'none';
     ov.innerHTML = `<video id="call-remote" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
-      <div id="call-avatar"></div>
+      <div class="call-glow call-glow-a"></div><div class="call-glow call-glow-b"></div>
+      <div id="call-avatar-wrap"><span class="call-ring ring-1"></span><span class="call-ring ring-2"></span><span class="call-ring ring-3"></span><div id="call-avatar"></div><span id="call-kind-badge"></span></div>
       <div id="call-tap" style="display:none;position:relative;z-index:3"><button class="btn gold" id="call-tap-btn" style="display:inline-flex;align-items:center;gap:8px">${icon('play','sm')}<span>دوس عشان تشوف وتسمع اللي بيكلمك</span></button></div>
       <video id="call-local" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
       <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div></div>
       <div class="call-controls">
-        <span class="call-btn-wrap"><button class="icon-btn ib-cream" id="call-mute" title="كتم الصوت" aria-label="كتم الصوت">${icon('micOff')}</button><span id="call-mute-label">كتم</span></span>
-        <span class="call-btn-wrap" id="call-cam-wrap"><button class="icon-btn ib-blue" id="call-cam" title="الكاميرا" aria-label="الكاميرا">${icon('camera')}</button><span id="call-cam-label">الكاميرا</span></span>
-        <span class="call-btn-wrap"><button class="icon-btn ib-end" id="call-end" title="إنهاء المكالمة" aria-label="إنهاء المكالمة">${icon('phone')}</button><span>إنهاء</span></span>
+        <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-cream" id="call-mute" title="كتم الصوت" aria-label="كتم الصوت">${icon('micOff')}</button><span id="call-mute-label">كتم</span></span>
+        <span class="call-btn-wrap" id="call-cam-wrap"><button class="icon-btn call-ctl ib-blue" id="call-cam" title="الكاميرا" aria-label="الكاميرا">${icon('camera')}</button><span id="call-cam-label">الكاميرا</span></span>
+        <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-end" id="call-end" title="إنهاء المكالمة" aria-label="إنهاء المكالمة">${icon('phone')}</button><span>إنهاء</span></span>
       </div>`;
     document.body.appendChild(ov);
     ov.querySelector('#call-end').onclick = () => endCall(true);
     ov.querySelector('#call-tap-btn').onclick = () => playRemote(true);
     ov.querySelector('#call-remote').addEventListener('playing', () => {
       const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'none';
-      const av = document.getElementById('call-avatar'); if (av && callState && callState.video) av.style.display = 'none';
-      if (callState) { callState.connected = true; setCallStatus('متصل ✅'); }
+      const av = document.getElementById('call-avatar-wrap'); if (av && callState && callState.video) av.style.display = 'none';
+      if (callState) markCallConnected();
     });
     ov.querySelector('#call-mute').onclick = e => {
       if (!callState || !callState.stream) return;
@@ -2565,23 +2566,42 @@ function callEls() {
   return { ov, bn };
 }
 function setCallStatus(t) { const el = document.getElementById('call-status'); if (el) el.textContent = t; }
-function showCallUI(title, status, video) {
+function setCallAvatar(name, photo, video) {
+  const av = document.getElementById('call-avatar');
+  const badge = document.getElementById('call-kind-badge');
+  if (!av) return;
+  const initial = esc(String(name || '؟').trim().charAt(0) || '؟');
+  av.innerHTML = photo ? `<img src="${esc(photo)}" alt="صورة ${esc(name || '')}">` : `<span class="call-avatar-initial">${initial}</span>`;
+  av.classList.toggle('has-photo', !!photo);
+  if (badge) badge.innerHTML = icon(video ? 'video' : 'phone', 'sm');
+}
+function showCallUI(title, status, video, photo) {
   const { ov } = callEls();
   ov.style.display = 'flex';
+  ov.classList.toggle('is-video', !!video);
+  ov.classList.add('ringing');
   ov.querySelector('#call-title').textContent = title;
   ov.querySelector('#call-status').textContent = status;
-  ov.querySelector('#call-avatar').style.display = video ? 'none' : 'flex';
-  ov.querySelector('#call-avatar').innerHTML = icon(video ? 'video' : 'phone');
+  const wrap = ov.querySelector('#call-avatar-wrap');
+  wrap.style.display = 'grid';
+  setCallAvatar(title, photo || (callState && callState.peerPhoto) || '', video);
   ov.querySelector('#call-local').style.display = video ? 'block' : 'none';
   ov.querySelector('#call-cam-wrap').style.display = video ? '' : 'none';
   const rv = ov.querySelector('#call-remote');
-  rv.removeAttribute('controls'); rv.controls = false; rv.muted = true; // muted first so autoplay is allowed; unmuted in playRemote
-  if (!callState || !callState.remoteStream) rv.style.visibility = 'hidden'; // no grey box / giant play icon before the track arrives
+  rv.removeAttribute('controls'); rv.controls = false; rv.muted = true;
+  if (!callState || !callState.remoteStream) rv.style.visibility = 'hidden';
   const tap = ov.querySelector('#call-tap'); if (tap) tap.style.display = 'none';
   ov.querySelector('#call-mute').innerHTML = icon('micOff');
   ov.querySelector('#call-cam').innerHTML = icon('camera');
   const ml = ov.querySelector('#call-mute-label'); if (ml) ml.textContent = 'كتم';
   const cl = ov.querySelector('#call-cam-label'); if (cl) cl.textContent = 'الكاميرا';
+}
+function markCallConnected() {
+  stopRinging();
+  const ov = document.getElementById('call-overlay');
+  if (ov) ov.classList.remove('ringing');
+  if (callState) callState.connected = true;
+  setCallStatus('متصل ✅');
 }
 function playRemote(fromTap) {
   const v = document.getElementById('call-remote'); if (!v || !v.srcObject) return;
@@ -2597,31 +2617,69 @@ function playRemote(fromTap) {
     if (fromTap) { v.muted = false; const p3 = v.play(); if (p3 && p3.catch) p3.catch(() => {}); }
   }); else ok();
 }
-function ringBeep() {
-  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+function playRingTone(freq, at, dur, gainPeak, type) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(freq, at);
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(gainPeak, at + 0.035);
+  g.gain.setValueAtTime(gainPeak, Math.max(at + 0.04, at + dur - 0.09));
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(audioCtx.destination);
+  ringNodes.push(o);
+  o.onended = () => { ringNodes = ringNodes.filter(x => x !== o); };
+  o.start(at); o.stop(at + dur + 0.03);
+}
+function ringBeep(kind) {
+  const mode = kind || ringKind || 'incoming';
+  if (navigator.vibrate) navigator.vibrate(mode === 'incoming' ? [420, 180, 420, 180, 650] : [180, 700, 180]);
   unlockAudio().then(() => {
-    if (!audioCtx || audioCtx.state !== 'running') return;
-    [0, 0.35].forEach(off => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.value = 880;
-      const t = audioCtx.currentTime + off;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.2, t + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.3);
-    });
+    if (!audioCtx || audioCtx.state !== 'running' || !ringKind) return;
+    const t = audioCtx.currentTime + 0.03;
+    if (mode === 'incoming') {
+      // جرس لطيف: نغمتين دافيتين مع هارموني خفيف، مش صفارة مزعجة
+      [659.25, 880, 659.25].forEach((f, i) => {
+        playRingTone(f, t + i * 0.34, 0.34, 0.16, 'sine');
+        playRingTone(f * 2, t + i * 0.34, 0.22, 0.035, 'triangle');
+      });
+    } else {
+      // رنة صادر كلاسيكية ناعمة 440+480 لمدة ثانية
+      playRingTone(440, t, 1.0, 0.075, 'sine');
+      playRingTone(480, t, 1.0, 0.075, 'sine');
+    }
   }).catch(() => {});
 }
-function stopRinging() { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } }
+function startRinging(kind, onTimeout) {
+  stopRinging();
+  ringKind = kind;
+  ringBeep(kind);
+  ringTimer = setInterval(() => ringBeep(kind), kind === 'incoming' ? 2400 : 3000);
+  ringTimeout = setTimeout(() => {
+    stopRinging();
+    if (onTimeout) onTimeout();
+  }, 60000);
+}
+function stopRinging() {
+  if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
+  if (ringTimeout) { clearTimeout(ringTimeout); ringTimeout = null; }
+  ringKind = null;
+  for (const o of ringNodes.splice(0)) { try { o.stop(); } catch (e) {} try { o.disconnect(); } catch (e) {} }
+  if (navigator.vibrate) navigator.vibrate(0);
+}
 function hideIncoming() { stopRinging(); incomingCall = null; const { bn } = callEls(); bn.style.display = 'none'; }
 function showIncoming(call) {
   incomingCall = call;
   const { bn } = callEls();
-  bn.innerHTML = `<div><span class="incoming-ic ${call.video ? 'ib-blue' : 'ib-green'}">${icon(call.video ? 'video' : 'phone')}</span>${call.video ? 'مكالمة فيديو' : 'مكالمة صوت'} من <b>${esc(call.peer ? call.peer.name : '')}</b>
-    <span class="muted">@${esc(call.peer ? call.peer.username : '')}</span></div>
-    <div class="flex" style="margin-top:8px">
-      <button class="btn small" id="call-accept" style="display:inline-flex;align-items:center;justify-content:center;gap:7px">${icon('phone','sm')}<span>رد</span></button>
-      <button class="btn small" id="call-reject" style="background:#b3261e;display:inline-flex;align-items:center;justify-content:center;gap:7px">${icon('phone','sm')}<span>ارفض</span></button>
+  const peer = call.peer || {};
+  const initial = esc(String(peer.name || peer.username || '؟').trim().charAt(0) || '؟');
+  bn.className = 'call-incoming ringing ' + (call.video ? 'is-video' : 'is-voice');
+  bn.innerHTML = `<div class="incoming-main">
+      <span class="incoming-avatar-wrap"><span class="incoming-ring"></span><span class="incoming-avatar">${peer.photo ? `<img src="${esc(peer.photo)}" alt="صورة ${esc(peer.name || '')}">` : `<span>${initial}</span>`}</span><span class="incoming-kind">${icon(call.video ? 'video' : 'phone', 'sm')}</span></span>
+      <span class="incoming-copy"><small>${call.video ? 'مكالمة فيديو واردة' : 'مكالمة صوت واردة'}</small><b>${esc(peer.name || peer.username || '')}</b><span dir="ltr">@${esc(peer.username || '')}</span></span>
+    </div>
+    <div class="incoming-actions">
+      <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-reject" id="call-reject" title="ارفض" aria-label="ارفض المكالمة">${icon('phone')}</button><span>ارفض</span></span>
+      <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-accept" id="call-accept" title="رد" aria-label="رد على المكالمة">${icon(call.video ? 'video' : 'phone')}</button><span>رد</span></span>
     </div>`;
   bn.style.display = 'block';
   bn.querySelector('#call-accept').onclick = acceptCall;
@@ -2629,7 +2687,7 @@ function showIncoming(call) {
     const id = incomingCall && incomingCall.id; hideIncoming();
     if (id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'reject' } }).catch(() => {});
   };
-  stopRinging(); ringBeep(); ringTimer = setInterval(ringBeep, 2000);
+  startRinging('incoming', () => { if (incomingCall && incomingCall.id === call.id) hideIncoming(); });
 }
 async function getCallMedia(video) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
@@ -2671,9 +2729,9 @@ function makePeer() {
       playRemote(false);
     }
     if (e.track && e.track.kind === 'video') {
-      const av = document.getElementById('call-avatar'); if (av) av.style.display = 'none';
+      const av = document.getElementById('call-avatar-wrap'); if (av) av.style.display = 'none';
     }
-    callState.connected = true; setCallStatus('متصل ✅');
+    markCallConnected();
   };
   pc.onicecandidate = e => {
     if (!e.candidate || !callState) return;
@@ -2683,7 +2741,7 @@ function makePeer() {
   pc.oniceconnectionstatechange = () => {
     if (!callState || callState.pc !== pc) return;
     if (['connected', 'completed'].includes(pc.iceConnectionState)) {
-      callState.connected = true; setCallStatus('متصل ✅'); playRemote(false);
+      markCallConnected(); playRemote(false);
     } else if (pc.iceConnectionState === 'disconnected') {
       setCallStatus('الاتصال بيقطع… بنحاول نوصل تاني');
       clearTimeout(callState.restartTimer);
@@ -2695,7 +2753,7 @@ function makePeer() {
   };
   pc.onconnectionstatechange = () => {
     if (!callState || callState.pc !== pc) return;
-    if (pc.connectionState === 'connected') { callState.connected = true; setCallStatus('متصل ✅'); playRemote(false); }
+    if (pc.connectionState === 'connected') { markCallConnected(); playRemote(false); }
     else if (pc.connectionState === 'connecting' && !callState.connected) setCallStatus('بيتصل…');
     else if (pc.connectionState === 'failed') { setCallStatus('بنحاول نوصل تاني…'); iceRestart(); }
     else if (pc.connectionState === 'disconnected') setCallStatus('الاتصال بيقطع…');
@@ -2745,6 +2803,7 @@ async function drainPendingSignals(callId) {
   for (const sig of queued) await handleCallSignal({ id: callId }, sig, true);
 }
 function cleanupCall(statusMsg) {
+  stopRinging();
   if (callState) {
     clearTimeout(callState.restartTimer);
     if (callState.id) pendingCallSignals.delete(callState.id);
@@ -2753,6 +2812,7 @@ function cleanupCall(statusMsg) {
     callState = null;
   }
   const { ov } = callEls();
+  ov.classList.remove('ringing');
   const remote = ov.querySelector('#call-remote'), local = ov.querySelector('#call-local');
   if (remote) { remote.srcObject = null; remote.style.visibility = 'hidden'; }
   const tap = ov.querySelector('#call-tap'); if (tap) tap.style.display = 'none';
@@ -2765,12 +2825,17 @@ async function endCall(notifyPeer) {
   cleanupCall('المكالمة خلصت');
   if (notifyPeer && id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'end' } }).catch(() => {});
 }
-async function startCall(username, video, peerName) {
+async function startCall(username, video, peerName, peerPhoto) {
   if (callState) { toast('في مكالمة شغالة أصلًا'); return; }
   let stream;
   try { stream = await getCallMedia(video); } catch (e) { if (e.message !== 'المكالمة اتلغت') toast(e.message); return; }
-  callState = { id: null, peer: username, peerName: peerName || username, video, pc: null, stream, pendingIce: [], localIce: [], isCaller: true, polite: String((ME && ME.username) || '') < String(username), makingOffer: false, remoteStream: null, connected: false };
-  showCallUI(callState.peerName, 'بيرن… (المكالمة بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة)', video);
+  callState = { id: null, peer: username, peerName: peerName || username, peerPhoto: peerPhoto || '', video, pc: null, stream, pendingIce: [], localIce: [], isCaller: true, polite: String((ME && ME.username) || '') < String(username), makingOffer: false, remoteStream: null, connected: false };
+  showCallUI(callState.peerName, 'بيرن… (المكالمة بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة)', video, callState.peerPhoto);
+  startRinging('outgoing', () => { if (callState && callState.isCaller && !callState.connected) cleanupCall('مفيش رد'); });
+  if (!callState.peerPhoto) api('/api/users/' + encodeURIComponent(username) + '/profile').then(d => {
+    const pr = d.profile || {};
+    if (callState && callState.peer === username && pr.photo) { callState.peerPhoto = pr.photo; setCallAvatar(callState.peerName, pr.photo, video); }
+  }).catch(() => {});
   const lv1 = document.getElementById('call-local'); lv1.srcObject = stream; lv1.play().catch(() => {});
   try {
     callState.pc = makePeer();
@@ -2797,8 +2862,8 @@ async function acceptCall() {
     api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject' } }).catch(() => {});
     return;
   }
-  callState = { id: call.id, peer: call.peer && call.peer.username, peerName: call.peer ? call.peer.name : '', video: call.video, pc: null, stream, pendingIce: [], localIce: [], isCaller: false, polite: String((ME && ME.username) || '') < String(call.peer && call.peer.username || ''), makingOffer: false, remoteStream: null, connected: false };
-  showCallUI(callState.peerName, 'بيتصل…', call.video);
+  callState = { id: call.id, peer: call.peer && call.peer.username, peerName: call.peer ? call.peer.name : '', peerPhoto: call.peer ? (call.peer.photo || '') : '', video: call.video, pc: null, stream, pendingIce: [], localIce: [], isCaller: false, polite: String((ME && ME.username) || '') < String(call.peer && call.peer.username || ''), makingOffer: false, remoteStream: null, connected: false };
+  showCallUI(callState.peerName, 'بيتصل…', call.video, callState.peerPhoto);
   const lv2 = document.getElementById('call-local'); lv2.srcObject = stream; lv2.play().catch(() => {});
   try {
     callState.pc = makePeer();
@@ -2832,6 +2897,7 @@ async function handleCallSignal(call, sig, fromQueue) {
     if (sig.type === 'answer' && sig.data) {
       if (callState.pc.signalingState === 'have-local-offer') {
         await callState.pc.setRemoteDescription(sig.data);
+        stopRinging(); document.getElementById('call-overlay')?.classList.remove('ringing');
         setCallStatus('بيتصل…'); await flushIce();
       }
     } else if (sig.type === 'offer' && sig.data) {
@@ -3135,8 +3201,8 @@ SECTIONS.friends = async function (opts) {
         <button class="chat-plain-btn" id="ch-back" title="رجوع" aria-label="رجوع">${icon('chevron')}</button>
         ${profileLink({ username, name: peerName || username }, `<span class="chat-peer-ava" id="ch-ava">${peerInitial}</span><span class="chat-peer-main"><span class="chat-peer-name" id="ch-peer-name">${esc(peerName || username)}${founderBadge({ username })}</span><span class="chat-peer-sub" id="ch-peer-sub"><span class="online-dot" id="ch-online-dot" style="display:none"></span><span id="ch-peer-spec">مهندس زراعي</span></span></span>`)}
         <span class="chat-tools">
-          <button class="chat-plain-btn" id="ch-call-audio" title="مكالمة صوت" aria-label="مكالمة صوت">${icon('phone')}</button>
-          <button class="chat-plain-btn" id="ch-call-video" title="مكالمة فيديو" aria-label="مكالمة فيديو">${icon('video')}</button>
+          <button class="chat-plain-btn call-head-btn voice" id="ch-call-audio" title="مكالمة صوت" aria-label="مكالمة صوت">${icon('phone')}</button>
+          <button class="chat-plain-btn call-head-btn video" id="ch-call-video" title="مكالمة فيديو" aria-label="مكالمة فيديو">${icon('video')}</button>
           <button class="chat-plain-btn" id="ch-more" title="خيارات" aria-label="خيارات">${icon('dots')}</button>
         </span></div>
       <div id="ch-msgs"></div><div id="ch-del-sheet"></div>
@@ -3553,8 +3619,8 @@ SECTIONS.friends = async function (opts) {
     };
     $('#ch-send').onclick = send;
     $('#ch-in').onkeydown = e => { if (e.key === 'Enter') send(); };
-    $('#ch-call-audio').onclick = () => startCall(username, false, peerName);
-    $('#ch-call-video').onclick = () => startCall(username, true, peerName);
+    $('#ch-call-audio').onclick = () => startCall(username, false, peerName, peerPhoto);
+    $('#ch-call-video').onclick = () => startCall(username, true, peerName, peerPhoto);
     $('#ch-back').onclick = () => { document.body.classList.remove('chat-open'); SECTIONS.messages(); };
     $('#ch-more').onclick = () => openUserProfile(username);
     $('#ch-quick-cam').onclick = () => $('#ch-cam').click();
@@ -4427,7 +4493,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '50' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '51' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4439,7 +4505,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=50', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=51', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
