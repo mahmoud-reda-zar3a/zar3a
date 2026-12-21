@@ -1220,6 +1220,7 @@ SECTIONS.account = async function () {
     </div>
     <div style="height:12px"></div><button class="btn gold" id="ac-friends" style="width:100%;font-size:1.15rem">👥 أصدقائي${counts.friends ? ' (' + counts.friends + ')' : ''}</button>
     <p class="muted" style="margin-top:6px">شوف أصدقاءك واتكلم معاهم في الشات، وتقدر تلغي أي صداقة في أي وقت.</p>
+    ${ME.isOwner ? '<div id="ac-admin" style="text-align:right;margin-top:14px"></div>' : ''}
     <label style="text-align:right">صورة البروفايل</label>
     <input id="ac-file" type="file" accept="image/*">
     <div class="flex" style="text-align:right"><div><label>الاسم</label><input id="ac-name" value="${esc(ME.name)}"></div>
@@ -1243,6 +1244,27 @@ SECTIONS.account = async function () {
     <div class="card" id="ac-adhan"></div>
     <div class="card"><button class="btn ghost" id="ac-logout">تسجيل الخروج</button></div>`);
   $('#ac-friends').onclick = () => SECTIONS.friends();
+  if (ME.isOwner) (async () => {
+    const box = $('#ac-admin'); if (!box) return;
+    try {
+      const s = await api('/api/admin/stats');
+      box.innerHTML = `<div style="background:var(--cream,#f7f3ea);border:2px solid var(--gold);border-radius:14px;padding:14px">
+        <h3 style="margin:0 0 8px">👑 لوحة صاحب زرعة</h3>
+        <div style="text-align:center"><div style="font-size:2.6rem;font-weight:900;color:var(--green);line-height:1">${s.users}</div>
+        <div class="muted">مستخدم مسجل في زرعة</div></div>
+        <div class="stat-grid">
+          <div><b>${s.plans}</b><span>خطة زراعة</span></div>
+          <div><b>${s.reports}</b><span>تقرير زيارة</span></div>
+          <div><b>${s.friends}</b><span>صداقة</span></div>
+          <div><b>${s.chats}</b><span>رسالة شات</span></div>
+        </div>
+        <h4 style="margin:12px 0 6px">المستخدمين</h4>
+        ${s.list.map(u => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #e5ddc8">
+          <span><b>${esc(u.name)}</b>${u.isOwner ? ' 👑' : ''} <span class="muted" dir="ltr">@${esc(u.username)}</span></span>
+          <span class="muted">${u.joined ? new Date(u.joined).toLocaleDateString('ar-EG') : ''}</span></div>`).join('')}
+      </div>`;
+    } catch (e) { box.innerHTML = ''; }
+  })();
   notifPrefsUI($('#ac-np'));
   adhanUI($('#ac-adhan'));
   let photoData = ME.photo || '';
@@ -1535,7 +1557,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=8').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=9').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
