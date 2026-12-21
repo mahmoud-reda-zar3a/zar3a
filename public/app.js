@@ -2,6 +2,8 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ME = null;
+const IN_APP = /Zar3aApp/.test(navigator.userAgent);
+const permHint = what => IN_APP ? `اسمح لزرعة بـ${what} من إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات، وجرّب تاني` : `اسمح بالإذن من إعدادات المتصفح وجرّب تاني`;
 const SUPPORT_PHONE = '01112506135';
 const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
 const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>🛠️ الدعم عند الأعطال</h2><p>${SUPPORT_TEXT}</p><div class="flex" style="margin-top:10px"><a class="btn small" style="text-decoration:none;text-align:center" href="tel:${SUPPORT_PHONE}">📞 اتصال</a><a class="btn small gold" style="text-decoration:none;text-align:center" href="https://wa.me/201112506135" target="_blank" rel="noopener">💬 واتساب</a></div></div>`;
@@ -140,10 +142,17 @@ async function refreshBadge() {
     }
     lastUnread = d.unread;
   } catch (e) {}
+  try {
+    const m = await api('/api/messages');
+    const mb = $('#msg-badge');
+    if (mb) { mb.textContent = m.totalUnread > 99 ? '99+' : m.totalUnread;
+      mb.style.display = m.totalUnread ? 'flex' : 'none'; }
+  } catch (e) {}
 }
 setInterval(refreshBadge, 30000);
 document.addEventListener('pointerdown', () => unlockAudio(), { once: true });
 $('#bell').onclick = () => SECTIONS.notifications();
+const _mb = $('#head-messages'); if (_mb) _mb.onclick = () => SECTIONS.messages();
 $('#head-account').onclick = () => SECTIONS.account();
 $('#home-notifs').onclick = () => SECTIONS.notifications();
 
@@ -178,6 +187,7 @@ const TILES = [
  ['jobs','💼','توظيف','فرص مهندسين وعمال','#e8eaf6','#283593'],
  ['houka','🤖','حوكا AI','اسأل أي حاجة','#fce4ec','#ad1457'],
  ['friends','👥','الأصدقاء','ابحث واتكلم مع زمايلك','#e0f7fa','#00838f'],
+ ['messages','💬','الرسايل','محادثاتك مع أصدقاءك','#e3f2fd','#1565c0'],
  ['notifications','🔔','الإشعارات','طقس وصلاة وتذكيرات','#fff8e1','#f9a825'],
  ['account','👤','حسابي','بروفايلك وإعداداتك','#efebe9','#5d4037'],
 ];
@@ -240,7 +250,7 @@ $('#gps-go').onclick = () => {
   $('#weather-body').textContent = 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.';
   navigator.geolocation.getCurrentPosition(
     p => fetchWeather(p.coords.latitude, p.coords.longitude, 'موقعك الحالي 📍'),
-    () => { $('#weather-body').textContent = 'ما قدرناش نحدد موقعك. اسمح بالموقع من إعدادات المتصفح أو اكتب اسم المدينة.'; },
+    () => { $('#weather-body').textContent = IN_APP ? 'ما قدرناش نحدد موقعك. اسمح لزرعة بالموقع من إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات، أو اكتب اسم المدينة.' : 'ما قدرناش نحدد موقعك. اسمح بالموقع من إعدادات المتصفح أو اكتب اسم المدينة.'; },
     { timeout: 10000 });
 };
 
@@ -1048,13 +1058,13 @@ async function getCallMedia(video) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
     throw new Error('المتصفح ده مش بيدعم المكالمات، جرّب Chrome على الموبايل');
   if (!confirm(video
-    ? 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما المتصفح يسألك 🎥'
-    : 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما المتصفح يسألك 🎤'))
+    ? (IN_APP ? 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما التطبيق يسألك 🎥' : 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما المتصفح يسألك 🎥')
+    : (IN_APP ? 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما التطبيق يسألك 🎤' : 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما المتصفح يسألك 🎤')))
     throw new Error('المكالمة اتلغت');
   try {
     return await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user' } : false });
   } catch (e) {
-    throw new Error('مش قادر أوصل للمايك' + (video ? '/الكاميرا' : '') + '، اسمح بالإذن من إعدادات المتصفح وجرّب تاني');
+    throw new Error('مش قادر أوصل للمايك' + (video ? '/الكاميرا' : '') + '، ' + permHint(video ? 'الكاميرا والمايك' : 'المايك'));
   }
 }
 function makePeer() {
@@ -1185,8 +1195,12 @@ function startCallPolling() {
 
 
 // الأصدقاء
-SECTIONS.friends = async function () {
-  section(`<div class="card"><h2>👥 الأصدقاء</h2>
+SECTIONS.friends = async function (opts) {
+  const chatOnly = !!(opts && opts.openUsername);
+  if (chatOnly) {
+    section(`<button class="btn ghost small" id="msg-back">→ رجوع للرسايل 💬</button><div id="fr-chat"></div>`);
+    $('#msg-back').onclick = () => SECTIONS.messages();
+  } else section(`<div class="card"><h2>👥 الأصدقاء</h2>
     <div class="flex"><input id="fr-q" placeholder="ابحث باليوزر أو الاسم" style="flex:2">
     <button class="btn small" id="fr-go">ابحث</button></div>
     <div id="fr-results"></div></div>
@@ -1339,10 +1353,10 @@ SECTIONS.friends = async function () {
     $('#ch-mic').onclick = async () => {
       if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
       if (!navigator.mediaDevices || !window.MediaRecorder) { err('المتصفح ده مش بيدعم تسجيل الفويس، جرّب Chrome'); return; }
-      if (!confirm('هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما المتصفح يسألك')) return;
+      if (!confirm(IN_APP ? 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما التطبيق يسألك' : 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما المتصفح يسألك')) return;
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-      catch (e) { err('مش قادر أوصل للمايك، اسمح بالإذن من إعدادات المتصفح وجرّب تاني'); return; }
+      catch (e) { err('مش قادر أوصل للمايك، ' + permHint('المايك')); return; }
       const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
         .find(t => MediaRecorder.isTypeSupported(t)) || '';
       recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -1410,7 +1424,7 @@ SECTIONS.friends = async function () {
     }, 3000);
     $('#fr-chat').scrollIntoView({ behavior: 'smooth' });
   }
-  $('#fr-go').onclick = async () => {
+  if (!chatOnly) $('#fr-go').onclick = async () => {
     const d = await api('/api/users?q=' + encodeURIComponent($('#fr-q').value.trim()));
     $('#fr-results').innerHTML = d.users.map(u => `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span></span>
       <button class="btn small" data-add="${esc(u.username)}">ابعت طلب صداقة</button></div>`).join('')
@@ -1420,9 +1434,73 @@ SECTIONS.friends = async function () {
       catch (e) { alert(e.message); }
     });
   };
-  renderList();
+  if (chatOnly) openChat(opts.openUsername, opts.openName || '');
+  else renderList();
 };
 
+// الرسايل — Messenger-style inbox
+SECTIONS.messages = async function () {
+  section(`<div class="card"><div class="chat-head"><h2 style="margin:0">💬 الرسايل</h2>
+    <button class="btn small gold" id="msg-new">✏️ رسالة جديدة</button></div>
+    <div style="height:10px"></div>
+    <input id="msg-q" placeholder="ابحث في المحادثات بالاسم أو اليوزر…">
+    <div id="msg-chooser"></div>
+    <div id="msg-list"><p class="muted" style="margin-top:10px">بنجيب محادثاتك…</p></div></div>`);
+  let convs = [];
+  const when = at => {
+    if (!at) return '';
+    const d = new Date(at), now = new Date();
+    const sameDay = d.toDateString() === now.toDateString();
+    const yest = new Date(now); yest.setDate(now.getDate() - 1);
+    if (sameDay) return new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(d);
+    if (d.toDateString() === yest.toDateString()) return 'امبارح';
+    return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short' }).format(d);
+  };
+  const presence = c => c.online ? '<span class="presence on">🟢 متصل دلوقتي</span>'
+    : c.lastActive ? `<span class="presence">آخر نشاط ${when(c.lastActive)}</span>` : '';
+  const avatar = c => c.photo
+    ? `<span class="conv-ava"><img src="${c.photo}" alt="">${c.online ? '<i class="dot"></i>' : ''}</span>`
+    : `<span class="conv-ava">👤${c.online ? '<i class="dot"></i>' : ''}</span>`;
+  const open = c => SECTIONS.friends({ openUsername: c.username, openName: c.name });
+  const render = () => {
+    const q = ($('#msg-q').value || '').trim().toLowerCase();
+    const list = convs.filter(c => !q || c.name.toLowerCase().includes(q) || c.username.includes(q));
+    $('#msg-list').innerHTML = list.map((c, i) => `
+      <button class="conv${c.unread ? ' unread' : ''}" data-conv="${esc(c.username)}">
+        ${avatar(c)}
+        <span class="conv-main">
+          <span class="conv-top"><b>${esc(c.name)}</b><span class="conv-time">${c.last ? when(c.last.at) : ''}</span></span>
+          <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}
+          <span class="conv-prev">${c.last ? esc((c.last.mine ? 'أنت: ' : '') + c.last.preview) : 'ابدأ الكلام 💬'}</span>
+        </span>
+        ${c.unread ? `<span class="conv-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
+      </button>`).join('')
+      || `<p class="muted" style="margin-top:10px">${convs.length ? 'مفيش محادثة بالاسم ده.' : 'لسه معندكش أصدقاء، ضيف زمايلك من خانة الأصدقاء وابدأوا كلام 💬'}</p>`;
+    document.querySelectorAll('[data-conv]').forEach(b => b.onclick = () => {
+      const c = convs.find(x => x.username === b.dataset.conv); if (c) open(c);
+    });
+  };
+  $('#msg-q').oninput = render;
+  $('#msg-new').onclick = () => {
+    const box = $('#msg-chooser');
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="pending-att"><b>اختار صديق تبعتله رسالة:</b>` +
+      (convs.map(c => `<button class="conv" data-new="${esc(c.username)}">${avatar(c)}
+        <span class="conv-main"><b>${esc(c.name)}</b> <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}</span></button>`).join('')
+       || '<p class="muted">لسه معندكش أصدقاء، ضيفهم من خانة الأصدقاء الأول.</p>') + `</div>`;
+    box.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
+      const c = convs.find(x => x.username === b.dataset.new); if (c) open(c);
+    });
+  };
+  try {
+    const d = await api('/api/messages');
+    convs = d.conversations || [];
+    render();
+    const mb = $('#msg-badge');
+    if (mb) { mb.textContent = d.totalUnread > 99 ? '99+' : d.totalUnread;
+      mb.style.display = d.totalUnread ? 'flex' : 'none'; }
+  } catch (e) { $('#msg-list').innerHTML = `<p class="muted" style="margin-top:10px">${esc(e.message || 'مش قادر أجيب الرسايل دلوقتي')}</p>`; }
+};
 
 // الإشعارات
 SECTIONS.notifications = async function () {
@@ -1500,6 +1578,8 @@ SECTIONS.account = async function () {
     </div>
     <div style="height:12px"></div><button class="btn gold" id="ac-friends" style="width:100%;font-size:1.15rem">👥 أصدقائي${counts.friends ? ' (' + counts.friends + ')' : ''}</button>
     <p class="muted" style="margin-top:6px">شوف أصدقاءك واتكلم معاهم في الشات، وتقدر تلغي أي صداقة في أي وقت.</p>
+    <div style="height:10px"></div><button class="btn" id="ac-messages" style="width:100%;font-size:1.15rem">💬 الرسايل</button>
+    <p class="muted" style="margin-top:6px">محادثاتك مع أصدقاءك والرسايل اللي لسه ما قريتهاش.</p>
     ${ME.isOwner ? '<div id="ac-admin" style="text-align:right;margin-top:14px"></div>' : ''}
     <label style="text-align:right">صورة البروفايل</label>
     <input id="ac-file" type="file" accept="image/*">
@@ -1525,6 +1605,7 @@ SECTIONS.account = async function () {
     ${supportCardHTML()}
     <div class="card"><button class="btn ghost" id="ac-logout">تسجيل الخروج</button></div>`);
   $('#ac-friends').onclick = () => SECTIONS.friends();
+  $('#ac-messages').onclick = () => SECTIONS.messages();
   if (ME.isOwner) (async () => {
     const box = $('#ac-admin'); if (!box) return;
     try {
@@ -1763,7 +1844,6 @@ async function pushState() {
   const sub = await reg.pushManager.getSubscription();
   return { supported: true, permission: Notification.permission, subscribed: !!sub, reg, sub };
 }
-const IN_APP = /Zar3aApp/.test(navigator.userAgent);
 async function enableScreenPush(statusEl) {
   const say = t => { if (statusEl) statusEl.textContent = t; };
   if (IN_APP) { say('إشعارات الشاشة شغالة من التطبيق ✅ هتوصلك من فوق حتى والتطبيق مقفول، بس اسمح بإشعارات زرعة من إعدادات الموبايل.'); return true; }
@@ -1842,7 +1922,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=16').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=18').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
