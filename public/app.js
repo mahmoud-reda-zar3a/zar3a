@@ -683,7 +683,7 @@ setInterval(() => {
 const TILES = [
  ['diagnose','📸','صوّر المحصول','صوّر واحنا نقولك فيه إيه','#e8f5e9','#1d6b3f'],
  ['plans','🌱','معاك خطوة بخطوة','خطة زراعة يوم بيوم','#e7f4ea','#2e7d32'],
- ['guide','📖','دليل المحصول المصري','مواعيد وحصاد وإجراءات','#fff4d6','#b8860b'],
+ ['guide','📖','دليل المحصول','مواعيد وحصاد وإجراءات','#fff4d6','#b8860b'],
  ['fert','🧪','برنامج تسميدي','برنامج حسب عمر النبات','#e3f0ff','#1565c0'],
  ['reports','📋','تقارير الزيارة','تقرير رسمي PDF','#fdecea','#b3261e'],
  ['notes','🗒️','نوتة المهندس','ملاحظاتك ومزارعك','#f3e8fd','#6a1b9a'],
@@ -922,7 +922,7 @@ SECTIONS.plans = async function (prefillCrop, focus) {
 
 // دليل المحصول — v59: النعناع الشامل + خانة الورود جنب الخضار
 SECTIONS.guide = function () {
-  section(`<div class="card"><h2>📖 دليل المحصول المصري</h2>
+  section(`<div class="card"><h2>📖 دليل المحصول</h2>
     <input id="g-q" placeholder="ابحث عن محصول… مثال: النعناع أو الورد">
     <div style="margin-top:8px">${['الكل','خضار','الورود','نباتات عطرية','محصول حقلي','فاكهة','علف'].map(t => `<button class="chip guide-type" data-type="${t}">${t === 'الورود' ? '🌹 الورود' : t === 'نباتات عطرية' ? '🌿 نباتات عطرية' : t}</button>`).join('')}</div>
     </div><div id="g-list"></div>`);
@@ -4716,7 +4716,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '59' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '60' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4728,7 +4728,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=59', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=60', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
