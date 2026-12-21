@@ -1312,7 +1312,33 @@ function xlDownload(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
 }
-function xlExportCSV(sh) {
+// v47: التنزيل من السيرفر — الـWebView في التطبيق المثبت مش بيقبل blob،
+// فبنبعت الشيت للسيرفر يبني الملف ويدينا رابط attachment ينزل على طول.
+async function xlServerExport(sh, format) {
+  const display = {};
+  for (let r = 0; r < sh.rows; r++) for (let c = 0; c < sh.cols; c++) {
+    const ref = xlRef(r, c); if (sh.cells[ref] !== undefined && sh.cells[ref] !== '') display[ref] = xlDisplay(sh.cells, ref);
+  }
+  toast('⏳ بنجهز الملف للتنزيل…');
+  try {
+    const res = await api('/api/sheets/export', { method: 'POST',
+      body: { format, name: sh.name || 'zar3a-sheet', rows: sh.rows, cols: sh.cols, cells: sh.cells, display } });
+    const url = new URL(res.url, location.href).href;
+    if (window.Zar3aNative && typeof Zar3aNative.downloadFile === 'function') {
+      Zar3aNative.downloadFile(url, res.filename);
+    } else {
+      const a = document.createElement('a'); a.href = url; a.download = res.filename;
+      document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 800);
+    }
+    toast(IN_APP ? '⬇️ بدأ التنزيل، هتلاقي الملف في تنزيلات الموبايل' : '⬇️ بدأ تنزيل الملف');
+  } catch (e) {
+    if (IN_APP) { toast('مش قادر أنزّل الملف دلوقتي، اتأكد من النت وجرّب تاني\n' + SUPPORT_TEXT, 6000); return; }
+    // متصفح عادي: نرجع للتنزيل المحلي لو السيرفر مش متاح
+    if (format === 'csv') xlExportCSVLocal(sh); else xlExportXLSXLocal(sh);
+  }
+}
+function xlExportCSV(sh) { return xlServerExport(sh, 'csv'); }
+function xlExportCSVLocal(sh) {
   const lines = [];
   for (let r = 0; r < sh.rows; r++) {
     const row = [];
@@ -1338,7 +1364,8 @@ function xlZip(files) {
   const end = new Uint8Array([0x50, 0x4B, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cenSize), ...u32(offset), ...u16(0)]);
   return new Blob([...chunks, ...central, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
-function xlExportXLSX(sh) {
+function xlExportXLSX(sh) { return xlServerExport(sh, 'xlsx'); }
+function xlExportXLSXLocal(sh) {
   const xe = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let rowsXml = '';
   for (let r = 0; r < sh.rows; r++) {
@@ -4106,7 +4133,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '46' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '47' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
