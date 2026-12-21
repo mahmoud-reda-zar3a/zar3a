@@ -15,7 +15,7 @@ const PUB = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
-let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], notifications: [], reminders: [], secret: null };
+let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], notifications: [], reminders: [], diagnoses: [], secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
 
@@ -76,7 +76,7 @@ function init() {
     } else {
       try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* fresh */ }
     }
-    for (const k of ['users','plans','reports','notes','friends','chats','notifications','reminders']) if (!Array.isArray(db[k])) db[k] = [];
+    for (const k of ['users','plans','reports','notes','friends','chats','notifications','reminders','diagnoses']) if (!Array.isArray(db[k])) db[k] = [];
     if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
     if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
   })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
@@ -127,7 +127,7 @@ const isOwner = u => db.users.length && db.users[0].id === u.id;
 const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', isOwner: isOwner(u),
-  hasRecovery: !!u.recoveryHash, created: u.created || null });
+  hasRecovery: !!u.recoveryHash, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, created: u.created || null });
 const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
   reports: db.reports.filter(x => x.owner === u.id).length,
   notes: db.notes.filter(x => x.owner === u.id).length,
@@ -155,11 +155,13 @@ const AZKAR_NEED = { morning: [1,1,1,3,3,100,10,1], evening: [1,1,3,3,3,100,7] }
 async function generateNotifications(me) {
   const now = cairoParts(), today = now.date, tomorrow = addDaysISO(today, 1);
   let changed = false;
+  const prefs = me.notifPrefs || {};
+  const on = cat => prefs[cat] !== false;
   const add = (...a) => { if (notify(me.id, ...a)) changed = true; };
   const lat = (typeof me.lat === 'number') ? me.lat : 31.106, lon = (typeof me.lon === 'number') ? me.lon : 30.309;
   const place = me.locLabel || 'أبو حمص';
   // weather tomorrow (once/day)
-  if (!db.notifications.some(n => n.user === me.id && n.key === 'weather-' + today)) {
+  if (on('weather') && !db.notifications.some(n => n.user === me.id && n.key === 'weather-' + today)) {
     try {
       const d = await fetchJson(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&timezone=Africa%2FCairo&forecast_days=2`);
       const i = d.daily.time.indexOf(tomorrow);
@@ -178,7 +180,7 @@ async function generateNotifications(me) {
     } catch (e) { /* retry on next fetch */ }
   }
   // prayer: most recent passed prayer today
-  try {
+  if (on('prayer')) try {
     const d = await fetchJson(`https://api.aladhan.com/v1/timings/${Math.floor(Date.now()/1000)}?latitude=${lat}&longitude=${lon}&method=5`);
     const names = { Fajr:'الفجر', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
     const cur = now.hour * 60 + now.minute; let last = null;
@@ -192,23 +194,22 @@ async function generateNotifications(me) {
   // azkar reminders if not completed
   const prog = db.azkar[me.id] || {};
   const azDone = kind => prog.date === today && AZKAR_NEED[kind].every((n, i) => ((prog[kind] || {})[i] || 0) >= n);
-  if (now.hour >= 5 && now.hour < 15 && !azDone('morning'))
+  if (on('azkar') && now.hour >= 5 && now.hour < 15 && !azDone('morning'))
     add('azkar-morning-' + today, '🌅', 'أذكار الصباح', 'لسه مخلصتش أذكار الصباح يا بشمهندس، ابدأ يومك بيها 🌿', 'deeni');
-  if (now.hour >= 15 && !azDone('evening'))
+  if (on('azkar') && now.hour >= 15 && !azDone('evening'))
     add('azkar-evening-' + today, '🌇', 'أذكار المساء', 'لسه مخلصتش أذكار المساء يا بشمهندس 🌿', 'deeni');
-  if (now.weekday === 'Fri')
+  if (on('azkar') && now.weekday === 'Fri')
     add('kahf-' + today, '📖', 'جمعة مباركة', 'ما تنساش قراءة سورة الكهف والصلاة على النبي ﷺ', 'deeni');
-  // plan steps due tomorrow / today
-  for (const pl of db.plans.filter(x => x.owner === me.id))
+  // plan steps due tomorrow / today (irrigation/fertilization/spray/harvest by keyword)
+  if (on('agriculture')) for (const pl of db.plans.filter(x => x.owner === me.id))
     for (const st of (pl.steps || [])) {
       if (st.done) continue;
-      if (st.date === tomorrow) add(`plan-${pl.id}-${st.date}-${st.text.slice(0,30)}`, '🌱', 'خطوة بكرة في خطة ' + (pl.crop || ''),
-        st.text, 'plans');
-      else if (st.date === today) add(`plan-today-${pl.id}-${st.date}-${st.text.slice(0,30)}`, '🌱', 'خطوة النهاردة في خطة ' + (pl.crop || ''),
-        st.text, 'plans');
+      const ic = /ري|رية|سقي/.test(st.text) ? '💧' : /تسميد|سماد/.test(st.text) ? '🧪' : /رش|مبيد/.test(st.text) ? '🐛' : /حصاد|جمع/.test(st.text) ? '🧺' : '🌱';
+      if (st.date === tomorrow) add(`plan-${pl.id}-${st.date}-${st.text.slice(0,30)}`, ic, 'بكرة في خطة ' + (pl.crop || ''), st.text, 'plans');
+      else if (st.date === today) add(`plan-today-${pl.id}-${st.date}-${st.text.slice(0,30)}`, ic, 'النهاردة في خطة ' + (pl.crop || ''), st.text, 'plans');
     }
   // report next visit / programme date
-  for (const r of db.reports.filter(x => x.owner === me.id)) {
+  if (on('agriculture')) for (const r of db.reports.filter(x => x.owner === me.id)) {
     const when = r.next === tomorrow ? 'بكرة' : r.next === today ? 'النهاردة' : null;
     if (when) add(`report-${r.id}-${r.next}`, '📋', `زيارة ${when}: مزرعة ${r.farm || ''}`,
       `${r.farmOwner ? 'للحاج/الأستاذ ' + r.farmOwner + ' — ' : ''}${r.rec ? 'البرنامج: ' + String(r.rec).slice(0, 160) : 'راجع تقرير الزيارة قبل ما تروح.'}`, 'reports');
@@ -216,13 +217,22 @@ async function generateNotifications(me) {
     if (pd === tomorrow || pd === today) add(`report-prog-${r.id}-${pd}`, '🧪', `برنامج ${pd === today ? 'النهاردة' : 'بكرة'} في مزرعة ${r.farm || ''}`,
       String(r.rec || 'راجع التقرير').slice(0, 200), 'reports');
   }
+  // harvest approaching (plan end / harvestDate)
+  if (on('agriculture')) for (const pl of db.plans.filter(x => x.owner === me.id)) {
+    const hd = pl.harvestDate || pl.harvest || (pl.steps && pl.steps.length ? pl.steps[pl.steps.length-1].date : null);
+    if (hd === tomorrow || hd === today) add(`harvest-${pl.id}-${hd}`, '🧺', `الحصاد ${hd === today ? 'النهاردة' : 'بكرة'}: ${pl.crop || ''}`,
+      'جهّز العمالة والنقل ووقف الري/الرش حسب فترة الأمان قبل الحصاد PHI.', 'plans');
+  }
+  // jobs: daily fresh-graduate nudge (honest: opens live source searches, no invented listings)
+  if (on('jobs')) add('jobs-' + today, '💼', 'وظائف جديدة للمهندسين الزراعيين',
+    'شوف أحدث إعلانات مهندس زراعي وحديثي التخرج النهارده في قسم توظيف، وقدّم من موقع المصدر.', 'jobs');
   // pending friend requests (incl. old ones)
-  for (const f of db.friends.filter(f => f.status === 'pending' && f.b === me.id)) {
+  if (on('friends')) for (const f of db.friends.filter(f => f.status === 'pending' && f.b === me.id)) {
     const from = db.users.find(u => u.id === f.a);
     if (from) add('friendreq-' + f.a, '👥', 'طلب صداقة جديد', `${from.name} (@${from.username}) بعتلك طلب صداقة`, 'friends');
   }
   // due reminders (incl. Houka)
-  for (const r of db.reminders.filter(r => r.user === me.id && !r.notified && r.at <= Date.now())) {
+  if (on('reminders')) for (const r of db.reminders.filter(r => r.user === me.id && !r.notified && r.at <= Date.now())) {
     r.notified = true; changed = true;
     add('reminder-' + r.id, '⏰', 'تذكير', r.text, r.target || 'notifications');
   }
@@ -241,7 +251,7 @@ function sendJson(res, code, obj) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > 2e6) { reject(new Error('too big')); req.destroy(); } else chunks.push(c); });
+    req.on('data', c => { size += c.length; if (size > 4e6) { reject(new Error('too big')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}); } catch (e) { resolve({}); } });
     req.on('error', reject);
   });
@@ -258,9 +268,49 @@ function serveStatic(req, res, urlPath) {
         res.writeHead(200, { 'Content-Type': MIME['.html'] }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': rel === 'sw.js' ? 'no-cache' : 'public, max-age=3600' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json)$/.test(rel) ? 'no-cache' : 'public, max-age=86400' });
     res.end(data);
   });
+}
+
+
+// ---------- Gemini (free tier) with model fallback ----------
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+async function callGemini(parts, system, maxTokens) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) { const e = new Error('no-key'); e.code = 'NO_KEY'; throw e; }
+  const models = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL, ...GEMINI_MODELS] : GEMINI_MODELS;
+  let lastStatus = 0;
+  for (const model of [...new Set(models)]) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: { temperature: 0.6, maxOutputTokens: maxTokens || 1200 }
+        })
+      });
+      lastStatus = r.status;
+      if (r.status === 429) { const e = new Error('gemini 429'); e.code = 'RATE'; e.status = 429; throw e; }
+      if (!r.ok) { console.error('gemini', model, r.status); continue; }
+      const d = await r.json();
+      const text = d.candidates && d.candidates[0] && d.candidates[0].content &&
+        d.candidates[0].content.parts.map(x => x.text || '').join('').trim();
+      if (text) return text;
+      console.error('gemini empty', model, JSON.stringify(d.promptFeedback || {}).slice(0, 200));
+    } catch (e) {
+      if (e.code === 'RATE') throw e;
+      console.error('gemini fetch', model, e.message);
+    }
+  }
+  const e = new Error('gemini failed ' + lastStatus); e.status = lastStatus; throw e;
+}
+function geminiErrorReply(res, e, what) {
+  if (e.code === 'NO_KEY') return sendJson(res, 503, { error: what + ' لسه بيجهز يا بشمهندس 🌱 خدمة الذكاء الاصطناعي المجانية مش متوصلة دلوقتي. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲' });
+  if (e.code === 'RATE' || e.status === 429) return sendJson(res, 429, { error: what + ' وصل لحد الاستخدام المجاني دلوقتي يا بشمهندس، جرّب كمان شوية 🌱' });
+  return sendJson(res, 502, { error: what + ' مش قادر يرد دلوقتي يا بشمهندس (خطأ ' + (e.status || 'اتصال') + ')، جرّب تاني كمان شوية 🌱' });
 }
 
 // ---------- API ----------
@@ -319,6 +369,21 @@ async function api(req, res, url) {
       if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || v.length > 450000))
         return sendJson(res, 400, { error: 'الصورة كبيرة أو صيغتها مش مدعومة، جرّب صورة أصغر' });
       me.photo = v;
+    }
+    if (b.notifPrefs && typeof b.notifPrefs === 'object') {
+      const cats = ['prayer','azkar','weather','agriculture','jobs','friends','reminders'];
+      me.notifPrefs = Object.fromEntries(cats.map(k => [k, b.notifPrefs[k] !== false]));
+    }
+    if (b.adhan && typeof b.adhan === 'object') {
+      const voices = ['alafasy','minshawy','abdulbasit','qatami','alimulla'];
+      const prayers = ['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+      me.adhan = {
+        voice: voices.includes(b.adhan.voice) ? b.adhan.voice : 'alafasy',
+        enabled: Object.fromEntries(prayers.map(k => [k, !!(b.adhan.enabled && b.adhan.enabled[k])])),
+        lat: typeof b.adhan.lat === 'number' ? b.adhan.lat : (me.lat ?? 31.106),
+        lon: typeof b.adhan.lon === 'number' ? b.adhan.lon : (me.lon ?? 30.309),
+        label: String(b.adhan.label || me.locLabel || 'أبو حمص').slice(0, 60)
+      };
     }
     if (typeof b.lat === 'number' && typeof b.lon === 'number' && Math.abs(b.lat) <= 90 && Math.abs(b.lon) <= 180) {
       me.lat = b.lat; me.lon = b.lon; me.locLabel = String(b.locLabel || '').slice(0, 60);
@@ -544,21 +609,9 @@ async function api(req, res, url) {
     try {
       let reply = null;
       if (process.env.GEMINI_API_KEY) {
-        const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: history.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.text }] })),
-            generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
-          })
-        });
-        if (r.status === 429) return sendJson(res, 429, { error: 'حوكا وصل لحد الاستخدام المجاني دلوقتي يا بشمهندس، جرّب كمان شوية 🌱' });
-        if (!r.ok) throw new Error('gemini ' + r.status);
-        const d = await r.json();
-        reply = d.candidates && d.candidates[0] && d.candidates[0].content &&
-          d.candidates[0].content.parts.map(x => x.text || '').join('').trim();
+        // multi-turn: fold history into one prompt part for the shared helper
+        const convo = history.map(m => (m.role === 'assistant' ? 'حوكا: ' : 'المستخدم: ') + m.text).join('\n');
+        reply = await callGemini([{ text: convo + '\nحوكا:' }], system, 1200);
       } else if (process.env.GROQ_API_KEY) {
         const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
@@ -574,13 +627,59 @@ async function api(req, res, url) {
         const d = await r.json();
         reply = d.choices && d.choices[0] && d.choices[0].message.content.trim();
       } else {
-        return sendJson(res, 503, { error: 'حوكا لسه بيجهز يا بشمهندس 🌱 صاحب التطبيق بيوصّل خدمة الذكاء الاصطناعي المجانية، وهرجع أرد عليك أول ما تتفعّل. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲' });
+        return geminiErrorReply(res, Object.assign(new Error('no-key'), { code: 'NO_KEY' }), 'حوكا');
       }
       if (!reply) throw new Error('empty reply');
       return sendJson(res, 200, { reply });
     } catch (e) {
       console.error('houka error', e.message);
-      return sendJson(res, 502, { error: 'حوكا مش قادر يرد دلوقتي يا بشمهندس، جرّب تاني كمان شوية 🌱' });
+      return geminiErrorReply(res, e, 'حوكا');
+    }
+  }
+
+  // صوّر المحصول — camera diagnosis (Gemini vision)
+  if (p === '/api/diagnose') {
+    if (needAuth()) return;
+    if (method === 'GET') {
+      const items = db.diagnoses.filter(x => x.owner === me.id).sort((a, b) => b.created - a.created).slice(0, 30)
+        .map(x => ({ id: x.id, created: x.created, answers: x.answers, result: x.result }));
+      return sendJson(res, 200, { items });
+    }
+    if (method === 'POST') {
+      const b = await readBody(req);
+      const img = String(b.image || '');
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(img);
+      if (!m) return sendJson(res, 400, { error: 'صوّر المحصول أو اختار صورة واضحة الأول يا بشمهندس 📸' });
+      if (m[2].length > 2500000) return sendJson(res, 413, { error: 'الصورة كبيرة أوي، جرّب صورة أصغر' });
+      const a = b.answers || {};
+      const answers = {
+        crop: String(a.crop || '').slice(0, 80), soil: String(a.soil || '').slice(0, 40),
+        irrigation: String(a.irrigation || '').slice(0, 60), lastIrrigation: String(a.lastIrrigation || '').slice(0, 60),
+        age: String(a.age || '').slice(0, 60), lastSpray: String(a.lastSpray || '').slice(0, 120),
+        spread: String(a.spread || '').slice(0, 120), notes: String(a.notes || '').slice(0, 300)
+      };
+      const system = 'أنت مهندس زراعي خبير داخل تطبيق «زرعة» الذي اخترعه مهندس محمود رضا. ' +
+        'حلّل صورة النبات باللهجة المصرية البسيطة وبنقاط واضحة: ١) المحصول اللي في الصورة ٢) الأعراض الظاهرة ٣) التشخيص الأقرب (مرض/آفة/نقص عنصر/مشكلة ري أو ملوحة) مع نسبة ثقة تقريبية ٤) هل آخر رش مذكور ممكن يكون له تأثير إيجابي أو سلبي دلوقتي ٥) العلاج: مواد فعالة مناسبة فقط بدون أي جرعة (الجرعة من ملصق المنتج المسجل فقط) وفترة الأمان قبل الحصاد PHI والوقاية والتدوير ضد المقاومة ومعدات الوقاية ٦) معلومات ناقصة محتاجها للتأكيد. ' +
+        'التشخيص مبدئي من صورة ولا يغني عن فحص ميداني أو معمل. لا تخترع جرعات أبدًا.';
+      const q = 'بيانات المهندس: المحصول: ' + (answers.crop || 'مش مذكور، حدده من الصورة') +
+        ' | نوع التربة: ' + (answers.soil || 'مش مذكور') +
+        ' | الري: ' + (answers.irrigation || 'مش مذكور') + '، آخر رية: ' + (answers.lastIrrigation || 'مش مذكور') +
+        ' | عمر النبات: ' + (answers.age || 'مش مذكور') +
+        ' | آخر رش مبيد: ' + (answers.lastSpray || 'مش مذكور') +
+        ' | انتشار الأعراض: ' + (answers.spread || 'مش مذكور') +
+        (answers.notes ? ' | ملاحظات: ' + answers.notes : '');
+      try {
+        const result = await callGemini([
+          { text: q },
+          { inline_data: { mime_type: m[1], data: m[2] } }
+        ], system, 1600);
+        const item = { id: uid(), owner: me.id, created: Date.now(), answers, result };
+        db.diagnoses.push(item); save();
+        return sendJson(res, 200, { result, id: item.id });
+      } catch (e) {
+        console.error('diagnose error', e.message);
+        return geminiErrorReply(res, e, 'تشخيص الصورة');
+      }
     }
   }
 
