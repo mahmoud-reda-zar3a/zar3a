@@ -14,6 +14,7 @@ function show(view) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
   $('#view-' + view).classList.add('on');
   $('#bottomnav').style.display = ME ? 'flex' : 'none';
+  $('#head-actions').style.display = ME ? 'flex' : 'none';
   window.scrollTo(0, 0);
 }
 function section(html) { $('#section-body').innerHTML = html; show('section'); }
@@ -39,12 +40,28 @@ $('#auth-go').onclick = async () => {
     ME = d.user; enterApp();
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
 };
-$('#logout').onclick = async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; show('auth'); };
+async function doLogout() { await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; show('auth'); }
+function paintAvatar() {
+  $('#head-account').innerHTML = ME && ME.photo ? `<img src="${ME.photo}" alt="حسابي">` : '👤';
+}
+async function refreshBadge() {
+  if (!ME) return;
+  try {
+    const d = await api('/api/notifications');
+    const b = $('#bell-badge');
+    b.textContent = d.unread > 99 ? '99+' : d.unread;
+    b.style.display = d.unread ? 'flex' : 'none';
+  } catch (e) {}
+}
+setInterval(refreshBadge, 60000);
+$('#bell').onclick = () => SECTIONS.notifications();
+$('#head-account').onclick = () => SECTIONS.account();
+$('#home-notifs').onclick = () => SECTIONS.notifications();
 
 function enterApp() {
   const h = new Date().getHours();
   $('#greet').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + ' يا بشمهندس ' + ME.name.split(' ')[0] + ' 🌱';
-  show('home'); loadWeatherSaved();
+  paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge();
 }
 
 // clock + dates
@@ -71,6 +88,8 @@ const TILES = [
  ['jobs','💼','توظيف','فرص مهندسين وعمال','#e8eaf6','#283593'],
  ['houka','🤖','حوكا AI','اسأل أي حاجة','#fce4ec','#ad1457'],
  ['friends','👥','الأصدقاء','ابحث واتكلم مع زمايلك','#e0f7fa','#00838f'],
+ ['notifications','🔔','الإشعارات','طقس وصلاة وتذكيرات','#fff8e1','#f9a825'],
+ ['account','👤','حسابي','بروفايلك وإعداداتك','#efebe9','#5d4037'],
 ];
 $('#tiles').innerHTML = TILES.map(t =>
  `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
@@ -109,6 +128,7 @@ async function fetchWeather(lat, lon, label) {
       `<div style="margin:12px 0">${days}</div>` +
       agriAdvice(d.daily).map(t => `<div>${t}</div>`).join('');
     localStorage.setItem('zr3a_loc', JSON.stringify({ lat, lon, label }));
+    if (ME) api('/api/profile', { method: 'POST', body: { lat, lon, locLabel: label } }).catch(() => {});
   } catch (e) { $('#weather-body').textContent = 'مش قادر أجيب الطقس دلوقتي، اتأكد من النت وجرّب تاني.'; }
 }
 async function weatherByCity(city) {
@@ -603,11 +623,16 @@ SECTIONS.friends = async function () {
       `<div class="card"><h2>أصدقائي</h2>${d.friends.map(u =>
         `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span>
          ${u.since ? `<span class="muted">• أصدقاء من ${new Intl.DateTimeFormat('ar-EG').format(new Date(u.since))}</span>` : ''}</span>
-         <button class="btn small" data-chat="${esc(u.username)}">💬 شات</button></div>`).join('')
+         <span><button class="btn ghost small" data-heart="${esc(u.username)}" aria-label="ابعت قلب">❤️</button>
+         <button class="btn small" data-chat="${esc(u.username)}">💬 شات</button></span></div>`).join('')
         || '<div class="muted">لسه معندكش أصدقاء، ابحث عن زمايلك فوق.</div>'}</div>`;
     document.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.acc, accept: true } }); renderList(); });
     document.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.rej, accept: false } }); renderList(); });
     document.querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat));
+    document.querySelectorAll('[data-heart]').forEach(b => b.onclick = async () => {
+      try { await api('/api/friends/heart', { method: 'POST', body: { username: b.dataset.heart } }); b.textContent = '💖'; }
+      catch (e) { alert(e.message); }
+    });
   };
   async function openChat(username) {
     $('#fr-chat').innerHTML = `<div class="card"><h2>💬 @${esc(username)}</h2><div id="ch-msgs"></div>
@@ -637,6 +662,148 @@ SECTIONS.friends = async function () {
     });
   };
   renderList();
+};
+
+
+// الإشعارات
+SECTIONS.notifications = async function () {
+  section(`<div class="card"><h2>🔔 الإشعارات</h2>
+    <p class="muted">طقس بكرة، الصلاة، الأذكار، خططك وتقاريرك وتذكيراتك — بتتحدث كل ما تفتح التطبيق.</p>
+    <div style="height:8px"></div><button class="btn ghost small" id="nt-all">علّم الكل كمقروء ✓</button>
+    <div id="nt-list"><p class="muted" style="margin-top:10px">بنجيب إشعاراتك…</p></div></div>
+    <div class="card"><h2>⏰ تذكير جديد</h2>
+    <label>فكرني بإيه؟</label><input id="rm-text" placeholder="مثال: ري البطاطس / رش المبيد">
+    <label>إمتى؟</label><input id="rm-at" type="datetime-local">
+    <div style="height:10px"></div><button class="btn" id="rm-add">ضيف التذكير</button>
+    <div class="err" id="rm-err"></div><div id="rm-list"></div></div>`);
+  const when = at => new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' }).format(new Date(at));
+  const renderReminders = async () => {
+    try {
+      const { items } = await api('/api/reminders');
+      const upcoming = items.filter(r => !r.notified);
+      $('#rm-list').innerHTML = upcoming.map(r =>
+        `<div class="surah"><span>⏰ ${esc(r.text)}<br><span class="muted">${when(r.at)}</span></span>
+         <button class="btn ghost small" data-rmdel="${r.id}">حذف</button></div>`).join('')
+        || '<p class="muted" style="margin-top:8px">مفيش تذكيرات جاية. تقدر كمان تقول لحوكا: «فكرني بكرة الساعة ٦ أروي البطاطس» 🤖</p>';
+      document.querySelectorAll('[data-rmdel]').forEach(b => b.onclick = async () => {
+        await api('/api/reminders/' + b.dataset.rmdel, { method: 'DELETE' }); renderReminders();
+      });
+    } catch (e) {}
+  };
+  const render = async () => {
+    try {
+      const d = await api('/api/notifications');
+      $('#nt-list').innerHTML = d.items.map(n =>
+        `<button class="notif ${n.read ? '' : 'unread'}" data-nt="${n.id}" data-target="${esc(n.target || 'home')}">
+           <span class="ic">${esc(n.icon || '🔔')}</span>
+           <span><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
+           <br><span class="when">${when(n.at)}</span></span></button>`).join('')
+        || '<p class="muted" style="margin-top:10px">مفيش إشعارات لسه 🌱</p>';
+      document.querySelectorAll('[data-nt]').forEach(b => b.onclick = async () => {
+        await api('/api/notifications/read', { method: 'POST', body: { id: b.dataset.nt } }).catch(() => {});
+        refreshBadge();
+        const t = b.dataset.target;
+        if (t === 'home' || !SECTIONS[t]) show('home'); else SECTIONS[t]();
+      });
+      refreshBadge();
+    } catch (e) { $('#nt-list').innerHTML = `<p class="muted" style="margin-top:10px">${esc(e.message)}</p>`; }
+  };
+  $('#nt-all').onclick = async () => { await api('/api/notifications/read', { method: 'POST', body: { all: true } }); render(); };
+  $('#rm-add').onclick = async () => {
+    const err = $('#rm-err'); err.style.display = 'none';
+    try {
+      const at = new Date($('#rm-at').value).getTime();
+      await api('/api/reminders', { method: 'POST', body: { text: $('#rm-text').value, at } });
+      $('#rm-text').value = ''; renderReminders();
+    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  };
+  render(); renderReminders();
+};
+
+// حسابي
+SECTIONS.account = async function () {
+  section(`<div class="card"><h2>👤 حسابي</h2><p class="muted">بنجيب بياناتك…</p></div>`);
+  let counts = { plans: 0, reports: 0, notes: 0, friends: 0 };
+  try { const d = await api('/api/me'); ME = d.user; counts = d.counts || counts; paintAvatar(); } catch (e) {}
+  section(`<div class="card" style="text-align:center">
+    ${ME.photo ? `<img class="avatar-big" id="ac-photo" src="${ME.photo}" alt="صورتي">`
+               : `<div class="avatar-big" id="ac-photo" style="display:flex;align-items:center;justify-content:center;font-size:3rem">👤</div>`}
+    <h2 style="margin-top:10px">${esc(ME.name)}</h2>
+    <div class="muted" dir="ltr">@${esc(ME.username)}</div>
+    ${ME.isOwner ? '<div style="margin-top:6px"><span class="owner-badge">👑 صاحب التطبيق — مهندس محمود رضا</span></div>' : ''}
+    <div class="stat-grid">
+      <div><b>${counts.plans}</b><span>خطة</span></div>
+      <div><b>${counts.reports}</b><span>تقرير زيارة</span></div>
+      <div><b>${counts.notes}</b><span>ملاحظة</span></div>
+      <div><b>${counts.friends}</b><span>صديق</span></div>
+    </div>
+    <label style="text-align:right">صورة البروفايل</label>
+    <input id="ac-file" type="file" accept="image/*">
+    <div class="flex" style="text-align:right"><div><label>الاسم</label><input id="ac-name" value="${esc(ME.name)}"></div>
+    <div><label>رقم الموبايل</label><input id="ac-mobile" inputmode="tel" value="${esc(ME.mobile)}"></div></div>
+    <div class="flex" style="text-align:right"><div><label>التخصص</label><input id="ac-spec" placeholder="إنتاج نباتي / استزراع سمكي…" value="${esc(ME.specialisation || '')}"></div>
+    <div><label>المحافظة</label><input id="ac-gov" placeholder="البحيرة" value="${esc(ME.governorate || '')}"></div></div>
+    <label style="text-align:right">نبذة عنك (Bio)</label>
+    <textarea id="ac-bio" rows="3" placeholder="مهندس زراعي من…">${esc(ME.bio || '')}</textarea>
+    <div class="err" id="ac-err"></div><div class="ok" id="ac-ok"></div>
+    <div style="height:12px"></div><button class="btn" id="ac-save">احفظ بياناتي</button></div>
+    <div class="card"><h2>🔑 كلمة السر</h2>
+      <label>كلمة السر الحالية</label><input id="ac-pw-cur" type="password" autocomplete="current-password">
+      <label>كلمة السر الجديدة</label><input id="ac-pw-new" type="password" autocomplete="new-password">
+      <div class="err" id="ac-pw-err"></div><div class="ok" id="ac-pw-ok"></div>
+      <div style="height:10px"></div><button class="btn ghost" id="ac-pw-go">غيّر كلمة السر</button></div>
+    <div class="card"><h2>🆘 كود الاستعادة</h2>
+      <p class="muted">كود ٦ أرقام ترجع بيه حسابك لو نسيت كلمة السر. ${ME.hasRecovery ? 'عندك كود متولد قبل كده؛ توليد كود جديد بيلغي القديم.' : 'لسه معملتش كود.'} احفظه في مكان أمان وما تبعتهوش لحد.</p>
+      <div id="ac-rec-out" style="text-align:center;font-size:1.8rem;font-weight:900;color:var(--green);direction:ltr"></div>
+      <div style="height:8px"></div><button class="btn gold" id="ac-rec-go">ولّد كود استعادة</button></div>
+    <div class="card"><button class="btn ghost" id="ac-logout">تسجيل الخروج</button></div>`);
+  let photoData = ME.photo || '';
+  $('#ac-file').onchange = () => {
+    const f = $('#ac-file').files[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      const side = Math.min(img.width, img.height);
+      c.width = c.height = 256;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+      photoData = c.toDataURL('image/jpeg', 0.82);
+      const el = $('#ac-photo');
+      if (el.tagName === 'IMG') el.src = photoData;
+      else el.outerHTML = `<img class="avatar-big" id="ac-photo" src="${photoData}" alt="صورتي">`;
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+  };
+  $('#ac-save').onclick = async () => {
+    const err = $('#ac-err'), ok = $('#ac-ok');
+    err.style.display = ok.style.display = 'none';
+    try {
+      const d = await api('/api/profile', { method: 'POST', body: {
+        name: $('#ac-name').value, mobile: $('#ac-mobile').value,
+        specialisation: $('#ac-spec').value, governorate: $('#ac-gov').value,
+        bio: $('#ac-bio').value, photo: photoData } });
+      ME = d.user; paintAvatar();
+      ok.textContent = 'اتحفظت بياناتك يا بشمهندس ✅'; ok.style.display = 'block';
+    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  };
+  $('#ac-pw-go').onclick = async () => {
+    const err = $('#ac-pw-err'), ok = $('#ac-pw-ok');
+    err.style.display = ok.style.display = 'none';
+    try {
+      await api('/api/profile/password', { method: 'POST', body: { current: $('#ac-pw-cur').value, newPassword: $('#ac-pw-new').value } });
+      $('#ac-pw-cur').value = $('#ac-pw-new').value = '';
+      ok.textContent = 'اتغيرت كلمة السر ✅'; ok.style.display = 'block';
+    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  };
+  $('#ac-rec-go').onclick = async () => {
+    if (!confirm('توليد كود جديد هيلغي أي كود قديم. أكمل؟')) return;
+    try {
+      const d = await api('/api/profile/recovery', { method: 'POST' });
+      $('#ac-rec-out').textContent = d.code;
+      alert('كود الاستعادة بتاعك: ' + d.code + '\nاحفظه في مكان أمان، مش هيظهر تاني.');
+    } catch (e) { alert(e.message); }
+  };
+  $('#ac-logout').onclick = doLogout;
 };
 
 // ---------- boot ----------

@@ -71,6 +71,22 @@ th{color:var(--green)}
 .print-head{text-align:center;border-bottom:3px double var(--green);padding-bottom:10px;margin-bottom:12px}
 .crop-img{width:100%;height:180px;object-fit:cover;border-radius:14px;display:block;margin-bottom:10px;background:#eef4e9}
 .crop-img.small{height:130px}
+.head-actions{margin-right:auto;display:none;align-items:center;gap:8px}
+.bell{position:relative;background:rgba(255,255,255,.14);border:0;color:#fff;width:42px;height:42px;border-radius:50%;font-size:1.25rem}
+.bell .badge{position:absolute;top:-4px;left:-4px;background:var(--gold);color:#3a2c05;font-size:.68rem;font-weight:900;min-width:20px;height:20px;border-radius:999px;display:none;align-items:center;justify-content:center;padding:0 5px}
+.head-avatar{width:42px;height:42px;border-radius:50%;border:2px solid var(--gold);background:rgba(255,255,255,.14);color:#fff;font-size:1.2rem;overflow:hidden;padding:0}
+.head-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.notif{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:right;background:#fff;border:1px solid var(--line);border-radius:16px;padding:13px;margin-top:10px}
+.notif.unread{background:#fdf6e0;border-color:var(--gold)}
+.notif .ic{font-size:1.5rem;flex:0 0 34px;text-align:center}
+.notif b{color:var(--green)}
+.notif .when{font-size:.75rem;color:var(--muted)}
+.avatar-big{width:104px;height:104px;border-radius:50%;border:3px solid var(--gold);object-fit:cover;display:block;margin:0 auto;background:#eef4e9}
+.owner-badge{display:inline-block;background:var(--gold);color:#3a2c05;font-weight:900;border-radius:999px;padding:2px 12px;font-size:.8rem}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;text-align:center}
+.stat-grid div{background:#eef4e9;border-radius:14px;padding:10px 4px}
+.stat-grid b{display:block;font-size:1.25rem;color:var(--green)}
+.stat-grid span{font-size:.75rem;color:var(--muted)}
 @media print{nav.bottom,header.top,.back,.noprint{display:none!important}.wrap{padding-bottom:0}body{background:#fff}}
 </style>
 </head>
@@ -78,6 +94,10 @@ th{color:var(--green)}
 <header class="top"><div class="row">
 <svg class="logo" viewBox="0 0 100 100" aria-label="زرعة"><rect width="100" height="100" rx="22" fill="#0e3d22"/><path d="M50 82 V48" stroke="#F7F3EA" stroke-width="7" stroke-linecap="round"/><path d="M50 52 C50 34 62 22 82 20 C82 40 70 52 50 52Z" fill="#F7F3EA"/><path d="M50 62 C50 48 40 39 25 38 C25 53 35 62 50 62Z" fill="#D9A228"/></svg>
 <div><h1>زرعة</h1><div class="sub">تطبيق المهندس الزراعي — اخترعه مهندس محمود رضا</div></div>
+<div class="head-actions" id="head-actions">
+  <button class="bell" id="bell" aria-label="الإشعارات">🔔<span class="badge" id="bell-badge">0</span></button>
+  <button class="head-avatar" id="head-account" aria-label="حسابي">👤</button>
+</div>
 </div></header>
 
 <div class="wrap">
@@ -121,7 +141,7 @@ th{color:var(--green)}
     </div>
   </div>
   <div class="grid" id="tiles"></div>
-  <div class="card"><button class="btn ghost" id="logout">تسجيل الخروج</button></div>
+  <div class="card"><button class="btn ghost" id="home-notifs">🔔 شوف إشعاراتك</button></div>
 </section>
 
 <!-- generic section container -->
@@ -137,6 +157,7 @@ th{color:var(--green)}
   <button data-go="reports"><span class="ni">📋</span>التقارير</button>
   <button data-go="deeni"><span class="ni">🕌</span>ديني</button>
   <button data-go="houka"><span class="ni">🤖</span>حوكا AI</button>
+  <button data-go="account"><span class="ni">👤</span>حسابي</button>
 </nav>
 
 <script src="/data.js"></script>
