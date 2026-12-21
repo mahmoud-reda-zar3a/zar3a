@@ -2520,6 +2520,7 @@ const pendingCallSignals = new Map(); // callId -> signals that arrived before a
 let callPollBusy = false;
 let incomingCall = null;   // {id, peer:{username,name}, video, offer}
 let callPollSince = 0, callPollTimer = null, ringTimer = null, ringTimeout = null, ringNodes = [], ringKind = null;
+let callTimer = null, callConnectedAt = 0; // v53: عدّاد مدة المكالمة HH:MM:SS
 const processedSignals = new Set();
 
 function callEls() {
@@ -2527,12 +2528,12 @@ function callEls() {
   if (!ov) {
     ov = document.createElement('div');
     ov.id = 'call-overlay'; ov.className = 'call-overlay'; ov.style.display = 'none';
-    ov.innerHTML = `<video id="call-remote" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
+    ov.innerHTML = `<video id="call-remote" autoplay playsinline webkit-playsinline muted disablepictureinpicture style="display:none"></video><audio id="call-remote-audio" autoplay></audio>
       <div class="call-glow call-glow-a"></div><div class="call-glow call-glow-b"></div>
       <div id="call-avatar-wrap"><span class="call-ring ring-1"></span><span class="call-ring ring-2"></span><span class="call-ring ring-3"></span><div id="call-avatar"></div><span id="call-kind-badge"></span></div>
       <div id="call-tap" style="display:none;position:relative;z-index:3"><button class="btn gold" id="call-tap-btn" style="display:inline-flex;align-items:center;gap:8px">${icon('play','sm')}<span>دوس عشان تشوف وتسمع اللي بيكلمك</span></button></div>
       <video id="call-local" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
-      <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div></div>
+      <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div><div id="call-timer" class="call-timer" dir="ltr" aria-label="مدة المكالمة" style="display:none">00:00:00</div></div>
       <div class="call-controls">
         <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-cream" id="call-mute" title="كتم الصوت" aria-label="كتم الصوت">${icon('micOff')}</button><span id="call-mute-label">كتم</span></span>
         <span class="call-btn-wrap" id="call-cam-wrap"><button class="icon-btn call-ctl ib-blue" id="call-cam" title="الكاميرا" aria-label="الكاميرا">${icon('camera')}</button><span id="call-cam-label">الكاميرا</span></span>
@@ -2542,9 +2543,13 @@ function callEls() {
     ov.querySelector('#call-end').onclick = () => endCall(true);
     ov.querySelector('#call-tap-btn').onclick = () => playRemote(true);
     ov.querySelector('#call-remote').addEventListener('playing', () => {
+      if (!callState || !callState.video) return; // الصوت يشتغل من عنصر audio مخفي، مش فيديو
       const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'none';
-      const av = document.getElementById('call-avatar-wrap'); if (av && callState && callState.video) av.style.display = 'none';
-      if (callState) markCallConnected();
+      const av = document.getElementById('call-avatar-wrap'); if (av) av.style.display = 'none';
+      markCallConnected();
+    });
+    ov.querySelector('#call-remote-audio').addEventListener('playing', () => {
+      if (callState && !callState.video) markCallConnected();
     });
     ov.querySelector('#call-mute').onclick = e => {
       if (!callState || !callState.stream) return;
@@ -2566,6 +2571,30 @@ function callEls() {
   return { ov, bn };
 }
 function setCallStatus(t) { const el = document.getElementById('call-status'); if (el) el.textContent = t; }
+function formatCallDuration(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), sec = total % 60;
+  return [h, m, sec].map(n => String(n).padStart(2, '0')).join(':');
+}
+function renderCallTimer() {
+  const el = document.getElementById('call-timer');
+  if (!el || !callConnectedAt) return;
+  el.textContent = formatCallDuration(Date.now() - callConnectedAt);
+  el.style.display = 'inline-flex';
+}
+function startCallTimer() {
+  if (!callConnectedAt) callConnectedAt = Date.now();
+  renderCallTimer();
+  if (!callTimer) callTimer = setInterval(renderCallTimer, 250);
+}
+function stopCallTimer(reset) {
+  if (callTimer) { clearInterval(callTimer); callTimer = null; }
+  if (reset) {
+    callConnectedAt = 0;
+    const el = document.getElementById('call-timer');
+    if (el) { el.textContent = '00:00:00'; el.style.display = 'none'; }
+  }
+}
 function setCallAvatar(name, photo, video) {
   const av = document.getElementById('call-avatar');
   const badge = document.getElementById('call-kind-badge');
@@ -2578,7 +2607,10 @@ function setCallAvatar(name, photo, video) {
 function showCallUI(title, status, video, photo) {
   const { ov } = callEls();
   ov.style.display = 'flex';
+  stopCallTimer(true);
   ov.classList.toggle('is-video', !!video);
+  ov.classList.toggle('is-voice', !video);
+  ov.classList.remove('connected');
   ov.classList.add('ringing');
   ov.querySelector('#call-title').textContent = title;
   ov.querySelector('#call-status').textContent = status;
@@ -2589,7 +2621,9 @@ function showCallUI(title, status, video, photo) {
   ov.querySelector('#call-cam-wrap').style.display = video ? '' : 'none';
   const rv = ov.querySelector('#call-remote');
   rv.removeAttribute('controls'); rv.controls = false; rv.muted = true;
-  if (!callState || !callState.remoteStream) rv.style.visibility = 'hidden';
+  // v53: مكالمة الصوت مفيهاش عنصر فيديو ظاهر أصلًا (كان بيطلع علامة تشغيل عملاقة)،
+  // والصوت بيشتغل من عنصر <audio> مخفي. الفيديو يظهر بس لما صورة الطرف التاني توصل.
+  rv.style.display = 'none'; rv.style.visibility = 'hidden'; rv.style.opacity = '0';
   const tap = ov.querySelector('#call-tap'); if (tap) tap.style.display = 'none';
   ov.querySelector('#call-mute').innerHTML = icon('micOff');
   ov.querySelector('#call-cam').innerHTML = icon('camera');
@@ -2597,15 +2631,24 @@ function showCallUI(title, status, video, photo) {
   const cl = ov.querySelector('#call-cam-label'); if (cl) cl.textContent = 'الكاميرا';
 }
 function markCallConnected() {
+  if (!callState) return;
   stopRinging();
   const ov = document.getElementById('call-overlay');
-  if (ov) ov.classList.remove('ringing');
-  if (callState) callState.connected = true;
+  if (ov) { ov.classList.remove('ringing'); ov.classList.add('connected'); }
+  callState.connected = true;
   setCallStatus('متصل ✅');
+  startCallTimer();
 }
 function playRemote(fromTap) {
-  const v = document.getElementById('call-remote'); if (!v || !v.srcObject) return;
-  v.controls = false; v.style.visibility = 'visible';
+  if (!callState) return;
+  const v = document.getElementById(callState.video ? 'call-remote' : 'call-remote-audio');
+  if (!v || !v.srcObject) return;
+  if (callState.video) {
+    v.controls = false; v.style.display = 'block'; v.style.visibility = 'visible'; v.style.opacity = '1';
+  } else {
+    const rv = document.getElementById('call-remote');
+    if (rv) { rv.style.display = 'none'; rv.style.visibility = 'hidden'; rv.style.opacity = '0'; }
+  }
   const p = v.play();
   const ok = () => { v.muted = false; const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'none'; };
   if (p && p.catch) p.then(ok).catch(() => {
@@ -2722,14 +2765,16 @@ function makePeer() {
     const stream = (e.streams && e.streams[0]) || callState.remoteStream;
     if (stream !== callState.remoteStream) callState.remoteStream = stream;
     if (e.track && !callState.remoteStream.getTracks().includes(e.track)) callState.remoteStream.addTrack(e.track);
-    const v = document.getElementById('call-remote');
+    const v = document.getElementById(callState.video ? 'call-remote' : 'call-remote-audio');
     if (v) {
       if (v.srcObject !== callState.remoteStream) v.srcObject = callState.remoteStream;
-      v.controls = false;
+      if (callState.video) v.controls = false;
       playRemote(false);
     }
-    if (e.track && e.track.kind === 'video') {
+    if (callState.video && e.track && e.track.kind === 'video') {
       const av = document.getElementById('call-avatar-wrap'); if (av) av.style.display = 'none';
+    } else if (!callState.video) {
+      const av = document.getElementById('call-avatar-wrap'); if (av) av.style.display = 'grid';
     }
     markCallConnected();
   };
@@ -2804,6 +2849,7 @@ async function drainPendingSignals(callId) {
 }
 function cleanupCall(statusMsg) {
   stopRinging();
+  stopCallTimer(false); // العدّاد يقف على آخر مدة لحد ما الشاشة تقفل
   if (callState) {
     clearTimeout(callState.restartTimer);
     if (callState.id) pendingCallSignals.delete(callState.id);
@@ -2812,13 +2858,14 @@ function cleanupCall(statusMsg) {
     callState = null;
   }
   const { ov } = callEls();
-  ov.classList.remove('ringing');
-  const remote = ov.querySelector('#call-remote'), local = ov.querySelector('#call-local');
-  if (remote) { remote.srcObject = null; remote.style.visibility = 'hidden'; }
+  ov.classList.remove('ringing', 'connected');
+  const remote = ov.querySelector('#call-remote'), remoteAudio = ov.querySelector('#call-remote-audio'), local = ov.querySelector('#call-local');
+  if (remote) { remote.srcObject = null; remote.style.display = 'none'; remote.style.visibility = 'hidden'; remote.style.opacity = '0'; }
+  if (remoteAudio) remoteAudio.srcObject = null;
   const tap = ov.querySelector('#call-tap'); if (tap) tap.style.display = 'none';
   if (local) local.srcObject = null;
-  if (statusMsg) { setCallStatus(statusMsg); setTimeout(() => { if (!callState) ov.style.display = 'none'; }, 1600); }
-  else ov.style.display = 'none';
+  if (statusMsg) { setCallStatus(statusMsg); setTimeout(() => { if (!callState) { ov.style.display = 'none'; stopCallTimer(true); } }, 1600); }
+  else { ov.style.display = 'none'; stopCallTimer(true); }
 }
 async function endCall(notifyPeer) {
   const id = callState && callState.id;
@@ -4493,7 +4540,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '52' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '53' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4505,7 +4552,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=52', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=53', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
