@@ -74,7 +74,7 @@ async function loadDb() {
   if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
   const owner = db.users.find(u => u.username === 'mahmoudreda1');
   if (owner) {
-    const seed = { name: 'محمود رضا', specialisation: 'مهندس زراعي — إنتاج نباتي واستزراع سمكي', governorate: 'البحيرة',
+    const seed = { name: 'محمود رضا', gender: 'male', role: 'engineer', specialisation: 'مهندس زراعي — إنتاج نباتي واستزراع سمكي', governorate: 'البحيرة',
       bio: 'مهندس زراعي من أبو حمص، خريج زراعة الأزهر 2025 بتقدير جيد جدًا والثاني على القسم، مشروع تخرج ممتاز في الأكوابونيك، ومطوّر تطبيق زرعة.' };
     let changed = false;
     for (const [k, v] of Object.entries(seed)) if (!String(owner[k] || '').trim()) { owner[k] = v; changed = true; }
@@ -134,7 +134,25 @@ const isOwner = u => db.users.length && db.users[0].id === u.id;
 // مؤسس التطبيق: محمود رضا (@mahmoudreda1)، ولو الحساب مش موجود يبقى أول مستخدم
 const founderId = () => { const f = db.users.find(u => u.username === 'mahmoudreda1') || db.users[0]; return f ? f.id : null; };
 const isFounder = u => !!u && u.id === founderId();
-const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, bio: u.bio || '',
+// النوع والصفة: مهندس/مهندسة زراعية أو مهتم/مهتمة بالزراعة، واللقب حسب الاختيار
+const GENDERS = ['male', 'female'];
+const ROLES = ['engineer', 'interested'];
+const validGender = v => GENDERS.includes(v);
+const validRole = v => ROLES.includes(v);
+const userTitle = u => {
+  if (!u || !validGender(u.gender) || !validRole(u.role)) return 'بشمهندس';
+  if (u.role === 'engineer') return u.gender === 'female' ? 'بشمهندسة' : 'بشمهندس';
+  return u.gender === 'female' ? 'أستاذة' : 'أستاذ';
+};
+const roleLabel = u => {
+  if (!u || !validGender(u.gender) || !validRole(u.role)) return '';
+  if (u.role === 'engineer') return u.gender === 'female' ? 'مهندسة زراعية' : 'مهندس زراعي';
+  return u.gender === 'female' ? 'مهتمة بالزراعة' : 'مهتم بالزراعة';
+};
+const publicIdentity = u => ({ gender: validGender(u && u.gender) ? u.gender : null,
+  role: validRole(u && u.role) ? u.role : null, title: userTitle(u), roleLabel: roleLabel(u),
+  needsIdentity: !(u && validGender(u.gender) && validRole(u.role)) });
+const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, ...publicIdentity(u), bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', nearbyOptIn: !!u.nearbyOptIn, nearbyAt: u.nearbyAt || null, isOwner: isOwner(u), isFounder: isFounder(u),
   hasRecovery: !!u.recoveryHash,
@@ -268,6 +286,7 @@ async function generateNotifications(me) {
   const prefs = me.notifPrefs || {};
   const on = cat => prefs[cat] !== false;
   const fresh = [];
+  const title = userTitle(me);
   const add = (...a) => { const n = notify(me.id, ...a); if (n) { changed = true; fresh.push(n); } };
   const lat = (typeof me.lat === 'number') ? me.lat : 31.106, lon = (typeof me.lon === 'number') ? me.lon : 30.309;
   const place = me.locLabel || 'أبو حمص';
@@ -300,15 +319,15 @@ async function generateNotifications(me) {
       if (h * 60 + m <= cur) last = k;
     }
     if (last) add(`prayer-${today}-${last}`, '🕌', 'هل صليت ' + names[last] + '؟',
-      'ربنا يتقبل منك يا بشمهندس 🤲 لو لسه، صلِّها في وقتها وافتح مواقيت الصلاة من قسم ديني.', 'deeni');
+      `ربنا يتقبل منك يا ${title} 🤲 لو لسه، صلِّها في وقتها وافتح مواقيت الصلاة من قسم ديني.`, 'deeni');
   } catch (e) {}
   // azkar reminders if not completed
   const prog = db.azkar[me.id] || {};
   const azDone = kind => prog.date === today && AZKAR_NEED[kind].every((n, i) => ((prog[kind] || {})[i] || 0) >= n);
   if (on('azkar') && now.hour >= 5 && now.hour < 15 && !azDone('morning'))
-    add('azkar-morning-' + today, '🌅', 'أذكار الصباح', 'لسه مخلصتش أذكار الصباح يا بشمهندس، ابدأ يومك بيها 🌿', 'deeni');
+    add('azkar-morning-' + today, '🌅', 'أذكار الصباح', `لسه مخلصتش أذكار الصباح يا ${title}، ابدأ يومك بيها 🌿`, 'deeni');
   if (on('azkar') && now.hour >= 15 && !azDone('evening'))
-    add('azkar-evening-' + today, '🌇', 'أذكار المساء', 'لسه مخلصتش أذكار المساء يا بشمهندس 🌿', 'deeni');
+    add('azkar-evening-' + today, '🌇', 'أذكار المساء', `لسه مخلصتش أذكار المساء يا ${title} 🌿`, 'deeni');
   if (on('azkar') && now.weekday === 'Fri')
     add('kahf-' + today, '📖', 'جمعة مباركة', 'ما تنساش قراءة سورة الكهف والصلاة على النبي ﷺ', 'deeni');
   // «معاك خطوة بخطوة»: تنبيه بصوت قبل كل خطوة بيوم (في المعاد اللي اختاره،
@@ -401,10 +420,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '38' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '39' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '38' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '39' });
     res.end(data);
   });
 }
@@ -793,11 +812,12 @@ async function callVision(system, text, mime, data, maxTokens) {
   if (!errors.length) throw aiErr('AI', 0, 'NO_KEY');
   throw errors[errors.length - 1];
 }
-function aiErrorReply(res, e, what) {
-  if (e.code === 'NO_KEY') return sendJson(res, 503, { error: what + ' لسه بيجهز يا بشمهندس 🌱 خدمة الذكاء الاصطناعي المجانية مش متوصلة دلوقتي. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲' });
+function aiErrorReply(res, e, what, user) {
+  const title = userTitle(user);
+  if (e.code === 'NO_KEY') return sendJson(res, 503, { error: what + ' لسه بيجهز يا ' + title + ' 🌱 خدمة الذكاء الاصطناعي المجانية مش متوصلة دلوقتي. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲' });
   const hint = (e.provider ? e.provider + ' ' : '') + (e.status ? 'خطأ ' + e.status : 'مشكلة اتصال');
-  if (e.code === 'RATE' || e.status === 429) return sendJson(res, 429, { error: what + ' وصل لحد الاستخدام المجاني دلوقتي يا بشمهندس (' + hint + ')، جرّب كمان شوية 🌱' });
-  return sendJson(res, 502, { error: what + ' مش قادر يرد دلوقتي يا بشمهندس (' + hint + ')، جرّب تاني كمان شوية 🌱' });
+  if (e.code === 'RATE' || e.status === 429) return sendJson(res, 429, { error: what + ' وصل لحد الاستخدام المجاني دلوقتي يا ' + title + ' (' + hint + ')، جرّب كمان شوية 🌱' });
+  return sendJson(res, 502, { error: what + ' مش قادر يرد دلوقتي يا ' + title + ' (' + hint + ')، جرّب تاني كمان شوية 🌱' });
 }
 const geminiErrorReply = aiErrorReply;
 
@@ -809,20 +829,23 @@ async function api(req, res, url) {
   if (me && Date.now() - (me.lastActive || 0) > 60000) { me.lastActive = Date.now(); save(); }
   const needAuth = () => { if (!me) { sendJson(res, 401, { error: 'سجّل دخولك الأول' }); return true; } return false; };
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 38 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 38, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 39 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 39, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
     const b = await readBody(req);
     const name = String(b.name || '').trim(), mobile = String(b.mobile || '').replace(/\s/g, ''),
-      username = String(b.username || '').trim().toLowerCase(), password = String(b.password || '');
+      username = String(b.username || '').trim().toLowerCase(), password = String(b.password || ''),
+      gender = String(b.gender || ''), role = String(b.role || '');
     if (!name || !mobile || !username || password.length < 6)
       return sendJson(res, 400, { error: 'اكتب الاسم والموبايل واليوزر وكلمة سر ٦ حروف على الأقل' });
+    if (!validGender(gender) || !validRole(role))
+      return sendJson(res, 400, { error: 'اختار ذكر ولا أنثى، ومهندس ولا مهتم بالزراعة' });
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => u.mobile === mobile)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
-    const user = { id: uid(), name, mobile, username, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', created: Date.now(), lastActive: Date.now() };
+    const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', created: Date.now(), lastActive: Date.now() };
     db.users.push(user); save(); setSession(res, user);
     return sendJson(res, 201, { user: pubUser(user) });
   }
@@ -859,6 +882,14 @@ async function api(req, res, url) {
       if (!/^01[0-9]{9}$/.test(v)) return sendJson(res, 400, { error: 'اكتب رقم موبايل مصري صحيح ١١ رقم بيبدأ بـ 01' });
       if (db.users.some(u => u.id !== me.id && u.mobile === v)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل لحساب تاني' });
       me.mobile = v;
+    }
+    if (b.gender !== undefined) {
+      if (!validGender(b.gender)) return sendJson(res, 400, { error: 'اختار ذكر ولا أنثى' });
+      me.gender = b.gender;
+    }
+    if (b.role !== undefined) {
+      if (!validRole(b.role)) return sendJson(res, 400, { error: 'اختار مهندس ولا مهتم بالزراعة' });
+      me.role = b.role;
     }
     if (b.bio !== undefined) me.bio = String(b.bio).slice(0, 500);
     if (b.specialisation !== undefined) me.specialisation = String(b.specialisation).slice(0, 120);
@@ -1019,7 +1050,7 @@ async function api(req, res, url) {
   if (p === '/api/push/test' && method === 'POST') {
     if (needAuth()) return;
     const n = notify(me.id, 'push-test-' + Date.now(), '🔔', 'إشعارات زرعة شغالة',
-      'تمام يا بشمهندس 🌱 دي إشعارات الشاشة، هتوصلك حتى والتطبيق مقفول.', 'notifications');
+      `تمام يا ${userTitle(me)} 🌱 دي إشعارات الشاشة، هتوصلك حتى والتطبيق مقفول.`, 'notifications');
     save();
     const r = await sendPush(me.id, n);
     return sendJson(res, 200, { ok: true, ...r });
@@ -1165,7 +1196,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (needAuth()) return;
     const q = (url.searchParams.get('q') || '').toLowerCase();
     const list = db.users.filter(u => u.id !== me.id && (u.username.includes(q) || u.name.toLowerCase().includes(q)))
-      .slice(0, 20).map(u => ({ username: u.username, name: u.name, bio: u.bio || '', photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', isFounder: isFounder(u) }));
+      .slice(0, 20).map(u => ({ username: u.username, name: u.name, ...publicIdentity(u), bio: u.bio || '', photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', isFounder: isFounder(u) }));
     return sendJson(res, 200, { users: list });
   }
   // بروفايل مستخدم تاني (من الشات/الرسايل/الأصدقاء/الاقتراحات) — من غير موبايل أو بيانات حساسة
@@ -1188,7 +1219,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       if (myFriends.has(f.a === u.id ? f.b : f.a)) mutual++;
     }
     return sendJson(res, 200, { profile: {
-      username: u.username, name: u.name, photo: u.photo || '',
+      username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '',
       specialisation: u.specialisation || '', governorate: u.governorate || '',
       bio: u.bio || '', isFounder: isFounder(u), status, since, mutual,
       cv: (u.cv && (u.cv.public || u.id === me.id)) ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null,
@@ -1197,7 +1228,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   }
   if (p === '/api/friends' && method === 'GET') {
     if (needAuth()) return;
-    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, photo: u.photo || '', isFounder: isFounder(u) } : null; };
+    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '', isFounder: isFounder(u) } : null; };
     const friends = [], incoming = [], outgoing = [];
     for (const f of db.friends) {
       if (f.status === 'accepted' && (f.a === me.id || f.b === me.id)) friends.push(Object.assign(nameOf(f.a === me.id ? f.b : f.a), { since: f.since }));
@@ -1235,7 +1266,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       .filter(u => !q || [u.name, u.username, u.specialisation, u.governorate, u.bio]
         .some(v => norm(v).includes(q)))
       .map(u => ({
-        username: u.username, name: u.name, photo: u.photo || '',
+        username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '',
         specialisation: u.specialisation || '', governorate: u.governorate || '',
         bio: String(u.bio || '').slice(0, 120),
         status: rel.get(u.id) || 'none', mutual: mutualOf(u.id), isFounder: isFounder(u),
@@ -1291,7 +1322,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     }
     const users = db.users
       .filter(u => u.id !== me.id && u.nearbyOptIn && u.nearbyLat != null && u.nearbyLon != null)
-      .map(u => ({ username: u.username, name: u.name, photo: u.photo || '',
+      .map(u => ({ username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '',
         specialisation: u.specialisation || '', governorate: u.governorate || '',
         bio: String(u.bio || '').slice(0, 120), isFounder: isFounder(u),
         status: rel.get(u.id) || 'none',
@@ -1370,7 +1401,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         !(m.deletedFor || []).includes(me.id));
       const last = msgs.length ? msgs.reduce((a, b) => (b.at > a.at ? b : a)) : null;
       conversations.push({
-        username: peer.username, name: peer.name, photo: peer.photo || '', isFounder: isFounder(peer),
+        username: peer.username, name: peer.name, ...publicIdentity(peer), photo: peer.photo || '', isFounder: isFounder(peer),
         online: !!(peer.lastActive && now - peer.lastActive < 120000),
         lastActive: peer.lastActive || null,
         unread: msgs.filter(m => m.to === me.id && !m.seenAt && !m.deletedAll).length,
@@ -1673,7 +1704,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       .map(c => {
         const peer = db.users.find(u => u.id === (c.from === me.id ? c.to : c.from));
         return { id: c.id, incoming: c.to === me.id, video: c.video, status: c.status,
-          peer: peer ? { username: peer.username, name: peer.name, photo: peer.photo || '' } : null,
+          peer: peer ? { username: peer.username, name: peer.name, ...publicIdentity(peer), photo: peer.photo || '' } : null,
           offer: (c.to === me.id && c.status === 'ringing') ? c.offer : null,
           created: c.created, updatedAt: c.updatedAt,
           signals: c.signals.filter(sg => sg.from !== me.id && sg.at > since)
@@ -1742,7 +1773,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const history = (Array.isArray(b.messages) ? b.messages : []).slice(-12)
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text)
       .map(m => ({ role: m.role, text: String(m.text).slice(0, 4000) }));
-    if (!history.length) return sendJson(res, 400, { error: 'اكتب سؤالك يا بشمهندس' });
+    if (!history.length) return sendJson(res, 400, { error: 'اكتب سؤالك يا ' + userTitle(me) });
     const lastMsg = history[history.length - 1];
     if (lastMsg.role === 'user' && /فك[ّ]?رني|ذكرني/.test(lastMsg.text)) {
       const nowC = cairoParts();
@@ -1761,7 +1792,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       db.reminders.push({ id: uid(), user: me.id, text: text.slice(0, 300), at, notified: false, created: Date.now(), target: 'houka' });
       save();
       const when = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
-      return sendJson(res, 200, { reply: `تمام يا بشمهندس ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
+      return sendJson(res, 200, { reply: `تمام يا ${userTitle(me)} ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
     }
     const webCtx = lastMsg.role === 'user' ? await houkaWebContext(lastMsg.text).catch(() => '') : '';
     const kbCtx = lastMsg.role === 'user' ? pestKbContext(lastMsg.text) : '';
@@ -1769,8 +1800,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'تساعد في كل حاجة: زراعة واستزراع سمكي وحسابات وجداول وخطط وكتابة وترجمة وبرمجة ودراسة وأخبار وأسعار وأغاني وأفلام ورياضة وأي سؤال عام مهما كان. ممنوع ترفض موضوع بحجة إنه مش زراعة أو مش لعبتك؛ جاوب وساعد على طول. ' +
       'أنت متصل بالإنترنت: لما توصلك نتائج بحث أو أسعار محدثة تحت، استخدمها في الإجابة وحط الروابط الحقيقية زي ما هي من غير ما تغيرها، واذكر المصدر. ممنوع تقول إن مفيش اتصال بالإنترنت أو إنك ما تقدرش تجيب لينك؛ لو طلب أغنية أو فيديو اديله لينك يوتيوب من النتائج أو رابط البحث الجاهز. ' +
       'كن دقيقًا: التشخيص من الوصف مبدئي، وما تخترعش أسعار أو أخبار أو روابط مش موجودة في النتائج اللي وصلتك. ' + PESTICIDE_RULE + ' ' +
-      'لما تحيي المستخدم قوله «أهلاً يا هندسة» وما تقولش «يا فنان». إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
-      'اسم المستخدم الحالي: ' + me.name + '.' +
+      'لما تحيي المستخدم قوله «' + (me.role === 'interested' ? 'أهلاً يا ' + userTitle(me) : 'أهلاً يا هندسة') + '» وما تقولش «يا فنان». وخاطبه دايمًا بلقبه «يا ' + userTitle(me) + '» وبصيغة ' + (me.gender === 'female' ? 'المؤنث' : 'المذكر') + ' المناسبة. إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
+      'اسم المستخدم الحالي: ' + me.name + '، وصفته: ' + (roleLabel(me) || 'غير محددة بعد') + '.' +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
       const reply = ensurePesticideSafety(await callAI(system, history, 1200), lastMsg.text);
@@ -1779,7 +1810,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     } catch (e) {
       console.error('houka error', e.provider || '', e.status || '', e.message);
       const kbReply = pestKbReply(lastMsg.text); if (kbReply) return sendJson(res, 200, { reply: kbReply });
-      return aiErrorReply(res, e, 'حوكا');
+      return aiErrorReply(res, e, 'حوكا', me);
     }
   }
 
@@ -1789,7 +1820,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (needAuth()) return;
     const b = await readBody(req);
     const q = String(b.q || '').trim().slice(0, 600);
-    if (!q) return sendJson(res, 400, { error: 'اكتب المرض أو الأعراض والمحصول يا بشمهندس' });
+    if (!q) return sendJson(res, 400, { error: 'اكتب المرض أو الأعراض والمحصول يا ' + userTitle(me) });
     const webCtx = await houkaWebContext('مبيد ' + q).catch(() => '');
     const system = 'أنت مهندس زراعي خبير داخل تطبيق «زرعة» الذي اخترعه مهندس محمود رضا، بتتكلم باللهجة المصرية البسيطة. ' +
       'المستخدم بيوصف مرض/آفة أو بيسأل عن مبيد. ردك يبدأ على طول بسطر: «المبيد المناسب: <اسم تجاري محدد>» وبعده المادة الفعالة والتركيز، ثم الجرعة للفدان والجرعة لكل رشاشة 20 لتر وكمية الماء للفدان وفترة ما قبل الحصاد PHI بالأيام والتوقيت والطريقة ومعدات الوقاية، ثم بديل أو اتنين بأسماء تجارية للتدوير، ثم تنبيه وقاية قصير. ' +
@@ -1801,7 +1832,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     } catch (e) {
       console.error('pesticide error', e.provider || '', e.status || '', e.message);
       const kbReply = pestKbReply(q); if (kbReply) return sendJson(res, 200, { reply: kbReply });
-      return aiErrorReply(res, e, 'المبيد المناسب');
+      return aiErrorReply(res, e, 'المبيد المناسب', me);
     }
   }
 
@@ -1817,7 +1848,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const b = await readBody(req);
       const img = String(b.image || '').replace(/\s/g, '');
       const m = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(img);
-      if (!m) return sendJson(res, 400, { error: 'صوّر المحصول أو اختار صورة واضحة الأول يا بشمهندس 📸' });
+      if (!m) return sendJson(res, 400, { error: 'صوّر المحصول أو اختار صورة واضحة الأول يا ' + userTitle(me) + ' 📸' });
       if (m[2].length < 1000) return sendJson(res, 400, { error: 'الصورة مش واضحة أو ناقصة، صوّر تاني صورة قريبة وواضحة 📸' });
       if (m[2].length > 2500000) return sendJson(res, 413, { error: 'الصورة كبيرة أوي (أكتر من حوالي ٢ ميجا)، جرّب صورة أصغر' });
       const magicMime = m[2].startsWith('/9j/') ? 'image/jpeg' : m[2].startsWith('iVBOR') ? 'image/png' : m[2].startsWith('UklGR') ? 'image/webp' : null;
