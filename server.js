@@ -136,7 +136,7 @@ const founderId = () => { const f = db.users.find(u => u.username === 'mahmoudre
 const isFounder = u => !!u && u.id === founderId();
 const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
-  lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', isOwner: isOwner(u), isFounder: isFounder(u),
+  lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', nearbyOptIn: !!u.nearbyOptIn, nearbyAt: u.nearbyAt || null, isOwner: isOwner(u), isFounder: isFounder(u),
   hasRecovery: !!u.recoveryHash,
   cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, created: u.created || null });
 const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
@@ -1251,6 +1251,52 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       suggestions: page, total: all.length, offset, limit,
       hasMore: offset + page.length < all.length, nextOffset: offset + page.length,
     });
+  }
+  // من قريب مني: مشاركة موقع تقريبي اختيارية، مسافة بالكيلومتر بس من غير إحداثيات أو موبايل
+  if (p === '/api/friends/nearby/location' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const lat = Number(b.lat), lon = Number(b.lon);
+    if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+      return sendJson(res, 400, { error: 'الموقع مش مظبوط، جرّب تاني' });
+    me.nearbyOptIn = true;
+    me.nearbyLat = Math.round(lat * 100) / 100; // تقريبي ~1 كم
+    me.nearbyLon = Math.round(lon * 100) / 100;
+    me.nearbyAt = Date.now();
+    save();
+    return sendJson(res, 200, { ok: true, enabled: true, at: me.nearbyAt });
+  }
+  if (p === '/api/friends/nearby/off' && method === 'POST') {
+    if (needAuth()) return;
+    me.nearbyOptIn = false; delete me.nearbyLat; delete me.nearbyLon; delete me.nearbyAt;
+    save();
+    return sendJson(res, 200, { ok: true, enabled: false });
+  }
+  if (p === '/api/friends/nearby' && method === 'GET') {
+    if (needAuth()) return;
+    if (!me.nearbyOptIn || me.nearbyLat == null)
+      return sendJson(res, 200, { enabled: false, users: [] });
+    const rad = d => d * Math.PI / 180;
+    const distKm = u => {
+      const dLat = rad(u.nearbyLat - me.nearbyLat), dLon = rad(u.nearbyLon - me.nearbyLon);
+      const a = Math.sin(dLat/2)**2 + Math.cos(rad(me.nearbyLat)) * Math.cos(rad(u.nearbyLat)) * Math.sin(dLon/2)**2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    };
+    const rel = new Map();
+    for (const f of db.friends) {
+      if (f.a !== me.id && f.b !== me.id) continue;
+      const other = f.a === me.id ? f.b : f.a;
+      rel.set(other, f.status === 'accepted' ? 'friend' : (f.a === me.id ? 'pending_sent' : 'pending_received'));
+    }
+    const users = db.users
+      .filter(u => u.id !== me.id && u.nearbyOptIn && u.nearbyLat != null && u.nearbyLon != null)
+      .map(u => ({ username: u.username, name: u.name, photo: u.photo || '',
+        specialisation: u.specialisation || '', governorate: u.governorate || '',
+        bio: String(u.bio || '').slice(0, 120), isFounder: isFounder(u),
+        status: rel.get(u.id) || 'none',
+        distanceKm: Math.round(distKm(u) * 10) / 10 }))
+      .sort((a,b) => a.distanceKm - b.distanceKm);
+    return sendJson(res, 200, { enabled: true, at: me.nearbyAt || null, users });
   }
   if (p === '/api/friends/request' && method === 'POST') {
     if (needAuth()) return;
