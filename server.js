@@ -401,10 +401,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '36' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '37' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '36' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '37' });
     res.end(data);
   });
 }
@@ -809,8 +809,8 @@ async function api(req, res, url) {
   if (me && Date.now() - (me.lastActive || 0) > 60000) { me.lastActive = Date.now(); save(); }
   const needAuth = () => { if (!me) { sendJson(res, 401, { error: 'سجّل دخولك الأول' }); return true; } return false; };
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 36 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 36, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 37 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 37, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -1356,7 +1356,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const now = Date.now();
     const labelOf = m => {
       if (m.deletedAll) return '🚫 تم حذف هذه الرسالة';
-      const att = m.location ? '📍 موقع' : m.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[m.attachment.kind] : '';
+      const att = m.location ? '📍 موقع' : m.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس', file: '📎 ملف' + (m.attachment.name ? ' ' + m.attachment.name : '') })[m.attachment.kind] : '';
       const txt = String(m.text || '').trim();
       return (att && txt) ? att + ' — ' + txt.slice(0, 80) : (att || txt.slice(0, 100));
     };
@@ -1393,18 +1393,31 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     return { other };
   };
   const ATT_MAX = 500e6; // حد أمان عملي بس ضد الإساءة — الصور/الفيديو/الفويس مفتوحة لأي حجم لحد ٥٠٠ ميجا
-  const ATT_LIMITS = { image: ATT_MAX, audio: ATT_MAX, video: ATT_MAX };
-  const ATT_LABEL = { image: 'الصورة', audio: 'الفويس', video: 'الفيديو' };
+  const ATT_LIMITS = { image: ATT_MAX, audio: ATT_MAX, video: ATT_MAX, file: ATT_MAX };
+  const ATT_LABEL = { image: 'الصورة', audio: 'الفويس', video: 'الفيديو', file: 'المرفق' };
   const ATT_MIME = {
     image: /^image\/(jpeg|jpg|png|webp|gif|heic|heif|bmp)$/,
     audio: /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|x-m4a|aac|3gpp)$/,
     video: /^video\/(mp4|webm|quicktime|3gpp|x-m4v|mpeg|x-matroska)$/
   };
+
+  const FILE_MIME_BY_EXT = { pdf:'application/pdf', doc:'application/msword',
+    docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls:'application/vnd.ms-excel', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ppt:'application/vnd.ms-powerpoint', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    txt:'text/plain', csv:'text/csv', md:'text/markdown', rtf:'application/rtf', odt:'application/vnd.oasis.opendocument.text',
+    ods:'application/vnd.oasis.opendocument.spreadsheet', odp:'application/vnd.oasis.opendocument.presentation',
+    zip:'application/zip', rar:'application/vnd.rar', '7z':'application/x-7z-compressed', tar:'application/x-tar', gz:'application/gzip',
+    json:'application/json', xml:'application/xml', mp3:'audio/mpeg', mp4:'video/mp4', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png' };
+  const FILE_BLOCKED_EXT = new Set(['exe','dll','bat','cmd','sh','bash','zsh','ps1','msi','apk','aab','jar','com','scr','vbs','vbe','js','mjs','cjs','html','htm','xhtml','svg','php','py','rb','pl','asp','aspx','jsp','cgi','wsf','wsh','reg','lnk','hta','cpl','inf','sys','bin','run','app','dmg','pkg','deb','rpm']);
+  const cleanFileName = raw => String(raw || '').split(/[\\/]/).pop()
+    .replace(/[\x00-\x1f\x7f\/:*?"<>|]/g, '').replace(/^\.+/, '').trim().slice(0, 120);
+  const fileExt = name => { const m = /\.([a-z0-9]{1,10})$/i.exec(name || ''); return m ? m[1].toLowerCase() : ''; };
   // validate {kind,dataUrl} -> {attachment} or {error:[code,msg]}
   const validateAttachment = async att => {
     if (!att || typeof att !== 'object') return {};
     const kind = String(att.kind || '');
-    if (!ATT_LIMITS[kind]) return { error: [400, 'نوع المرفق مش مدعوم، ابعت صورة أو فيديو أو فويس'] };
+    if (!ATT_LIMITS[kind]) return { error: [400, 'نوع المرفق مش مدعوم، ابعت صورة أو فيديو أو فويس أو أي ملف'] };
     let dataUrl = String(att.dataUrl || '');
     if (!dataUrl && att.uploadId) { // chunked upload: assemble pieces (stored separately from main DB)
       const up = db.chatUploads.find(x => x.id === String(att.uploadId) && x.owner === me.id);
@@ -1425,21 +1438,40 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const head = comma > 0 ? dataUrl.slice(0, comma) : '';
     const hm = /^data:([^;,]+)(?:;[^,]*)?;base64$/.exec(head);
     const b64 = comma > 0 ? dataUrl.slice(comma + 1).replace(/\s/g, '') : '';
-    if (!hm || !ATT_MIME[kind].test(hm[1].toLowerCase()) || !b64 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 4096)))
+    const cleanName = cleanFileName(att.name);
+    const ext = fileExt(cleanName);
+    if (kind === 'file' && FILE_BLOCKED_EXT.has(ext))
+      return { error: [400, 'نوع الملف ده مش آمن ومش مسموح يتبعت في الشات'] };
+    if (!hm || (kind !== 'file' && !ATT_MIME[kind].test(hm[1].toLowerCase())) || !b64 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 4096)))
       return { error: [400, 'صيغة ' + ATT_LABEL[kind] + ' مش مدعومة، جرّب ملف تاني'] };
     const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
     const bytes = Math.floor(b64.length * 3 / 4) - pad;
     if (bytes > ATT_MAX)
       return { error: [413, ATT_LABEL[kind] + ' أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده'] };
-    if (bytes < 100) return { error: [400, 'الملف ناقص أو فاضي، جرّب تاني'] };
-    return { attachment: { kind, mime: hm[1].toLowerCase(), dataUrl: 'data:' + hm[1].toLowerCase() + ';base64,' + b64,
-      name: String(att.name || '').slice(0, 120), size: bytes } };
+    if (bytes < (kind === 'file' ? 1 : 100)) return { error: [400, 'الملف ناقص أو فاضي، جرّب تاني'] };
+    let mime = hm[1].toLowerCase();
+    if (kind === 'file') {
+      // ما نثقش في MIME جاي من العميل: النوع من الامتداد، والتنزيل دايمًا attachment
+      mime = FILE_MIME_BY_EXT[ext] || 'application/octet-stream';
+      const headBuf = Buffer.from(b64.slice(0, 64), 'base64');
+      const starts = (...bs) => bs.every((x, i) => headBuf[i] === x);
+      const badMagic = (ext === 'pdf' && !headBuf.toString('latin1').startsWith('%PDF-')) ||
+        (['docx','xlsx','pptx','odt','ods','odp','zip'].includes(ext) && !starts(0x50, 0x4b)) ||
+        (['doc','xls','ppt'].includes(ext) && !starts(0xd0, 0xcf, 0x11, 0xe0)) ||
+        (ext === 'rar' && !headBuf.toString('latin1').startsWith('Rar!')) ||
+        (ext === '7z' && !starts(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c)) ||
+        (ext === 'gz' && !starts(0x1f, 0x8b)) ||
+        (['txt','csv','md'].includes(ext) && headBuf.includes(0));
+      if (badMagic) return { error: [400, 'الملف مش سليم أو امتداده مش مطابق لمحتواه، جرّب ملف تاني'] };
+    }
+    return { attachment: { kind, mime, dataUrl: 'data:' + mime + ';base64,' + b64,
+      name: cleanName || ('zar3a-file' + (ext ? '.' + ext : '')), size: bytes } };
   };
   const pubMsg = m => m.deletedAll
     ? { id: m.id, mine: m.from === me.id, text: 'تم حذف هذه الرسالة', attachment: null,
         at: m.at, seenAt: m.seenAt || null, deleted: true, loveCount: 0, lovedByMe: false }
     : { id: m.id, mine: m.from === me.id, text: m.text || '',
-        attachment: m.attachment ? { kind: m.attachment.kind, name: m.attachment.name || '', size: m.attachment.size || 0, url: '/api/chat/media/' + m.id } : null, at: m.at, seenAt: m.seenAt || null, deleted: false,
+        attachment: m.attachment ? { kind: m.attachment.kind, mime: m.attachment.mime || '', name: m.attachment.name || '', size: m.attachment.size || 0, url: '/api/chat/media/' + m.id } : null, at: m.at, seenAt: m.seenAt || null, deleted: false,
         loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id),
         replyTo: m.replyTo || null, forwarded: !!m.forwarded, location: m.location || null };
 
@@ -1480,15 +1512,16 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     // ⬇️ حفظ المرفق: ?download=1 يرجّعه attachment باسم ملف سليم (وفي الـAPK بيتلقط بـDownloadManager)
     const extByMime = { 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/heif':'heif','image/bmp':'bmp',
       'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','video/3gpp':'3gp','video/x-m4v':'m4v','video/mpeg':'mpeg','video/x-matroska':'mkv',
-      'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/x-m4a':'m4a','audio/aac':'aac','audio/3gpp':'3gp' };
+      'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/x-m4a':'m4a','audio/aac':'aac','audio/3gpp':'3gp',
+      'application/pdf':'pdf','application/msword':'doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.ms-excel':'xls','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx','text/plain':'txt','text/csv':'csv','application/zip':'zip','application/vnd.rar':'rar','application/x-7z-compressed':'7z','application/gzip':'gz' };
     let fname = String(msg.attachment.name || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim().slice(0, 100);
     const ext = extByMime[mime] || 'bin';
     if (!fname) fname = 'zar3a-' + msg.attachment.kind + '-' + msg.id + '.' + ext;
-    else if (!/\.[a-z0-9]{2,5}$/i.test(fname)) fname += '.' + ext;
-    const disposition = (url.searchParams.get('download') === '1' ? 'attachment' : 'inline') +
+    else if (!/\.[a-z0-9]{1,10}$/i.test(fname)) fname += '.' + ext;
+    const disposition = (url.searchParams.get('download') === '1' || msg.attachment.kind === 'file' ? 'attachment' : 'inline') +
       "; filename*=UTF-8''" + encodeURIComponent(fname);
-    if (url.searchParams.get('download') === '1') {
-      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes',
+    if (url.searchParams.get('download') === '1' || msg.attachment.kind === 'file') {
+      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
         'Content-Disposition': disposition, 'Cache-Control': 'private, no-store' });
       return res.end(buf);
     }
@@ -1500,10 +1533,10 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       end = Math.min(end, buf.length - 1);
       if (start > end || start >= buf.length) { res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length }); return res.end(); }
       res.writeHead(206, { 'Content-Type': mime, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes',
-        'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.length, 'Content-Disposition': disposition, 'Cache-Control': 'private, max-age=86400' });
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.length, 'Content-Disposition': disposition, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' });
       return res.end(buf.subarray(start, end + 1));
     }
-    res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Content-Disposition': disposition, 'Cache-Control': 'private, max-age=86400' });
+    res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Content-Disposition': disposition, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' });
     return res.end(buf);
   }
 
@@ -1547,7 +1580,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     }
     db.chats.push(msg);
     await pushNew([notify(dst.other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
-      (msg.text || 'رسالة موجّهة').slice(0, 120), 'friends')]);
+      (msg.text || (msg.attachment ? '📎 ' + (msg.attachment.name || 'ملف') : 'رسالة موجّهة')).slice(0, 120), 'friends')]);
     save();
     return sendJson(res, 201, { ok: true, message: pubMsg(msg) });
   }
@@ -1676,7 +1709,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           return sendJson(res, 400, { error: 'الموقع مش سليم، جرّب تبعته تاني' });
         location = { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 };
       }
-      if (!text && !v.attachment && !location) return sendJson(res, 400, { error: 'اكتب رسالة أو ابعت صورة/فيديو/فويس' });
+      if (!text && !v.attachment && !location) return sendJson(res, 400, { error: 'اكتب رسالة أو ابعت صورة/فيديو/فويس/ملف' });
       let replyTo = null;
       if (b.replyToId) {
         const orig = db.chats.find(m => m.id === String(b.replyToId) &&
@@ -1694,7 +1727,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         msg.attachment = { kind: v.attachment.kind, mime: v.attachment.mime, name: v.attachment.name, size: v.attachment.size };
       }
       db.chats.push(msg);
-      const label = v.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[v.attachment.kind] : '';
+      const label = v.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس', file: '📎 ملف ' + (v.attachment.name || '') })[v.attachment.kind] : '';
       await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
         (label ? label + (text ? ' — ' : '') : '') + text.slice(0, 120) || label, 'friends')]);
       save();
