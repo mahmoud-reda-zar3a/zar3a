@@ -152,9 +152,9 @@ const cairoParts = (d = new Date()) => {
   return { date: `${o.year}-${o.month}-${o.day}`, hour: (+o.hour) % 24, minute: +o.minute, weekday: o.weekday };
 };
 const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
-function notify(userId, key, icon, title, body, target) {
+function notify(userId, key, icon, title, body, target, meta) {
   if (db.notifications.some(n => n.user === userId && n.key === key)) return null;
-  const n = { id: uid(), user: userId, key, icon, title, body, target: target || 'home', read: false, at: Date.now() };
+  const n = { id: uid(), user: userId, key, icon, title, body, target: target || 'home', read: false, at: Date.now(), ...(meta ? { meta } : {}) };
   db.notifications.push(n);
   return n;
 }
@@ -240,7 +240,7 @@ async function sendPush(userId, notif) {
   const subs = db.pushSubs.filter(x => x.user === userId);
   let sent = 0, pruned = false;
   const payload = JSON.stringify({ title: (notif.icon ? notif.icon + ' ' : '') + notif.title,
-    body: notif.body || '', target: notif.target || 'notifications', id: notif.id || '' });
+    body: notif.body || '', target: notif.target || 'notifications', id: notif.id || '', meta: notif.meta || null });
   for (const sub of subs) {
     try {
       await sendPushOne(sub.subscription, payload);
@@ -311,14 +311,36 @@ async function generateNotifications(me) {
     add('azkar-evening-' + today, '🌇', 'أذكار المساء', 'لسه مخلصتش أذكار المساء يا بشمهندس 🌿', 'deeni');
   if (on('azkar') && now.weekday === 'Fri')
     add('kahf-' + today, '📖', 'جمعة مباركة', 'ما تنساش قراءة سورة الكهف والصلاة على النبي ﷺ', 'deeni');
-  // plan steps due tomorrow / today (irrigation/fertilization/spray/harvest by keyword)
-  if (on('agriculture')) for (const pl of db.plans.filter(x => x.owner === me.id))
-    for (const st of (pl.steps || [])) {
-      if (st.done) continue;
+  // «معاك خطوة بخطوة»: تنبيه بصوت قبل كل خطوة بيوم (في المعاد اللي اختاره،
+  // افتراضي ٧ مساءً) + تذكير صباح يوم الخطوة (افتراضي ٧ صباحًا).
+  // التوليد بيحصل عند جلب الإشعارات: التطبيق المفتوح، Web Push، أو فحص
+  // الـAPK الأصلي كل ١٥ دقيقة — فالإشعار يوصل بصوت الموبايل حتى لو مقفول.
+  const planOn = on('agriculture') && prefs.planReminders !== false;
+  const timeReached = hhmm => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ''));
+    if (!m) return true;
+    return now.hour * 60 + now.minute >= (+m[1]) * 60 + (+m[2]);
+  };
+  if (planOn) for (const pl of db.plans.filter(x => x.owner === me.id))
+    (pl.steps || []).forEach((st, stepIndex) => {
+      if (!st || st.done || !st.text) return;
+      const when = st.date === tomorrow ? 'tomorrow' : st.date === today ? 'today' : null;
+      if (!when) return;
+      if (when === 'tomorrow' && !timeReached(prefs.planReminderTime || '19:00')) return;
+      if (when === 'today' && (prefs.planMorning === false || !timeReached(prefs.planMorningTime || '07:00'))) return;
       const ic = /ري|رية|سقي/.test(st.text) ? '💧' : /تسميد|سماد/.test(st.text) ? '🧪' : /رش|مبيد/.test(st.text) ? '🐛' : /حصاد|جمع/.test(st.text) ? '🧺' : '🌱';
-      if (st.date === tomorrow) add(`plan-${pl.id}-${st.date}-${st.text.slice(0,30)}`, ic, 'بكرة في خطة ' + (pl.crop || ''), st.text, 'plans');
-      else if (st.date === today) add(`plan-today-${pl.id}-${st.date}-${st.text.slice(0,30)}`, ic, 'النهاردة في خطة ' + (pl.crop || ''), st.text, 'plans');
-    }
+      const key = `plan-step-${when}-${pl.id}-${stepIndex}-${st.date}`;
+      const oldKey = when === 'tomorrow'
+        ? `plan-${pl.id}-${st.date}-${String(st.text).slice(0,30)}`
+        : `plan-today-${pl.id}-${st.date}-${String(st.text).slice(0,30)}`;
+      if (db.notifications.some(n => n.user === me.id && n.key === oldKey)) return; // لا تكرار مع النسخة القديمة
+      const short = String(st.text).split(/[\n.:؛]/)[0].trim().slice(0, 70);
+      add(key, ic,
+        (when === 'tomorrow' ? 'بكرة عندك: ' : 'النهاردة عندك: ') + short,
+        `في خطة ${pl.crop || 'الزراعة'}${pl.area ? ' (' + pl.area + ' فدان)' : ''} — ${st.text} (${st.date}). دوس عشان تفتح الخطوة، وعلّمها تم لما تخلصها ✅`,
+        'plans',
+        { kind: 'plan-step', planId: pl.id, stepIndex, stepDate: st.date, when, sound: true });
+    });
   // report next visit / programme date
   if (on('agriculture')) for (const r of db.reports.filter(x => x.owner === me.id)) {
     const when = r.next === tomorrow ? 'بكرة' : r.next === today ? 'النهاردة' : null;
@@ -847,12 +869,15 @@ async function api(req, res, url) {
       me.photo = v;
     }
     if (b.notifPrefs && typeof b.notifPrefs === 'object') {
-      const cats = ['prayer','azkar','weather','agriculture','jobs','friends','reminders','sound'];
+      const cats = ['prayer','azkar','weather','agriculture','jobs','friends','reminders','sound','planReminders','planMorning'];
       me.notifPrefs = Object.fromEntries(cats.map(k => [k, b.notifPrefs[k] !== false]));
       // «صلي على محمد كل ربع ساعة» مقفولة افتراضيًا والمستخدم يفعّلها بنفسه من ديني
       me.notifPrefs.salawat = b.notifPrefs.salawat === true;
       me.notifPrefs.salawatMinutes = [15, 30, 60].includes(b.notifPrefs.salawatMinutes)
         ? b.notifPrefs.salawatMinutes : 15;
+      const okTime = (v, dflt) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : dflt;
+      me.notifPrefs.planReminderTime = okTime(b.notifPrefs.planReminderTime, '19:00');
+      me.notifPrefs.planMorningTime = okTime(b.notifPrefs.planMorningTime, '07:00');
     }
     if (b.adhan && typeof b.adhan === 'object') {
       const voices = ['alafasy','minshawy','abdulbasit','qatami','alimulla'];
@@ -1013,6 +1038,25 @@ async function api(req, res, url) {
     save();
     const unread = db.notifications.filter(n => n.user === me.id && !n.read).length;
     return sendJson(res, 200, { ok: true, unread });
+  }
+  if (p === '/api/notifications/action' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const n = db.notifications.find(x => x.user === me.id && x.id === b.id);
+    if (!n) return sendJson(res, 404, { error: 'الإشعار مش موجود' });
+    if (b.action === 'done' && n.meta && n.meta.kind === 'plan-step') {
+      const pl = db.plans.find(x => x.owner === me.id && x.id === n.meta.planId);
+      const st = pl && (pl.steps || [])[n.meta.stepIndex];
+      if (!st) return sendJson(res, 404, { error: 'الخطوة مش موجودة في الخطة' });
+      st.done = true; st.doneAt = Date.now();
+      // علّم إشعاري نفس الخطوة (قبلها بيوم وصباحها) كمقروءين
+      for (const x of db.notifications)
+        if (x.user === me.id && x.meta && x.meta.kind === 'plan-step' &&
+            x.meta.planId === n.meta.planId && x.meta.stepIndex === n.meta.stepIndex) x.read = true;
+      save();
+      return sendJson(res, 200, { ok: true, done: true, planId: pl.id, stepIndex: n.meta.stepIndex });
+    }
+    return sendJson(res, 400, { error: 'إجراء مش معروف' });
   }
   if (p === '/api/reminders') {
     if (needAuth()) return;
