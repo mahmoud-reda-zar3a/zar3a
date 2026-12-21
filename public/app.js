@@ -159,7 +159,7 @@ $('#home-notifs').onclick = () => SECTIONS.notifications();
 function enterApp() {
   const h = new Date().getHours();
   $('#greet').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + ' يا بشمهندس ' + ME.name.split(' ')[0] + ' 🌱';
-  paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling();
+  paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling(); syncSalawatNative();
 }
 
 // clock + dates
@@ -477,7 +477,8 @@ SECTIONS.deeni = function () {
       <button class="btn small" data-d="azkar-evening">أذكار المساء</button>
       <button class="btn small gold" data-d="prayer">مواقيت الصلاة</button>
       <button class="btn small gold" data-d="quran">القرآن الكريم</button>
-    </div><div id="d-body"></div></div>`);
+    </div><div id="salawat-box"></div><div id="d-body"></div></div>`);
+  salawatUI($('#salawat-box'));
   const body = $('#d-body');
   async function azkar(kind) {
     const set = AZKAR[kind];
@@ -1755,6 +1756,7 @@ SECTIONS.account = async function () {
       <p class="muted">كود ٦ أرقام ترجع بيه حسابك لو نسيت كلمة السر. ${ME.hasRecovery ? 'عندك كود متولد قبل كده؛ توليد كود جديد بيلغي القديم.' : 'لسه معملتش كود.'} احفظه في مكان أمان وما تبعتهوش لحد.</p>
       <div id="ac-rec-out" style="text-align:center;font-size:1.8rem;font-weight:900;color:var(--green);direction:ltr"></div>
       <div style="height:8px"></div><button class="btn gold" id="ac-rec-go">ولّد كود استعادة</button></div>
+    <div class="card" id="ac-salawat"></div>
     <div class="card" id="ac-np"></div>
     <div class="card" id="ac-adhan"></div>
     ${supportCardHTML()}
@@ -1782,6 +1784,7 @@ SECTIONS.account = async function () {
       </div>`;
     } catch (e) { box.innerHTML = ''; }
   })();
+  salawatUI($('#ac-salawat'));
   notifPrefsUI($('#ac-np'));
   adhanUI($('#ac-adhan'));
   let photoData = ME.photo || '';
@@ -1984,6 +1987,90 @@ function adhanUI(container, lat, lon, label) {
 }
 
 
+// ---------- صَلِّ على محمد كل ربع ساعة (مقفولة افتراضيًا، المستخدم يفعّلها بنفسه من ديني) ----------
+function salawatEnabled() {
+  try {
+    const v = localStorage.getItem('zr3a_salawat');
+    if (v === '1') return true;
+    if (v === '0') return false;
+  } catch (e) {}
+  return !!(ME && ME.notifPrefs && ME.notifPrefs.salawat === true);
+}
+function salawatMinutes() {
+  let m = 15;
+  try { m = parseInt(localStorage.getItem('zr3a_salawat_min') || '', 10); } catch (e) {}
+  if (![15, 30, 60].includes(m))
+    m = (ME && ME.notifPrefs && ME.notifPrefs.salawatMinutes) || 15;
+  return [15, 30, 60].includes(m) ? m : 15;
+}
+const salawatEveryLabel = m => m === 60 ? 'كل ساعة' : m === 30 ? 'كل نص ساعة' : 'كل ربع ساعة';
+function syncSalawatNative() {
+  try {
+    if (window.Zar3aNative && typeof Zar3aNative.setSalawat === 'function')
+      Zar3aNative.setSalawat(salawatEnabled(), salawatMinutes());
+  } catch (e) {}
+}
+function speakSalawatNow() {
+  try {
+    if (window.Zar3aNative && typeof Zar3aNative.speakSalawat === 'function') {
+      Zar3aNative.speakSalawat(); return;
+    }
+  } catch (e) {}
+  try {
+    if ('speechSynthesis' in window) {
+      const u = new SpeechSynthesisUtterance('صَلِّ على محمد');
+      u.lang = 'ar-EG'; u.rate = 0.9;
+      const ar = speechSynthesis.getVoices().find(v => /^ar/i.test(v.lang));
+      if (ar) u.voice = ar;
+      speechSynthesis.cancel(); speechSynthesis.speak(u); return;
+    }
+  } catch (e) {}
+  alert('ﷺ صَلِّ على محمد');
+}
+// في المتصفح: الصوت بيشتغل وزرعة مفتوحة بس (التطبيق المثبت بيشتغل وهو مقفول)
+let salawatLast = Date.now();
+setInterval(() => {
+  if (IN_APP || !salawatEnabled()) return;
+  if (Date.now() - salawatLast >= salawatMinutes() * 60 * 1000) { salawatLast = Date.now(); speakSalawatNow(); }
+}, 30000);
+function salawatUI(container) {
+  if (!container) return;
+  const on = salawatEnabled(), mins = salawatMinutes();
+  container.innerHTML = `<h2 style="margin-top:18px">🔔 صلي على محمد</h2>
+    <p class="muted">لو فعّلتها، موبايلك هيقول بصوت «صَلِّ على محمد» ${salawatEveryLabel(mins)}. هي مقفولة وانت اللي بتفعّلها بنفسك من هنا وتختار كل قد إيه، وتقدر تقفلها في أي وقت.
+    ${IN_APP ? 'في التطبيق المثبت هتشتغل حتى والتطبيق مقفول.' : 'في المتصفح هتشتغل وزرعة مفتوحة بس؛ عشان تشتغل والتطبيق مقفول ثبّت زرعة APK.'}</p>
+    <div class="switch-row"><span>🔔 صلي على محمد ${salawatEveryLabel(mins)}<br><span class="muted">${on ? 'مفعّلة دلوقتي ✅' : 'مقفولة دلوقتي'}</span></span>
+      <input type="checkbox" id="salawat-toggle" ${on ? 'checked' : ''}></div>
+    <label>كل قد إيه؟</label>
+    <select id="salawat-mins">
+      <option value="15" ${mins === 15 ? 'selected' : ''}>كل ربع ساعة</option>
+      <option value="30" ${mins === 30 ? 'selected' : ''}>كل نص ساعة</option>
+      <option value="60" ${mins === 60 ? 'selected' : ''}>كل ساعة</option>
+    </select>
+    <button class="btn ghost small" id="salawat-test" style="margin-top:8px">🔊 جرّب دلوقتي</button>
+    <div class="ok" id="salawat-ok">اتحفظ ✓</div>`;
+  container.querySelector('#salawat-test').onclick = () => speakSalawatNow();
+  const save = async () => {
+    const enabled = container.querySelector('#salawat-toggle').checked;
+    const minutes = parseInt(container.querySelector('#salawat-mins').value, 10) || 15;
+    try {
+      localStorage.setItem('zr3a_salawat', enabled ? '1' : '0');
+      localStorage.setItem('zr3a_salawat_min', String(minutes));
+    } catch (err) {}
+    salawatLast = Date.now();
+    syncSalawatNative();
+    if (ME) {
+      ME.notifPrefs = Object.assign({}, ME.notifPrefs || {}, { salawat: enabled, salawatMinutes: minutes });
+      try { await api('/api/profile', { method: 'POST', body: { notifPrefs: ME.notifPrefs } }); } catch (err) {}
+    }
+    salawatUI(container);
+    const ok = container.querySelector('#salawat-ok');
+    if (ok) { ok.style.display = 'block'; setTimeout(() => ok.style.display = 'none', 2000); }
+  };
+  container.querySelector('#salawat-toggle').onchange = save;
+  container.querySelector('#salawat-mins').onchange = save;
+}
+
 // ---------- إشعارات الشاشة (Web Push، حتى والتطبيق مقفول) ----------
 function urlB64ToUint8(base64) {
   const pad = '='.repeat((4 - base64.length % 4) % 4);
@@ -2057,7 +2144,7 @@ function notifPrefsUI(container) {
   }).catch(() => {});
   pushBtn.onclick = async () => { pushBtn.disabled = true; await enableScreenPush(pushStatus); pushBtn.disabled = false; };
   container.querySelectorAll('[data-np]').forEach(c => c.onchange = async () => {
-    const next = {};
+    const next = { salawat: salawatEnabled(), salawatMinutes: salawatMinutes() };
     container.querySelectorAll('[data-np]').forEach(x => next[x.dataset.np] = x.checked);
     if (ME) ME.notifPrefs = next;
     try { localStorage.setItem('zr3a_notif_sound', next.sound === false ? '0' : '1'); } catch (e) {}
@@ -2077,7 +2164,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=21').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=22').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
