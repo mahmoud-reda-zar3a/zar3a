@@ -183,7 +183,7 @@ const TILES = [
  ['notes','🗒️','نوتة المهندس','ملاحظاتك ومزارعك','#f3e8fd','#6a1b9a'],
  ['deeni','🕌','ديني','أذكار وصلاة وقرآن','#e0f2f1','#00695c'],
  ['inherit','⚖️','الميراث الشرعي','قسمة الأرض والتركة','#fff0e0','#e65100'],
- ['pest','🐛','المبيد المناسب','تشخيص ومادة فعالة','#f1f8e9','#558b2f'],
+ ['pest','🐛','المبيد المناسب','اسم مبيد مناسب على طول','#f1f8e9','#558b2f'],
  ['jobs','💼','توظيف','فرص مهندسين وعمال','#e8eaf6','#283593'],
  ['houka','🤖','حوكا AI','اسأل أي حاجة','#fce4ec','#ad1457'],
  ['friends','👥','الأصدقاء','ابحث واتكلم مع زمايلك','#e0f7fa','#00838f'],
@@ -879,18 +879,27 @@ SECTIONS.pest = function () {
   section(`<div class="card"><h2>🐛 المبيد المناسب</h2>
     <label>اكتب اسم المرض أو اوصف الأعراض والمحصول</label>
     <textarea id="pe-q" rows="2" placeholder="مثال: بقع مائية على ورق البطاطس / من على الخيار"></textarea>
-    <div style="height:12px"></div><button class="btn" id="pe-go">شخّص وقولّي المادة الفعالة</button>
+    <div style="height:12px"></div><button class="btn" id="pe-go">قولّي اسم المبيد المناسب</button>
     <div id="pe-out"></div>
-    <p class="muted" style="margin-top:10px">⚠️ تشخيص مبدئي من الوصف. الجرعة من ملصق المنتج المسجل فقط — لا تخترع جرعة أبدًا — والتزم بفترة الأمان قبل الحصاد PHI ومعدات الوقاية، وبدّل المجموعات ضد المقاومة.</p></div>`);
-  $('#pe-go').onclick = () => {
-    const q = $('#pe-q').value;
+    <p class="muted" style="margin-top:10px">⚠️ تشخيص مبدئي من الوصف. اتأكد من جرعة ملصق المنتج المسجل على محصولك قبل الرش، والتزم بفترة الأمان قبل الحصاد PHI ومعدات الوقاية، وبدّل المجموعات ضد المقاومة.</p></div>`);
+  $('#pe-go').onclick = async () => {
+    const q = $('#pe-q').value.trim();
+    if (!q) { $('#pe-out').innerHTML = '<div class="card">اكتب المرض أو الأعراض والمحصول الأول يا بشمهندس.</div>'; return; }
     const hit = PEST_GUIDE.find(g => g.k.some(k => q.includes(k)));
     const mentioned = cropByName(q);
-    $('#pe-out').innerHTML = hit
-      ? `<div class="card">${cropImg(mentioned, true)}<h2>الأقرب: ${hit.d}</h2><div><b>المادة الفعالة:</b> ${hit.a}</div>
+    const local = hit
+      ? `<div class="card">${cropImg(mentioned, true)}<h2>الأقرب: ${hit.d}</h2><div><b>💊 المبيد المناسب:</b> ${hit.p || hit.a}</div>
+         <div><b>المادة الفعالة:</b> ${hit.a}</div>
          <div><b>فترة الأمان PHI:</b> ${hit.phi}</div><div class="muted" style="margin-top:6px">${hit.tip}</div>
-         <div class="muted">الجرعة وطريقة الاستخدام من ملصق المنتج المسجل على محصولك.</div></div>`
-      : `<div class="card">مش قادر أحدد من الوصف ده. اكتب أعراض أوضح (شكل البقع، مكانها، حشرات شايفها؟) أو صوّر النبات وراجع مهندسًا — التشخيص الغلط يكلفك رش على الفاضي.</div>`;
+         <div class="muted">اتأكد من الجرعة وطريقة الاستخدام من ملصق المنتج المسجل على محصولك قبل الرش.</div></div>`
+      : '';
+    $('#pe-out').innerHTML = local + '<div class="card muted">⏳ بجيبلك اسم المبيد والجرعة بالتفصيل…</div>';
+    try {
+      const d = await api('/api/pesticide', { method: 'POST', body: { q } });
+      $('#pe-out').innerHTML = `<div class="card" style="white-space:pre-wrap">${esc(d.reply)}</div>` + local;
+    } catch (e) {
+      $('#pe-out').innerHTML = local || `<div class="card">مش قادر أحدد من الوصف ده دلوقتي. اكتب أعراض أوضح (شكل البقع، مكانها، حشرات شايفها؟) أو صوّر النبات من «صوّر المحصول».</div>`;
+    }
   };
 };
 
@@ -1922,7 +1931,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=18').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=19').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
