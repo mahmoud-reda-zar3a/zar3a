@@ -2487,11 +2487,12 @@ SECTIONS.houka = function () {
     add(text, true); houkaHistory.push({ role:'user', text });
     const wait = add('حوكا بيفكر… 🌱', false);
     try {
+      const askedVoice61 = /(بصوتك|بصوت|سمعني صوتك|رد عليا صوت|اتكلم صوت)/.test(text);
       const d = await api('/api/houka', { method:'POST', body:{
         messages: houkaHistory.slice(-30).map(m=>({role:m.role,text:m.text})),
-        wantVoice: !!(houkaVoiceMode || fromVoice) } });
+        wantVoice: !!(houkaVoiceMode || fromVoice || askedVoice61) } });
       const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null,
-        voice:d.voice || null, autoplayVoice: !!(houkaVoiceMode || fromVoice) };
+        voice:d.voice || null, autoplayVoice: !!(houkaVoiceMode || fromVoice || askedVoice61) };
       wait.textContent = d.reply;
       if (extra.voice) {
         const vb = houkaVoiceBubble(extra.voice.url || '', extra.voice.duration || 0, extra.voice.text || d.reply);
@@ -4716,7 +4717,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '60' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '61' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4728,7 +4729,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=60', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=61', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
