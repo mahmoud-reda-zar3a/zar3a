@@ -70,6 +70,7 @@ async function loadDb() {
     try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) {}
   }
   for (const k of ['users','plans','reports','notes','friends','chats','calls','chatUploads','cvUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
+  for (const u of db.users) if (!u.deletedChats || typeof u.deletedChats !== 'object' || Array.isArray(u.deletedChats)) u.deletedChats = {};
   for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; if (!Array.isArray(m.deletedFor)) m.deletedFor = []; if (m.deletedAll === undefined) m.deletedAll = false; }
   if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
   const owner = db.users.find(u => u.username === 'mahmoudreda1');
@@ -420,10 +421,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '39' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '40' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '39' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '40' });
     res.end(data);
   });
 }
@@ -828,9 +829,14 @@ async function api(req, res, url) {
   const me = sessionUser(req);
   if (me && Date.now() - (me.lastActive || 0) > 60000) { me.lastActive = Date.now(); save(); }
   const needAuth = () => { if (!me) { sendJson(res, 401, { error: 'سجّل دخولك الأول' }); return true; } return false; };
+  // 🗑️ حذف محادثة من برا: علامة وقت عند الحاذف بس (deletedChats[peerId]) —
+  // الرسايل قبلها تختفي عنده، والطرف التاني ما يتأثرش، وأي رسالة جديدة ترجّع المحادثة.
+  const deletedChatAt = peerId => (me && me.deletedChats && Number(me.deletedChats[peerId])) || 0;
+  const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
+    !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 39 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 39, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 40 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 40, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -845,7 +851,7 @@ async function api(req, res, url) {
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => u.mobile === mobile)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
-    const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', created: Date.now(), lastActive: Date.now() };
+    const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
     db.users.push(user); save(); setSession(res, user);
     return sendJson(res, 201, { user: pubUser(user) });
   }
@@ -1398,7 +1404,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       if (!peer) continue;
       const msgs = db.chats.filter(m =>
         ((m.from === me.id && m.to === peer.id) || (m.from === peer.id && m.to === me.id)) &&
-        !(m.deletedFor || []).includes(me.id));
+        chatVisibleToMe(m));
+      if (deletedChatAt(peer.id) && !msgs.length) continue; // محادثة محذوفة عندي ولسه مفيش رسالة جديدة ترجّعها
       const last = msgs.length ? msgs.reduce((a, b) => (b.at > a.at ? b : a)) : null;
       conversations.push({
         username: peer.username, name: peer.name, ...publicIdentity(peer), photo: peer.photo || '', isFounder: isFounder(peer),
@@ -1534,7 +1541,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   if (mediaMatch && method === 'GET') {
     if (needAuth()) return;
     const msg = db.chats.find(m => m.id === mediaMatch[1] && (m.from === me.id || m.to === me.id));
-    if (!msg || !msg.attachment || msg.deletedAll || (msg.deletedFor || []).includes(me.id)) { res.writeHead(404); return res.end(); }
+    if (!msg || !msg.attachment || msg.deletedAll || !chatVisibleToMe(msg)) { res.writeHead(404); return res.end(); }
     const dataUrl = msg.attachment.dataUrl || await storeGet('media:' + msg.id);
     if (!dataUrl) { res.writeHead(404); return res.end(); }
     const comma = dataUrl.indexOf(',');
@@ -1579,7 +1586,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (error) return sendJson(res, error[0], { error: error[1] });
     const msg = db.chats.find(m => m.id === String(b.msgId || '') &&
       ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)));
-    if (!msg || msg.deletedAll || (msg.deletedFor || []).includes(me.id))
+    if (!msg || msg.deletedAll || !chatVisibleToMe(msg))
       return sendJson(res, 404, { error: 'الرسالة مش موجودة أو اتحذفت' });
     if (!Array.isArray(msg.reactions)) msg.reactions = [];
     const i = msg.reactions.indexOf(me.id);
@@ -1598,7 +1605,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (dst.error) return sendJson(res, dst.error[0], { error: dst.error[1] });
     const orig = db.chats.find(m => m.id === String(b.msgId || '') &&
       ((m.from === me.id && m.to === src.other.id) || (m.from === src.other.id && m.to === me.id)));
-    if (!orig || orig.deletedAll || (orig.deletedFor || []).includes(me.id))
+    if (!orig || orig.deletedAll || !chatVisibleToMe(orig))
       return sendJson(res, 404, { error: 'الرسالة مش موجودة أو اتحذفت' });
     const msg = { id: uid(), from: me.id, to: dst.other.id, text: orig.text || '',
       attachment: orig.attachment ? { ...orig.attachment } : null,
@@ -1634,6 +1641,18 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     } else return sendJson(res, 400, { error: 'اختار حذف لديّ أو لدى الجميع' });
     save();
     return sendJson(res, 200, { ok: true, mode: b.mode });
+  }
+
+  // 🗑️ حذف المحادثة كلها من قائمة الرسايل — عند الحاذف بس، والطرف التاني زي ما هو
+  if (p === '/api/chat/delete-conversation' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const { other, error } = friendOther(b.username);
+    if (error) return sendJson(res, error[0], { error: error[1] });
+    if (!me.deletedChats || typeof me.deletedChats !== 'object' || Array.isArray(me.deletedChats)) me.deletedChats = {};
+    me.deletedChats[other.id] = Date.now();
+    save();
+    return sendJson(res, 200, { ok: true, deletedAt: me.deletedChats[other.id] });
   }
 
   // ----- live voice/video calls (WebRTC signaling via DB polling) -----
@@ -1722,7 +1741,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       let changed = false;
       const msgs = db.chats.filter(m =>
         ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)) &&
-        !(m.deletedFor || []).includes(me.id))
+        chatVisibleToMe(m))
         .sort((a, b) => a.at - b.at);
       for (const m of msgs) if (m.to === me.id && !m.seenAt && !m.deletedAll) { m.seenAt = Date.now(); changed = true; }
       if (changed) save();
@@ -1745,7 +1764,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       if (b.replyToId) {
         const orig = db.chats.find(m => m.id === String(b.replyToId) &&
           ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)) &&
-          !m.deletedAll && !(m.deletedFor || []).includes(me.id));
+          !m.deletedAll && chatVisibleToMe(m));
         if (orig) replyTo = { id: orig.id, mine: orig.from === me.id,
           author: orig.from === me.id ? me.name : other.name,
           text: String(orig.text || '').slice(0, 160),
