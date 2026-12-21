@@ -7,6 +7,45 @@ const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
 const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>🛠️ الدعم عند الأعطال</h2><p>${SUPPORT_TEXT}</p><div class="flex" style="margin-top:10px"><a class="btn small" style="text-decoration:none;text-align:center" href="tel:${SUPPORT_PHONE}">📞 اتصال</a><a class="btn small gold" style="text-decoration:none;text-align:center" href="https://wa.me/201112506135" target="_blank" rel="noopener">💬 واتساب</a></div></div>`;
 let chatToken = 0, chatPollTimer = null;
 
+// ---------- كاميرا التطبيق الأصلية (APK) — بتفتح الكاميرا مباشرة من غير معرض ----------
+const __zar3aCameraCallbacks = {};
+window.__zar3aCameraResult = (id, dataUrl, error) => {
+  const cb = __zar3aCameraCallbacks[id];
+  if (!cb) return;
+  delete __zar3aCameraCallbacks[id];
+  cb(dataUrl || null, error || null);
+};
+function zar3aNativeCamera() {
+  // بترجع Promise بـ {dataUrl} أو {error}، أو null لو مفيش جسر أصلي (متصفح)
+  if (!window.Zar3aNative || typeof Zar3aNative.openCamera !== 'function') return null;
+  return new Promise(resolve => {
+    const id = 'cam' + Date.now() + Math.floor(Math.random() * 1e6);
+    const timer = setTimeout(() => { delete __zar3aCameraCallbacks[id]; resolve({ error: 'timeout' }); }, 180000);
+    __zar3aCameraCallbacks[id] = (dataUrl, error) => { clearTimeout(timer); resolve({ dataUrl, error }); };
+    try { Zar3aNative.openCamera(id); }
+    catch (e) { clearTimeout(timer); delete __zar3aCameraCallbacks[id]; resolve({ error: 'error' }); }
+  });
+}
+function dataUrlToFile(dataUrl, name) {
+  const [head, b64] = String(dataUrl).split(',');
+  const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+  const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], name || 'zar3a-camera.jpg', { type: mime });
+}
+// زرار كاميرا: جسر أصلي الأول، ولو مفيش (متصفح) يفتح input الكاميرا، ولو اتلغى التصوير ما يفتحش المعرض
+async function zar3aCameraPick(fallbackInput, onFile, onError) {
+  const native = zar3aNativeCamera();
+  if (!native) { if (fallbackInput) fallbackInput.click(); return; }
+  const r = await native;
+  if (r.dataUrl) { onFile(dataUrlToFile(r.dataUrl)); return; }
+  if (r.error === 'cancelled') return;
+  if (r.error === 'denied') { if (onError) onError('اسمح لزرعة باستخدام الكاميرا من إعدادات الموبايل وجرّب تاني 📷'); return; }
+  if (fallbackInput) fallbackInput.click();
+  else if (onError) onError('مش قادر أفتح الكاميرا دلوقتي، جرّب من المعرض 📷');
+}
+
+
 async function api(path, opts = {}) {
   let r;
   try {
@@ -1290,7 +1329,7 @@ SECTIONS.friends = async function () {
         showPending();
       } catch (e) { err(e.message || 'مش قادر أجهز الملف'); }
     };
-    $('#ch-cam').onclick = () => $('#ch-file-cam').click();
+    $('#ch-cam').onclick = () => zar3aCameraPick($('#ch-file-cam'), f => pickFile(f, 'image'), err);
     $('#ch-img').onclick = () => $('#ch-file-img').click();
     $('#ch-vid').onclick = () => $('#ch-file-vid').click();
     $('#ch-file-cam').onchange = e => pickFile(e.target.files[0], 'image');
@@ -1564,7 +1603,7 @@ SECTIONS.diagnose = async function () {
   section(`<div class="card"><h2>📸 صوّر المحصول</h2>
     <p class="muted">صوّر النبات أو الورقة المصابة صورة واضحة قريبة، وجاوب على الأسئلة، واحنا نقولك المحصول إيه والأعراض والتشخيص الأقرب والعلاج بالمادة الفعالة. التشخيص مبدئي من الصورة ولا يغني عن فحص ميداني.</p>
     <div class="flex" style="margin-top:10px">
-      <label class="btn gold" style="text-align:center;margin:0">📷 صوّر بالكاميرا<input id="dg-cam" type="file" accept="image/*" capture="environment" hidden></label>
+      <button type="button" class="btn gold" id="dg-cam-btn" style="margin:0">📷 صوّر بالكاميرا</button><input id="dg-cam" type="file" accept="image/*" capture="environment" hidden>
       <label class="btn ghost" style="text-align:center;margin:0">🖼️ من المعرض<input id="dg-gal" type="file" accept="image/*" hidden></label>
     </div>
     <img id="dg-img" class="diag-img" style="display:none" alt="صورة المحصول">
@@ -1599,6 +1638,7 @@ SECTIONS.diagnose = async function () {
     img.src = URL.createObjectURL(f);
   };
   $('#dg-cam').onchange = e => onFile(e.target.files[0]);
+  $('#dg-cam-btn').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => alert(msg));
   $('#dg-gal').onchange = e => onFile(e.target.files[0]);
   const renderHistory = async () => {
     try {
@@ -1802,7 +1842,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=15').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=16').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
