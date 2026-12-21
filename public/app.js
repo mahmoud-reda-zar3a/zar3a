@@ -2,6 +2,9 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ME = null;
+// شارة مؤسس التطبيق جنب اسم محمود في كل مكان
+const founderBadge = u => (u && (u.isFounder || u.username === 'mahmoudreda1'))
+  ? ' <span class="owner-badge">👑 مؤسس التطبيق</span>' : '';
 const IN_APP = /Zar3aApp/.test(navigator.userAgent);
 const permHint = what => IN_APP ? `اسمح لزرعة بـ${what} من إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات، وجرّب تاني` : `اسمح بالإذن من إعدادات المتصفح وجرّب تاني`;
 const SUPPORT_PHONE = '01112506135';
@@ -1361,33 +1364,102 @@ SECTIONS.friends = async function (opts) {
     <button class="btn small" id="fr-go">ابحث</button></div>
     <div id="fr-results"></div></div>
     <div id="fr-list"></div>
+    <div id="fr-sugg"></div>
     <div id="fr-chat"></div>`);
   const renderList = async () => {
     const d = await api('/api/friends');
     $('#fr-list').innerHTML =
       (d.incoming.length ? `<div class="card"><h2>طلبات جايالك</h2>${d.incoming.map(u =>
-        `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span></span>
+        `<div class="surah"><span>${esc(u.name)}${founderBadge(u)} <span class="muted">@${esc(u.username)}</span></span>
          <span><button class="btn small" data-acc="${esc(u.username)}">اقبل</button>
          <button class="btn ghost small" data-rej="${esc(u.username)}">ارفض</button></span></div>`).join('')}</div>` : '') +
       `<div class="card"><h2>أصدقائي</h2>${d.friends.map(u =>
-        `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span>
+        `<div class="surah"><span>${esc(u.name)}${founderBadge(u)} <span class="muted">@${esc(u.username)}</span>
          ${u.since ? `<span class="muted">• أصدقاء من ${new Intl.DateTimeFormat('ar-EG').format(new Date(u.since))}</span>` : ''}</span>
          <span><button class="btn ghost small" data-heart="${esc(u.username)}" aria-label="ابعت قلب">❤️</button>
          <button class="btn small" data-chat="${esc(u.username)}" data-chat-name="${esc(u.name)}">💬 شات</button>
          <button class="btn ghost small" data-unfriend="${esc(u.username)}">إلغاء الصداقة</button></span></div>`).join('')
         || '<div class="muted">لسه معندكش أصدقاء، ابحث عن زمايلك فوق.</div>'}</div>`;
-    document.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.acc, accept: true } }); renderList(); });
-    document.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.rej, accept: false } }); renderList(); });
+    document.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.acc, accept: true } }); renderList(); if (suggLoaded) loadSugg(true); });
+    document.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.rej, accept: false } }); renderList(); if (suggLoaded) loadSugg(true); });
     document.querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat, b.dataset.chatName));
     document.querySelectorAll('[data-unfriend]').forEach(b => b.onclick = async () => {
       if (!confirm('متأكد إنك عايز تلغي صداقتك مع @' + b.dataset.unfriend + '؟ الشات بينكم هيتقفل.')) return;
-      try { await api('/api/friends/remove', { method: 'POST', body: { username: b.dataset.unfriend } }); $('#fr-chat').innerHTML = ''; renderList(); }
+      try { await api('/api/friends/remove', { method: 'POST', body: { username: b.dataset.unfriend } }); $('#fr-chat').innerHTML = ''; renderList(); if (suggLoaded) loadSugg(true); }
       catch (e) { alert(e.message); }
     });
     document.querySelectorAll('[data-heart]').forEach(b => b.onclick = async () => {
       try { await api('/api/friends/heart', { method: 'POST', body: { username: b.dataset.heart } }); b.textContent = '💖'; }
       catch (e) { alert(e.message); }
     });
+  };
+  // اقتراحات أصدقاء: كل المستخدمين، ابعت طلب لأي حد
+  let suggQ = '', suggOffset = 0, suggTotal = 0, suggLoaded = false;
+  const suggCard = u => {
+    const meta = [u.specialisation, u.governorate].filter(Boolean).join(' • ');
+    const btn = u.status === 'pending_sent'
+      ? '<button class="btn ghost small" disabled>اتبعت ✓ في الانتظار</button>'
+      : u.status === 'pending_received'
+        ? `<span><button class="btn small" data-sugg-acc="${esc(u.username)}">اقبل</button>
+           <button class="btn ghost small" data-sugg-rej="${esc(u.username)}">ارفض</button></span>`
+        : `<button class="btn small" data-sugg-add="${esc(u.username)}">➕ ابعت طلب صداقة</button>`;
+    return `<div class="conv" style="cursor:default">
+      <span class="conv-ava">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : '👤'}</span>
+      <span class="conv-main">
+        <span class="conv-top"><b>${esc(u.name)}${founderBadge(u)}</b><span class="muted">@${esc(u.username)}</span></span>
+        ${meta ? `<span class="conv-prev">${esc(meta)}</span>` : ''}
+        ${u.bio ? `<span class="conv-prev">${esc(u.bio)}</span>` : ''}
+        ${u.mutual ? `<span class="conv-prev">👥 ${u.mutual} صديق مشترك</span>` : ''}
+        ${u.status === 'pending_received' ? '<span class="conv-prev">بعتلك طلب صداقة</span>' : ''}
+      </span>${btn}</div>`;
+  };
+  const bindSugg = () => {
+    document.querySelectorAll('[data-sugg-add]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await api('/api/friends/request', { method: 'POST', body: { username: b.dataset.suggAdd } });
+        b.textContent = 'اتبعت ✓ في الانتظار'; b.className = 'btn ghost small'; }
+      catch (e) { b.disabled = false; alert(e.message); }
+    });
+    const respond = accept => async b => {
+      try { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.suggAcc || b.dataset.suggRej, accept } });
+        renderList(); loadSugg(true); }
+      catch (e) { alert(e.message); }
+    };
+    document.querySelectorAll('[data-sugg-acc]').forEach(b => b.onclick = () => respond(true)(b));
+    document.querySelectorAll('[data-sugg-rej]').forEach(b => b.onclick = () => respond(false)(b));
+  };
+  const loadSugg = async reset => {
+    const box = $('#fr-sugg'); if (!box) return;
+    if (reset) suggOffset = 0;
+    try {
+      const d = await api('/api/friends/suggestions?limit=20&offset=' + suggOffset +
+        (suggQ ? '&q=' + encodeURIComponent(suggQ) : ''));
+      suggTotal = d.total; suggOffset = d.nextOffset; suggLoaded = true;
+      const items = d.suggestions.map(suggCard).join('');
+      const more = d.hasMore
+        ? `<button class="btn ghost" id="fr-sugg-more" style="width:100%;margin-top:10px">عرض المزيد (${d.total - d.nextOffset} باقي)</button>` : '';
+      if (reset || !$('#fr-sugg-items')) {
+        box.innerHTML = `<div class="card"><h2>✨ اقتراحات أصدقاء${d.total ? ' (' + d.total + ')' : ''}</h2>
+          <p class="muted">كل مستخدمي زرعة — ابعت طلب صداقة لأي حد يعجبك.</p>
+          <div class="flex"><input id="fr-sugg-q" placeholder="ابحث بالاسم أو اليوزر أو المحافظة أو التخصص" style="flex:2" value="${esc(suggQ)}">
+          <button class="btn small" id="fr-sugg-go">ابحث</button></div>
+          <div id="fr-sugg-items">${items || '<p class="muted" style="margin-top:10px">' +
+            (suggQ ? 'مفيش حد بالبحث ده.' : 'مفيش مستخدمين تانيين لسه، ادعي زمايلك يحملوا زرعة 🌱') + '</p>'}</div>
+          <div id="fr-sugg-more-wrap">${more}</div></div>`;
+        const go = () => { suggQ = $('#fr-sugg-q').value.trim(); loadSugg(true); };
+        $('#fr-sugg-go').onclick = go;
+        $('#fr-sugg-q').onkeydown = e => { if (e.key === 'Enter') go(); };
+      } else {
+        $('#fr-sugg-items').insertAdjacentHTML('beforeend', items);
+        $('#fr-sugg-more-wrap').innerHTML = more;
+      }
+      const mb = $('#fr-sugg-more');
+      if (mb) mb.onclick = () => { mb.disabled = true; mb.textContent = 'بيجيب…'; loadSugg(false); };
+      bindSugg();
+    } catch (e) {
+      if (reset || !suggLoaded) box.innerHTML =
+        `<div class="card"><h2>✨ اقتراحات أصدقاء</h2><p class="muted">مش قادر أجيب الاقتراحات دلوقتي، جرّب تاني.</p></div>`;
+    }
   };
   async function openChat(username, peerName) {
     const token = ++chatToken;
@@ -1396,7 +1468,7 @@ SECTIONS.friends = async function (opts) {
     let lastSig = '';
     let recorder = null, recChunks = [], recTimer = null, recSecs = 0;
     $('#fr-chat').innerHTML = `<div class="card">
-      <div class="chat-head"><h2 style="margin:0">💬 ${esc(peerName || '')} <span class="muted">@${esc(username)}</span></h2>
+      <div class="chat-head"><h2 style="margin:0">💬 ${esc(peerName || '')}${founderBadge({ username })} <span class="muted">@${esc(username)}</span></h2>
         <span class="chat-tools">
           <button class="btn ghost small" id="ch-call-audio" title="مكالمة صوت">📞</button>
           <button class="btn ghost small" id="ch-call-video" title="مكالمة فيديو">🎥</button>
@@ -1582,7 +1654,7 @@ SECTIONS.friends = async function (opts) {
   }
   if (!chatOnly) $('#fr-go').onclick = async () => {
     const d = await api('/api/users?q=' + encodeURIComponent($('#fr-q').value.trim()));
-    $('#fr-results').innerHTML = d.users.map(u => `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span></span>
+    $('#fr-results').innerHTML = d.users.map(u => `<div class="surah"><span>${esc(u.name)}${founderBadge(u)} <span class="muted">@${esc(u.username)}</span></span>
       <button class="btn small" data-add="${esc(u.username)}">ابعت طلب صداقة</button></div>`).join('')
       || '<div class="muted" style="margin-top:8px">مفيش نتائج.</div>';
     document.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
@@ -1591,7 +1663,7 @@ SECTIONS.friends = async function (opts) {
     });
   };
   if (chatOnly) openChat(opts.openUsername, opts.openName || '');
-  else renderList();
+  else { renderList(); loadSugg(true); }
 };
 
 // الرسايل — Messenger-style inbox
@@ -1625,7 +1697,7 @@ SECTIONS.messages = async function () {
       <button class="conv${c.unread ? ' unread' : ''}" data-conv="${esc(c.username)}">
         ${avatar(c)}
         <span class="conv-main">
-          <span class="conv-top"><b>${esc(c.name)}</b><span class="conv-time">${c.last ? when(c.last.at) : ''}</span></span>
+          <span class="conv-top"><b>${esc(c.name)}${founderBadge(c)}</b><span class="conv-time">${c.last ? when(c.last.at) : ''}</span></span>
           <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}
           <span class="conv-prev">${c.last ? esc((c.last.mine ? 'أنت: ' : '') + c.last.preview) : 'ابدأ الكلام 💬'}</span>
         </span>
@@ -1642,7 +1714,7 @@ SECTIONS.messages = async function () {
     if (box.innerHTML) { box.innerHTML = ''; return; }
     box.innerHTML = `<div class="pending-att"><b>اختار صديق تبعتله رسالة:</b>` +
       (convs.map(c => `<button class="conv" data-new="${esc(c.username)}">${avatar(c)}
-        <span class="conv-main"><b>${esc(c.name)}</b> <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}</span></button>`).join('')
+        <span class="conv-main"><b>${esc(c.name)}${founderBadge(c)}</b> <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}</span></button>`).join('')
        || '<p class="muted">لسه معندكش أصدقاء، ضيفهم من خانة الأصدقاء الأول.</p>') + `</div>`;
     box.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
       const c = convs.find(x => x.username === b.dataset.new); if (c) open(c);
@@ -1725,7 +1797,7 @@ SECTIONS.account = async function () {
                : `<div class="avatar-big" id="ac-photo" style="display:flex;align-items:center;justify-content:center;font-size:3rem">👤</div>`}
     <h2 style="margin-top:10px">${esc(ME.name)}</h2>
     <div class="muted" dir="ltr">@${esc(ME.username)}</div>
-    ${ME.isOwner ? '<div style="margin-top:6px"><span class="owner-badge">👑 صاحب التطبيق — مهندس محمود رضا</span></div>' : ''}
+    ${ME.isOwner ? '<div style="margin-top:6px"><span class="owner-badge">👑 مؤسس التطبيق — مهندس محمود رضا</span></div>' : ''}
     <div class="stat-grid">
       <div><b>${counts.plans}</b><span>خطة</span></div>
       <div><b>${counts.reports}</b><span>تقرير زيارة</span></div>
@@ -2164,7 +2236,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=22').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=23').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
