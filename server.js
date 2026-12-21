@@ -787,6 +787,10 @@ async function api(req, res, url) {
     if (b.notifPrefs && typeof b.notifPrefs === 'object') {
       const cats = ['prayer','azkar','weather','agriculture','jobs','friends','reminders','sound'];
       me.notifPrefs = Object.fromEntries(cats.map(k => [k, b.notifPrefs[k] !== false]));
+      // «صلي على محمد كل ربع ساعة» مقفولة افتراضيًا والمستخدم يفعّلها بنفسه من ديني
+      me.notifPrefs.salawat = b.notifPrefs.salawat === true;
+      me.notifPrefs.salawatMinutes = [15, 30, 60].includes(b.notifPrefs.salawatMinutes)
+        ? b.notifPrefs.salawatMinutes : 15;
     }
     if (b.adhan && typeof b.adhan === 'object') {
       const voices = ['alafasy','minshawy','abdulbasit','qatami','alimulla'];
