@@ -1355,7 +1355,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const now = Date.now();
     const labelOf = m => {
       if (m.deletedAll) return '🚫 تم حذف هذه الرسالة';
-      const att = m.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[m.attachment.kind] : '';
+      const att = m.location ? '📍 موقع' : m.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[m.attachment.kind] : '';
       const txt = String(m.text || '').trim();
       return (att && txt) ? att + ' — ' + txt.slice(0, 80) : (att || txt.slice(0, 100));
     };
@@ -1439,7 +1439,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         at: m.at, seenAt: m.seenAt || null, deleted: true, loveCount: 0, lovedByMe: false }
     : { id: m.id, mine: m.from === me.id, text: m.text || '',
         attachment: m.attachment ? { kind: m.attachment.kind, name: m.attachment.name || '', size: m.attachment.size || 0, url: '/api/chat/media/' + m.id } : null, at: m.at, seenAt: m.seenAt || null, deleted: false,
-        loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id) };
+        loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id),
+        replyTo: m.replyTo || null, forwarded: !!m.forwarded, location: m.location || null };
 
   // chunked attachment upload: client splits dataUrl into <1MB pieces
   if (p === '/api/chat/upload-chunk' && method === 'POST') {
@@ -1522,6 +1523,34 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     return sendJson(res, 200, { ok: true, loveCount: msg.reactions.length, lovedByMe: i < 0 });
   }
 
+  // ↪️ توجيه رسالة لصديق تاني
+  if (p === '/api/chat/forward' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const src = friendOther(b.username);
+    if (src.error) return sendJson(res, src.error[0], { error: src.error[1] });
+    const dst = friendOther(b.toUsername);
+    if (dst.error) return sendJson(res, dst.error[0], { error: dst.error[1] });
+    const orig = db.chats.find(m => m.id === String(b.msgId || '') &&
+      ((m.from === me.id && m.to === src.other.id) || (m.from === src.other.id && m.to === me.id)));
+    if (!orig || orig.deletedAll || (orig.deletedFor || []).includes(me.id))
+      return sendJson(res, 404, { error: 'الرسالة مش موجودة أو اتحذفت' });
+    const msg = { id: uid(), from: me.id, to: dst.other.id, text: orig.text || '',
+      attachment: orig.attachment ? { ...orig.attachment } : null,
+      reactions: [], seenAt: null, deletedFor: [], deletedAll: false, forwarded: true, location: orig.location || null, at: Date.now() };
+    if (orig.attachment) {
+      const dataUrl = orig.attachment.dataUrl || await storeGet('media:' + orig.id);
+      if (!dataUrl) return sendJson(res, 404, { error: 'المرفق مش موجود' });
+      await storeSet('media:' + msg.id, dataUrl);
+      delete msg.attachment.dataUrl;
+    }
+    db.chats.push(msg);
+    await pushNew([notify(dst.other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
+      (msg.text || 'رسالة موجّهة').slice(0, 120), 'friends')]);
+    save();
+    return sendJson(res, 201, { ok: true, message: pubMsg(msg) });
+  }
+
   // 🗑️ حذف رسالة: لديّ (تختفي عندي بس) أو لدى الجميع (صاحب الرسالة بس)
   if (p === '/api/chat/delete' && method === 'POST') {
     if (needAuth()) return;
@@ -1534,7 +1563,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!Array.isArray(msg.deletedFor)) msg.deletedFor = [];
     if (b.mode === 'everyone') {
       if (msg.from !== me.id) return sendJson(res, 403, { error: 'الحذف لدى الجميع لصاحب الرسالة بس' });
-      msg.deletedAll = true; msg.text = ''; msg.attachment = null; msg.reactions = []; await storeDel('media:' + msg.id);
+      msg.deletedAll = true; msg.text = ''; msg.attachment = null; msg.location = null; msg.reactions = []; await storeDel('media:' + msg.id);
     } else if (b.mode === 'me') {
       if (!msg.deletedFor.includes(me.id)) msg.deletedFor.push(me.id);
     } else return sendJson(res, 400, { error: 'اختار حذف لديّ أو لدى الجميع' });
@@ -1639,9 +1668,26 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const text = String(b.text || '').trim().slice(0, 2000);
       const v = b.attachment ? await validateAttachment(b.attachment) : {};
       if (v.error) return sendJson(res, v.error[0], { error: v.error[1] });
-      if (!text && !v.attachment) return sendJson(res, 400, { error: 'اكتب رسالة أو ابعت صورة/فيديو/فويس' });
-      const msg = { id: uid(), from: me.id, to: other.id, text,
-        attachment: null, reactions: [], seenAt: null, deletedFor: [], deletedAll: false, at: Date.now() };
+      let location = null;
+      if (b.location && typeof b.location === 'object') {
+        const lat = Number(b.location.lat), lon = Number(b.location.lon);
+        if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180))
+          return sendJson(res, 400, { error: 'الموقع مش سليم، جرّب تبعته تاني' });
+        location = { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 };
+      }
+      if (!text && !v.attachment && !location) return sendJson(res, 400, { error: 'اكتب رسالة أو ابعت صورة/فيديو/فويس' });
+      let replyTo = null;
+      if (b.replyToId) {
+        const orig = db.chats.find(m => m.id === String(b.replyToId) &&
+          ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)) &&
+          !m.deletedAll && !(m.deletedFor || []).includes(me.id));
+        if (orig) replyTo = { id: orig.id, mine: orig.from === me.id,
+          author: orig.from === me.id ? me.name : other.name,
+          text: String(orig.text || '').slice(0, 160),
+          kind: orig.attachment ? orig.attachment.kind : 'text' };
+      }
+      const msg = { id: uid(), from: me.id, to: other.id, text, replyTo,
+        attachment: null, location, reactions: [], seenAt: null, deletedFor: [], deletedAll: false, at: Date.now() };
       if (v.attachment) { // الملف نفسه بره قاعدة البيانات الأساسية عشان ما يبطّأش كل حاجة
         await storeSet('media:' + msg.id, v.attachment.dataUrl);
         msg.attachment = { kind: v.attachment.kind, mime: v.attachment.mime, name: v.attachment.name, size: v.attachment.size };
