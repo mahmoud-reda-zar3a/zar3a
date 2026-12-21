@@ -1,0 +1,1 @@
+{"description":"زرعة — تطبيق المهندس الزراعي","engines":{"node":">=18"},"main":"server.js","name":"zar3a","scripts":{"start":"node server.js"},"version":"1.0.0"}
