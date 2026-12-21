@@ -25,6 +25,135 @@ const permHint = what => IN_APP ? `اسمح لزرعة بـ${what} من إعدا
 const SUPPORT_PHONE = '01112506135';
 const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
 const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>🛠️ الدعم عند الأعطال</h2><p>${SUPPORT_TEXT}</p><div class="flex" style="margin-top:10px"><a class="btn small" style="text-decoration:none;text-align:center" href="tel:${SUPPORT_PHONE}">📞 اتصال</a><a class="btn small gold" style="text-decoration:none;text-align:center" href="https://wa.me/201112506135" target="_blank" rel="noopener">💬 واتساب</a></div></div>`;
+
+// ---------- تنبيهات ونوافذ شيك جوه زرعة (بدل alert/confirm بتاعة المتصفح) ----------
+let __appModalResolve = null;
+function toast(msg, ms = 4500) {
+  document.querySelector('.app-toast')?.remove();
+  const t = document.createElement('div');
+  t.className = 'app-toast'; t.setAttribute('role', 'status');
+  t.textContent = String(msg ?? '');
+  document.body.appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 250); }, ms);
+}
+function closeAppModal(value) {
+  document.getElementById('app-modal')?.remove();
+  document.body.classList.remove('app-modal-open');
+  const resolve = __appModalResolve; __appModalResolve = null;
+  if (resolve) resolve(value);
+}
+function appModal({ title = 'زرعة', body = '', bodyHTML = '', iconText = '🌱', buttons = [{ label: 'حسنًا', value: true, kind: 'primary' }] } = {}) {
+  if (__appModalResolve) closeAppModal(null);
+  return new Promise(resolve => {
+    __appModalResolve = resolve;
+    const ov = document.createElement('div');
+    ov.id = 'app-modal'; ov.className = 'app-modal-overlay';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
+    ov.innerHTML = `<div class="app-modal-card">
+      <button type="button" class="app-modal-x" aria-label="إغلاق">✕</button>
+      <div class="app-modal-icon">${esc(iconText)}</div>
+      <h2>${esc(title)}</h2>
+      ${bodyHTML || `<p class="app-modal-body">${esc(body).replace(/\n/g, '<br>')}</p>`}
+      <div class="app-modal-actions">${buttons.map((b, i) =>
+        `<button type="button" class="btn ${b.kind === 'gold' ? 'gold' : b.kind === 'ghost' ? 'ghost' : b.kind === 'danger' ? 'app-modal-danger' : ''}" data-app-modal-btn="${i}">${esc(b.label)}</button>`).join('')}</div>
+    </div>`;
+    document.body.appendChild(ov);
+    document.body.classList.add('app-modal-open');
+    ov.onclick = e => { if (e.target === ov) closeAppModal(null); };
+    ov.querySelector('.app-modal-x').onclick = () => closeAppModal(null);
+    ov.querySelectorAll('[data-app-modal-btn]').forEach((b, i) => b.onclick = () => closeAppModal(buttons[i].value));
+    ov.querySelector('[data-app-modal-btn="0"]')?.focus();
+  });
+}
+async function confirmModal(message, { title = 'متأكد؟', okLabel = 'أيوه، أكمل', cancelLabel = 'إلغاء', iconText = '🌱' } = {}) {
+  const danger = /حذف|تحذف|تلغي|إلغاء الصداقة|تقفل/.test(String(message));
+  return await appModal({ title, body: message, iconText,
+    buttons: [{ label: okLabel, value: true, kind: danger ? 'danger' : 'primary' },
+              { label: cancelLabel, value: false, kind: 'ghost' }] }) === true;
+}
+function noticeModal(message, title = 'زرعة', iconText = '🌱') {
+  return appModal({ title, body: message, iconText, buttons: [{ label: 'حسنًا', value: true, kind: 'primary' }] });
+}
+// نافذة موقع شيك: شرح خطوات + إعادة محاولة + بديل مدينة يدوي (من غير رابط الموقع في وش المستخدم)
+function locationModal({ title = 'مش قادر أحدد موقعك', intro = '', primaryLabel = 'جرّب تاني', allowCity = true } = {}) {
+  if (__appModalResolve) closeAppModal(null);
+  const steps = IN_APP
+    ? ['افتح إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات.', 'فعّل إذن «الموقع» لزرعة، واتأكد إن الـGPS/الموقع شغال في الموبايل.', 'ارجع هنا ودوس «' + primaryLabel + '».']
+    : ['دوس على علامة القفل أو إعدادات الموقع جنب شريط العنوان في المتصفح.', 'اسمح لهذا الموقع باستخدام «الموقع»، واتأكد إن الـGPS/الموقع شغال في الموبايل.', 'ارجع هنا ودوس «' + primaryLabel + '».'];
+  return new Promise(resolve => {
+    __appModalResolve = resolve;
+    const ov = document.createElement('div');
+    ov.id = 'app-modal'; ov.className = 'app-modal-overlay';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
+    ov.innerHTML = `<div class="app-modal-card">
+      <button type="button" class="app-modal-x" aria-label="إغلاق">✕</button>
+      <div class="app-modal-icon">📍</div>
+      <h2>${esc(title)}</h2>
+      ${intro ? `<p class="app-modal-body">${esc(intro).replace(/\n/g, '<br>')}</p>` : ''}
+      <ol class="app-modal-steps">${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      ${allowCity ? `<div class="app-modal-city">
+        <label for="app-modal-city-input">أو اكتب مدينتك يدويًا</label>
+        <div class="flex"><input id="app-modal-city-input" placeholder="مثال: أبو حمص، البحيرة" autocomplete="address-level2">
+        <button type="button" class="btn gold" id="app-modal-city-go" style="width:auto">استخدم المدينة</button></div>
+        <p class="app-modal-city-err" id="app-modal-city-err"></p>
+      </div>` : ''}
+      <div class="app-modal-actions">
+        <button type="button" class="btn" id="app-modal-primary">${esc(primaryLabel)}</button>
+        <button type="button" class="btn ghost" id="app-modal-cancel">إلغاء</button>
+      </div>
+    </div>`;
+    document.body.appendChild(ov);
+    document.body.classList.add('app-modal-open');
+    ov.onclick = e => { if (e.target === ov) closeAppModal(null); };
+    ov.querySelector('.app-modal-x').onclick = () => closeAppModal(null);
+    ov.querySelector('#app-modal-cancel').onclick = () => closeAppModal(null);
+    ov.querySelector('#app-modal-primary').onclick = () => closeAppModal({ action: 'primary' });
+    const cityGo = ov.querySelector('#app-modal-city-go');
+    if (cityGo) {
+      const submitCity = () => {
+        const city = ov.querySelector('#app-modal-city-input').value.trim();
+        if (!city) { ov.querySelector('#app-modal-city-err').textContent = 'اكتب اسم المدينة الأول يا ' + userTitle() + ' 🌱'; return; }
+        closeAppModal({ action: 'city', city });
+      };
+      cityGo.onclick = submitCity;
+      ov.querySelector('#app-modal-city-input').onkeydown = e => { if (e.key === 'Enter') submitCity(); };
+    }
+    ov.querySelector('#app-modal-primary')?.focus();
+  });
+}
+
+// لو المستخدم منح إذن الموقع من الإعدادات ورجع، «من قريب مني» يشتغل لوحده من غير دوسة زيادة
+window.__zar3aNearbyPending = false;
+window.__zar3aNearbyAutoShare = null;
+let __zar3aNearbyAutoBusy = false;
+async function __zar3aTryNearbyAutoShare() {
+  if (!window.__zar3aNearbyPending || __zar3aNearbyAutoBusy || !window.__zar3aNearbyAutoShare) return;
+  if (document.visibilityState && document.visibilityState !== 'visible') return;
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const st = await navigator.permissions.query({ name: 'geolocation' });
+      if (st.state !== 'granted') return;
+    } else return;
+  } catch (e) { return; }
+  __zar3aNearbyAutoBusy = true;
+  try { closeAppModal(null); await window.__zar3aNearbyAutoShare(); }
+  finally { __zar3aNearbyAutoBusy = false; }
+}
+document.addEventListener('visibilitychange', __zar3aTryNearbyAutoShare);
+window.addEventListener('focus', __zar3aTryNearbyAutoShare);
+if (navigator.permissions && navigator.permissions.query) {
+  navigator.permissions.query({ name: 'geolocation' }).then(st => {
+    st.onchange = () => { if (st.state === 'granted') __zar3aTryNearbyAutoShare(); };
+  }).catch(() => {});
+}
+
+async function geocodeEgyptCity(city) {
+  const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=1&language=ar&countryCode=EG')).json();
+  if (!g.results || !g.results.length) return null;
+  return { lat: g.results[0].latitude, lon: g.results[0].longitude, label: g.results[0].name };
+}
+
 let chatToken = 0, chatPollTimer = null;
 // ---------- أيقونات SVG شيك (بدل الإيموجي في الشات والمكالمات) ----------
 const ICON_PATHS = {
@@ -138,7 +267,7 @@ async function saveMedia(m) {
     document.body.appendChild(a); a.click(); a.remove();
   } catch (e) {
     if (e && e.name === 'AbortError') return; // المستخدم لغى المشاركة
-    alert('مش قادر أحفظ الملف دلوقتي، اتأكد من النت وجرّب تاني ⬇️');
+    toast('مش قادر أحفظ الملف دلوقتي، اتأكد من النت وجرّب تاني ⬇️');
   }
 }
 function openMediaViewer(m) {
@@ -309,18 +438,18 @@ async function openUserProfile(username) {
   on('pf-video', () => { close(); startCall(u.username, true, u.name); });
   on('pf-me', () => { close(); SECTIONS.account(); });
   on('pf-heart', async e => { try { await api('/api/friends/heart', { method:'POST', body:{ username:u.username } });
-    e.currentTarget.textContent = '💖 اتبعت القلب'; } catch (err) { alert(err.message); } });
+    e.currentTarget.textContent = '💖 اتبعت القلب'; } catch (err) { toast(err.message); } });
   on('pf-unfriend', async () => {
-    if (!confirm('متأكد إنك عايز تلغي صداقتك مع @' + u.username + '؟ الشات بينكم هيتقفل.')) return;
+    if (!await confirmModal('متأكد إنك عايز تلغي صداقتك مع @' + u.username + '؟ الشات بينكم هيتقفل.')) return;
     try { await api('/api/friends/remove', { method:'POST', body:{ username:u.username } });
-      close(); SECTIONS.friends(); } catch (err) { alert(err.message); } });
+      close(); SECTIONS.friends(); } catch (err) { toast(err.message); } });
   on('pf-add', async e => { e.currentTarget.disabled = true;
     try { await api('/api/friends/request', { method:'POST', body:{ username:u.username } });
       e.currentTarget.textContent = 'اتبعت طلب الصداقة ✓ في الانتظار'; }
-    catch (err) { e.currentTarget.disabled = false; alert(err.message); } });
+    catch (err) { e.currentTarget.disabled = false; toast(err.message); } });
   const respond = accept => async () => {
     try { await api('/api/friends/respond', { method:'POST', body:{ username:u.username, accept } });
-      if (accept) openUserProfile(u.username); else { close(); SECTIONS.friends(); } } catch (err) { alert(err.message); } };
+      if (accept) openUserProfile(u.username); else { close(); SECTIONS.friends(); } } catch (err) { toast(err.message); } };
   on('pf-acc', respond(true)); on('pf-rej', respond(false));
 }
 // أي عنصر عليه data-profile يفتح بروفايل صاحبه (من غير ما يشغّل اللي حواليه)
@@ -550,12 +679,17 @@ function loadWeatherSaved() {
   weatherByCity('أبو حمص');
 }
 $('#city-go').onclick = () => { const c = $('#city').value.trim(); if (c) weatherByCity(c); };
-$('#gps-go').onclick = () => {
-  if (!navigator.geolocation) return alert('المتصفح مش بيدعم تحديد الموقع');
+$('#gps-go').onclick = async () => {
+  const askCityOrRetry = async (title, intro) => {
+    const choice = await locationModal({ title, intro, primaryLabel: 'جرّب تاني' });
+    if (choice && choice.action === 'city') { $('#city').value = choice.city; weatherByCity(choice.city); }
+    else if (choice && choice.action === 'primary') $('#gps-go').click();
+  };
+  if (!navigator.geolocation) return askCityOrRetry('تحديد الموقع مش متاح هنا', 'المتصفح ده مش بيدعم تحديد الموقع، بس تقدر تكتب مدينتك يدويًا.');
   $('#weather-body').textContent = 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.';
   navigator.geolocation.getCurrentPosition(
     p => fetchWeather(p.coords.latitude, p.coords.longitude, 'موقعك الحالي 📍'),
-    () => { $('#weather-body').textContent = IN_APP ? 'ما قدرناش نحدد موقعك. اسمح لزرعة بالموقع من إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات، أو اكتب اسم المدينة.' : 'ما قدرناش نحدد موقعك. اسمح بالموقع من إعدادات المتصفح أو اكتب اسم المدينة.'; },
+    () => askCityOrRetry('مش قادر أحدد موقعك', 'غالبًا إذن الموقع مقفول عن زرعة. فعّله بالخطوات دي، أو اكتب مدينتك يدويًا.'),
     { timeout: 10000 });
 };
 
@@ -622,7 +756,7 @@ SECTIONS.plans = async function (prefillCrop, focus) {
       render();
     });
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      if (confirm('تحذف الخطة دي؟')) { await api('/api/plans/' + b.dataset.del, { method: 'DELETE' }); render(); }
+      if (await confirmModal('تحذف الخطة دي؟')) { await api('/api/plans/' + b.dataset.del, { method: 'DELETE' }); render(); }
     });
   };
   $('#p-create').onclick = async () => {
@@ -730,7 +864,7 @@ SECTIONS.reports = async function () {
       </div></div>`).join('') || '<div class="card muted">لسه مفيش تقارير.</div>';
     document.querySelectorAll('[data-print]').forEach(b => b.onclick = () => { location.href = '/api/reports/' + b.dataset.print + '/print'; });
     document.querySelectorAll('[data-rdel]').forEach(b => b.onclick = async () => {
-      if (confirm('تحذف التقرير؟')) { await api('/api/reports/' + b.dataset.rdel, { method: 'DELETE' }); render(); }
+      if (await confirmModal('تحذف التقرير؟')) { await api('/api/reports/' + b.dataset.rdel, { method: 'DELETE' }); render(); }
     });
   };
   $('#rp-save').onclick = async () => {
@@ -744,12 +878,12 @@ SECTIONS.reports = async function () {
   };
   $('#rp-voice').onclick = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return alert('المتصفح ده مش بيدعم التسجيل الصوتي، جرّب كروم على أندرويد.');
+    if (!SR) return toast('المتصفح ده مش بيدعم التسجيل الصوتي، جرّب كروم على أندرويد.');
     const rec = new SR(); rec.lang = 'ar-EG'; rec.interimResults = false;
     $('#rp-voice').textContent = '🔴 بسمعك… اتكلم';
     rec.onresult = e => { $('#rp-rec').value += ( $('#rp-rec').value ? ' ' : '') + e.results[0][0].transcript; };
     rec.onend = () => { $('#rp-voice').textContent = '🎙️ سجل صوت'; };
-    rec.onerror = () => { $('#rp-voice').textContent = '🎙️ سجل صوت'; alert('ما سمعتش كويس، جرّب تاني واسمح بالمايك.'); };
+    rec.onerror = () => { $('#rp-voice').textContent = '🎙️ سجل صوت'; toast('ما سمعتش كويس، جرّب تاني واسمح بالمايك.'); };
     rec.start();
   };
   render();
@@ -876,12 +1010,18 @@ SECTIONS.deeni = function () {
         $('#pr-out').textContent = 'مش لاقي المدينة دي، جرّب اسم مدينة قريبة أو دوس «موقعي».';
       } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'; }
     };
-    $('#pr-gps').onclick = () => {
-      if (!navigator.geolocation) return alert('المتصفح مش بيدعم تحديد الموقع');
+    $('#pr-gps').onclick = async () => {
+      const askCityOrRetry = async (title, intro) => {
+        const choice = await locationModal({ title, intro, primaryLabel: 'جرّب تاني' });
+        if (choice && choice.action === 'city') { $('#pr-city').value = choice.city; $('#pr-go').click(); }
+        else if (choice && choice.action === 'primary') $('#pr-gps').click();
+        else { $('#pr-out').textContent = 'ما قدرناش نحدد موقعك، هنعرض مواقيت أبو حمص:'; byCoords(31.106, 30.309, 'أبو حمص'); }
+      };
+      if (!navigator.geolocation) return askCityOrRetry('تحديد الموقع مش متاح هنا', 'المتصفح ده مش بيدعم تحديد الموقع، بس تقدر تكتب مدينتك يدويًا.');
       $('#pr-out').textContent = 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.';
       navigator.geolocation.getCurrentPosition(
         pos => byCoords(pos.coords.latitude, pos.coords.longitude, 'موقعك الحالي 📍'),
-        () => { $('#pr-out').textContent = 'ما قدرناش نحدد موقعك، هنعرض مواقيت أبو حمص:'; byCoords(31.106, 30.309, 'أبو حمص'); },
+        () => askCityOrRetry('مش قادر أحدد موقعك', 'غالبًا إذن الموقع مقفول عن زرعة. فعّله بالخطوات دي، أو اكتب مدينتك يدويًا.'),
         { timeout: 10000 });
     };
     byCoords(31.106, 30.309, 'أبو حمص');
@@ -993,7 +1133,7 @@ SECTIONS.inherit = function () {
     $('#i-contract-card').scrollIntoView({ behavior: 'smooth' });
   };
   $('#c-go').onclick = () => {
-    if (!last) return alert('احسب القسمة الأول يا ' + userTitle());
+    if (!last) return toast('احسب القسمة الأول يا ' + userTitle());
     const amount = +$('#i-amount').value || 0, unit = $('#i-unit').value;
     const heirs = $('#c-heirs').value.split('\n').map(x => x.trim()).filter(Boolean);
     const today = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
@@ -1421,7 +1561,7 @@ function showIncoming(call) {
 async function getCallMedia(video) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
     throw new Error('المتصفح ده مش بيدعم المكالمات، جرّب Chrome على الموبايل');
-  if (!confirm(video
+  if (!await confirmModal(video
     ? (IN_APP ? 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما التطبيق يسألك 🎥' : 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما المتصفح يسألك 🎥')
     : (IN_APP ? 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما التطبيق يسألك 🎤' : 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما المتصفح يسألك 🎤')))
     throw new Error('المكالمة اتلغت');
@@ -1553,9 +1693,9 @@ async function endCall(notifyPeer) {
   if (notifyPeer && id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'end' } }).catch(() => {});
 }
 async function startCall(username, video, peerName) {
-  if (callState) { alert('في مكالمة شغالة أصلًا'); return; }
+  if (callState) { toast('في مكالمة شغالة أصلًا'); return; }
   let stream;
-  try { stream = await getCallMedia(video); } catch (e) { if (e.message !== 'المكالمة اتلغت') alert(e.message); return; }
+  try { stream = await getCallMedia(video); } catch (e) { if (e.message !== 'المكالمة اتلغت') toast(e.message); return; }
   callState = { id: null, peer: username, peerName: peerName || username, video, pc: null, stream, pendingIce: [], localIce: [], isCaller: true, polite: String((ME && ME.username) || '') < String(username), makingOffer: false, remoteStream: null, connected: false };
   showCallUI(callState.peerName, 'بيرن… (المكالمة بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة)', video);
   const lv1 = document.getElementById('call-local'); lv1.srcObject = stream; lv1.play().catch(() => {});
@@ -1572,7 +1712,7 @@ async function startCall(username, video, peerName) {
     callState.id = d.callId;
     await flushIce();
     await drainPendingSignals(callState.id);
-  } catch (e) { cleanupCall(); alert(e.message || 'المكالمة ما بدأتش، جرّب تاني'); }
+  } catch (e) { cleanupCall(); toast(e.message || 'المكالمة ما بدأتش، جرّب تاني'); }
 }
 async function acceptCall() {
   if (!incomingCall || callState) return;
@@ -1580,7 +1720,7 @@ async function acceptCall() {
   let stream;
   try { stream = await getCallMedia(call.video); }
   catch (e) {
-    if (e.message !== 'المكالمة اتلغت') alert(e.message);
+    if (e.message !== 'المكالمة اتلغت') toast(e.message);
     api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject' } }).catch(() => {});
     return;
   }
@@ -1598,7 +1738,7 @@ async function acceptCall() {
     await sendCallSignal('answer', { type: 'answer', sdp: answer.sdp });
     await flushIce();
     await drainPendingSignals(callState.id);
-  } catch (e) { cleanupCall(); alert('مش قادر أرد على المكالمة، جرّب تاني'); }
+  } catch (e) { cleanupCall(); toast('مش قادر أرد على المكالمة، جرّب تاني'); }
 }
 async function handleCallSignal(call, sig, fromQueue) {
   if (processedSignals.has(sig.id)) return;
@@ -1710,14 +1850,14 @@ SECTIONS.friends = async function (opts) {
     document.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.rej, accept: false } }); renderList(); if (suggLoaded) loadSugg(true); });
     document.querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat, b.dataset.chatName));
     document.querySelectorAll('[data-unfriend]').forEach(b => b.onclick = async () => {
-      if (!confirm('متأكد إنك عايز تلغي صداقتك مع @' + b.dataset.unfriend + '؟ الشات بينكم هيتقفل.')) return;
+      if (!await confirmModal('متأكد إنك عايز تلغي صداقتك مع @' + b.dataset.unfriend + '؟ الشات بينكم هيتقفل.')) return;
       try { await api('/api/friends/remove', { method: 'POST', body: { username: b.dataset.unfriend } }); $('#fr-chat').innerHTML = ''; renderList(); if (suggLoaded) loadSugg(true); }
-      catch (e) { alert(e.message); }
+      catch (e) { toast(e.message); }
     });
     bindProfileLinks($('#fr-list'));
     document.querySelectorAll('[data-heart]').forEach(b => b.onclick = async () => {
       try { await api('/api/friends/heart', { method: 'POST', body: { username: b.dataset.heart } }); b.textContent = '💖'; }
-      catch (e) { alert(e.message); }
+      catch (e) { toast(e.message); }
     });
   };
   // اقتراحات أصدقاء: كل المستخدمين، ابعت طلب لأي حد
@@ -1745,12 +1885,12 @@ SECTIONS.friends = async function (opts) {
       b.disabled = true;
       try { await api('/api/friends/request', { method: 'POST', body: { username: b.dataset.suggAdd } });
         b.textContent = 'اتبعت ✓ في الانتظار'; b.className = 'btn ghost small'; }
-      catch (e) { b.disabled = false; alert(e.message); }
+      catch (e) { b.disabled = false; toast(e.message); }
     });
     const respond = accept => async b => {
       try { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.suggAcc || b.dataset.suggRej, accept } });
         renderList(); loadSugg(true); }
-      catch (e) { alert(e.message); }
+      catch (e) { toast(e.message); }
     };
     document.querySelectorAll('[data-sugg-acc]').forEach(b => b.onclick = () => respond(true)(b));
     document.querySelectorAll('[data-sugg-rej]').forEach(b => b.onclick = () => respond(false)(b));
@@ -1816,34 +1956,75 @@ SECTIONS.friends = async function (opts) {
         b.disabled = true;
         try { await api('/api/friends/request', { method:'POST', body:{ username:b.dataset.nearAdd } });
           b.textContent = 'اتبعت ✓ في الانتظار'; b.className = 'btn ghost small'; }
-        catch (e) { b.disabled = false; alert(e.message); }
+        catch (e) { b.disabled = false; toast(e.message); }
       });
       box.querySelectorAll('[data-near-chat]').forEach(b => b.onclick = () => openChat(b.dataset.nearChat, b.dataset.nearName));
       const respond = accept => async b => {
         try { await api('/api/friends/respond', { method:'POST', body:{ username:b.dataset.nearAcc || b.dataset.nearRej, accept } });
           renderList(); loadNearby(); }
-        catch (e) { alert(e.message); }
+        catch (e) { toast(e.message); }
       };
       box.querySelectorAll('[data-near-acc]').forEach(b => b.onclick = () => respond(true)(b));
       box.querySelectorAll('[data-near-rej]').forEach(b => b.onclick = () => respond(false)(b));
-      const share = async () => {
-        if (!navigator.geolocation) { alert('المتصفح ده مش بيدعم تحديد الموقع، جرّب من تطبيق زرعة أو Chrome.'); return; }
-        const btn = $('#near-share'); if (btn) { btn.disabled = true; btn.textContent = 'بيحدد موقعك…'; }
-        navigator.geolocation.getCurrentPosition(async pos => {
-          try { await api('/api/friends/nearby/location', { method:'POST',
-            body:{ lat: pos.coords.latitude, lon: pos.coords.longitude } }); loadNearby(); }
-          catch (e) { alert(e.message); loadNearby(); }
-        }, () => { alert('مش قادر أحدد موقعك. اسمح بالموقع لزرعة من إعدادات الموبايل وجرّب تاني.'); loadNearby(); },
-        { timeout: 15000, maximumAge: 300000 });
+      const saveNearbyCoords = async (lat, lon) => {
+        await api('/api/friends/nearby/location', { method:'POST', body:{ lat, lon } });
+        window.__zar3aNearbyPending = false;
+        toast('اتفعّل «من قريب مني» 📍');
+        loadNearby();
       };
-      const sh = $('#near-share'); if (sh) sh.onclick = () => {
-        if (confirm('هنشارك موقعك التقريبي (حوالي كيلومتر) عشان نجيبلك أقرب مستخدمي زرعة ليك.\nمحدش هيشوف مكانك بالظبط ولا رقم موبايلك، بس المسافة بالكيلومتر.\nوتقدر تقفلها وتمسح موقعك في أي وقت.')) share();
+      const shareByCity = async city => {
+        try {
+          const hit = await geocodeEgyptCity(city);
+          if (!hit) {
+            const choice = await locationModal({ title: 'مش لاقي المدينة دي',
+              intro: 'جرّب تكتب المدينة والمحافظة، أو فعّل الموقع من موبايلك وجرّب تاني.',
+              primaryLabel: 'جرّب بالموقع' });
+            if (choice && choice.action === 'city') return shareByCity(choice.city);
+            if (choice && choice.action === 'primary') return share();
+            loadNearby(); return;
+          }
+          await saveNearbyCoords(hit.lat, hit.lon);
+        } catch (e) { toast(e.message); loadNearby(); }
+      };
+      const share = async () => {
+        window.__zar3aNearbyPending = true;
+        window.__zar3aNearbyAutoShare = share;
+        if (!navigator.geolocation) {
+          const choice = await locationModal({ title: 'تحديد الموقع مش متاح هنا',
+            intro: 'المتصفح ده مش بيدعم تحديد الموقع، بس تقدر تكتب مدينتك يدويًا وهنرتبلك القريبين على أساسها.',
+            primaryLabel: 'جرّب تاني' });
+          if (choice && choice.action === 'city') return shareByCity(choice.city);
+          if (choice && choice.action === 'primary') return share();
+          loadNearby(); return;
+        }
+        const btn = $('#near-share') || $('#near-update');
+        if (btn) { btn.disabled = true; btn.dataset.oldText = btn.textContent; btn.textContent = 'بيحدد موقعك…'; }
+        navigator.geolocation.getCurrentPosition(async pos => {
+          try { await saveNearbyCoords(pos.coords.latitude, pos.coords.longitude); }
+          catch (e) { window.__zar3aNearbyPending = false; toast(e.message); loadNearby(); }
+        }, async () => {
+          if (btn) { btn.disabled = false; btn.textContent = btn.dataset.oldText || '📍 فعّل «من قريب مني»'; }
+          const choice = await locationModal({ title: 'مش قادر أحدد موقعك',
+            intro: 'غالبًا إذن الموقع مقفول عن زرعة. فعّله بالخطوات دي، أو اكتب مدينتك يدويًا.',
+            primaryLabel: 'جرّب تاني' });
+          if (choice && choice.action === 'city') return shareByCity(choice.city);
+          if (choice && choice.action === 'primary') return share();
+          loadNearby();
+        }, { timeout: 15000, maximumAge: 300000 });
+      };
+      const sh = $('#near-share'); if (sh) sh.onclick = async () => {
+        const choice = await locationModal({ title: 'تفعيل «من قريب مني»',
+          intro: 'هنشارك موقعك التقريبي (حوالي كيلومتر) عشان نجيبلك أقرب مستخدمي زرعة ليك.\nمحدش هيشوف مكانك بالظبط ولا رقم موبايلك، بس المسافة بالكيلومتر.\nوتقدر تقفلها وتمسح موقعك في أي وقت.\n\nلو طلب الإذن ما ظهرش أو اترفض، اتبع الخطوات دي:',
+          primaryLabel: 'فعّل وشارك موقعي' });
+        if (choice && choice.action === 'city') return shareByCity(choice.city);
+        if (choice && choice.action === 'primary') return share();
       };
       const upd = $('#near-update'); if (upd) upd.onclick = share;
       const off = $('#near-off'); if (off) off.onclick = async () => {
-        if (!confirm('تقفل «من قريب مني» وتمسح موقعك التقريبي من عندنا؟')) return;
+        if (!await confirmModal('تقفل «من قريب مني» وتمسح موقعك التقريبي من عندنا؟')) return;
+        window.__zar3aNearbyPending = false;
         try { await api('/api/friends/nearby/off', { method:'POST', body:{} }); loadNearby(); }
-        catch (e) { alert(e.message); }
+        catch (e) { toast(e.message); }
       };
     };
     try {
@@ -2031,7 +2212,7 @@ SECTIONS.friends = async function (opts) {
           const q = mode === 'everyone'
             ? 'تحذف الرسالة لدى الجميع؟ هتختفي من عندك وعند صاحبك ويظهر مكانها «تم حذف هذه الرسالة».'
             : 'تحذف الرسالة لديك بس؟ هتختفي من عندك وهتفضل موجودة عند صاحبك.';
-          if (!confirm(q)) return;
+          if (!await confirmModal(q)) return;
           try { await api('/api/chat/delete', { method: 'POST', body: { username, msgId, mode } });
             const sh = $('#ch-del-sheet'); if (sh) sh.innerHTML = ''; load(true); }
           catch (e) { err(e.message); }
@@ -2214,7 +2395,7 @@ SECTIONS.friends = async function (opts) {
     $('#ch-mic').onclick = async () => {
       if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
       if (!navigator.mediaDevices || !window.MediaRecorder) { err('المتصفح ده مش بيدعم تسجيل الفويس، جرّب Chrome'); return; }
-      if (!confirm(IN_APP ? 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما التطبيق يسألك' : 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما المتصفح يسألك')) return;
+      if (!await confirmModal(IN_APP ? 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما التطبيق يسألك' : 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما المتصفح يسألك')) return;
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
       catch (e) { err('مش قادر أوصل للمايك، ' + permHint('المايك')); return; }
@@ -2305,15 +2486,29 @@ SECTIONS.friends = async function (opts) {
     $('#ch-more').onclick = () => openUserProfile(username);
     $('#ch-quick-cam').onclick = () => $('#ch-cam').click();
     $('#ch-quick-voice').onclick = () => $('#ch-mic').click();
-    $('#ch-quick-loc').onclick = () => {
-      if (!navigator.geolocation) { err('المتصفح ده مش بيدعم تحديد الموقع، جرّب من تطبيق زرعة أو Chrome'); return; }
-      if (!confirm('📍 هنطلب إذن الموقع من موبايلك عشان تبعت موقعك الحالي لصاحبك في الشات. دوس «سماح» لما يسألك، وموقعك هيوصل لصاحبك بس.')) return;
-      err('');
-      navigator.geolocation.getCurrentPosition(async pos => {
-        try { await api('/api/chat/' + username, { method: 'POST', body: { location: { lat: pos.coords.latitude, lon: pos.coords.longitude } } }); load(true); }
-        catch (e) { err(e.message); }
-      }, () => err('مش قادر أحدد موقعك. اسمح بالموقع لزرعة من إعدادات الموبايل وجرّب تاني.'),
-      { timeout: 15000, maximumAge: 60000 });
+    $('#ch-quick-loc').onclick = async () => {
+      const sendLocation = () => {
+        err('');
+        navigator.geolocation.getCurrentPosition(async pos => {
+          try { await api('/api/chat/' + username, { method: 'POST', body: { location: { lat: pos.coords.latitude, lon: pos.coords.longitude } } }); load(true); }
+          catch (e) { err(e.message); }
+        }, async () => {
+          const choice = await locationModal({ title: 'مش قادر أحدد موقعك',
+            intro: 'غالبًا إذن الموقع مقفول عن زرعة. فعّله بالخطوات دي وبعدين جرّب تاني.',
+            primaryLabel: 'جرّب تاني', allowCity: false });
+          if (choice && choice.action === 'primary') sendLocation();
+        }, { timeout: 15000, maximumAge: 60000 });
+      };
+      if (!navigator.geolocation) {
+        await locationModal({ title: 'تحديد الموقع مش متاح هنا',
+          intro: 'المتصفح ده مش بيدعم تحديد الموقع، جرّب من تطبيق زرعة أو Chrome.',
+          primaryLabel: 'جرّب تاني', allowCity: false });
+        return;
+      }
+      const choice = await locationModal({ title: 'إرسال موقعك الحالي',
+        intro: 'هنطلب إذن الموقع من موبايلك عشان تبعت موقعك الحالي لصاحبك في الشات. دوس «سماح» لما يسألك، وموقعك هيوصل لصاحبك بس.\n\nلو الإذن مقفول، اتبع الخطوات دي:',
+        primaryLabel: 'ابعت موقعي', allowCity: false });
+      if (choice && choice.action === 'primary') sendLocation();
     };
     load(true);
     chatPollTimer = setInterval(() => {
@@ -2332,7 +2527,7 @@ SECTIONS.friends = async function (opts) {
     bindProfileLinks($('#fr-results'));
     document.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
       try { await api('/api/friends/request', { method: 'POST', body: { username: b.dataset.add } }); b.textContent = 'اتبعت ✓'; b.disabled = true; }
-      catch (e) { alert(e.message); }
+      catch (e) { toast(e.message); }
     });
   };
   if (chatOnly) openChat(opts.openUsername, opts.openName || '');
@@ -2379,12 +2574,12 @@ SECTIONS.messages = async function () {
       </div>`).join('')
       || `<p class="muted" style="margin-top:10px">${convs.length ? 'مفيش محادثة بالاسم ده.' : 'لسه معندكش أصدقاء، ضيف زمايلك من خانة الأصدقاء وابدأوا كلام 💬'}</p>`;
     const delConv = async c => {
-      if (!confirm('تحذف محادثتك مع ' + c.name + '؟\nالمحادثة هتختفي من عندك بس، و' + c.name + ' مش هيتأثر. ولو جت رسالة جديدة هترجع تظهر.')) return;
+      if (!await confirmModal('تحذف محادثتك مع ' + c.name + '؟\nالمحادثة هتختفي من عندك بس، و' + c.name + ' مش هيتأثر. ولو جت رسالة جديدة هترجع تظهر.')) return;
       try {
         await api('/api/chat/delete-conversation', { method: 'POST', body: { username: c.username } });
         convs = convs.filter(x => x.username !== c.username);
         render(); refreshBadge();
-      } catch (e) { alert(e.message || 'مش قادر أحذف المحادثة دلوقتي'); }
+      } catch (e) { toast(e.message || 'مش قادر أحذف المحادثة دلوقتي'); }
     };
     document.querySelectorAll('[data-delconv]').forEach(b => b.onclick = e => {
       e.stopPropagation(); e.preventDefault();
@@ -2496,7 +2691,7 @@ SECTIONS.notifications = async function () {
           await api('/api/notifications/action', { method: 'POST', body: { id: b.dataset.ntdone, action: 'done' } });
           b.textContent = '✅ اتعلّمت تم';
           refreshBadge(); render();
-        } catch (e) { b.disabled = false; alert(e.message); }
+        } catch (e) { b.disabled = false; toast(e.message); }
       });
       refreshBadge();
     } catch (e) { $('#nt-list').innerHTML = `<p class="muted" style="margin-top:10px">${esc(e.message)}</p>`; }
@@ -2647,7 +2842,7 @@ SECTIONS.account = async function () {
       ME.cv = d.cv; const ok = $('#ac-cv-ok');
       ok.textContent = d.cv.public ? 'سيرتك الذاتية ظاهرة في بروفايلك ✅' : 'سيرتك الذاتية مخفية عن الباقيين 🔒';
       ok.style.display = 'block'; }
-    catch (err) { e.target.checked = !e.target.checked; alert(err.message); }
+    catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
   };
   $('#ac-cv-up').onclick = async () => {
     const f = $('#ac-cv-file').files[0];
@@ -2678,9 +2873,9 @@ SECTIONS.account = async function () {
   };
   const cvDel = $('#ac-cv-del');
   if (cvDel) cvDel.onclick = async () => {
-    if (!confirm('متأكد إنك عايز تحذف سيرتك الذاتية؟')) return;
+    if (!await confirmModal('متأكد إنك عايز تحذف سيرتك الذاتية؟')) return;
     try { await api('/api/profile/cv', { method:'DELETE' }); ME.cv = null; SECTIONS.account(); }
-    catch (e) { alert(e.message); }
+    catch (e) { toast(e.message); }
   };
   $('#ac-pw-go').onclick = async () => {
     const err = $('#ac-pw-err'), ok = $('#ac-pw-ok');
@@ -2692,12 +2887,12 @@ SECTIONS.account = async function () {
     } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
   };
   $('#ac-rec-go').onclick = async () => {
-    if (!confirm('توليد كود جديد هيلغي أي كود قديم. أكمل؟')) return;
+    if (!await confirmModal('توليد كود جديد هيلغي أي كود قديم. أكمل؟')) return;
     try {
       const d = await api('/api/profile/recovery', { method: 'POST' });
       $('#ac-rec-out').textContent = d.code;
-      alert('كود الاستعادة بتاعك: ' + d.code + '\nاحفظه في مكان أمان، مش هيظهر تاني.');
-    } catch (e) { alert(e.message); }
+      await noticeModal('كود الاستعادة بتاعك: ' + d.code + '\nاحفظه في مكان أمان، مش هيظهر تاني.', 'كود الاستعادة 🔐', '🔐');
+    } catch (e) { toast(e.message); }
   };
   $('#ac-logout').onclick = doLogout;
 };
@@ -2760,7 +2955,7 @@ SECTIONS.diagnose = async function () {
       <div class="flex"><button type="button" class="btn gold" id="dg-retake" style="margin:0">صوّر تاني</button>
       <button type="button" class="btn ghost" id="dg-continue" style="margin:0">كمّل كده</button></div>`;
     box.style.display = 'block';
-    $('#dg-retake').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => alert(msg));
+    $('#dg-retake').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => toast(msg));
     $('#dg-continue').onclick = () => { qualityAck = true; box.style.display = 'none'; };
   };
   const onFile = f => {
@@ -2778,13 +2973,13 @@ SECTIONS.diagnose = async function () {
       showQuality();
       URL.revokeObjectURL(img.src);
     };
-    img.onerror = () => alert('مش قادر أقرأ الصورة دي، جرّب صورة تانية');
+    img.onerror = () => toast('مش قادر أقرأ الصورة دي، جرّب صورة تانية');
     img.src = URL.createObjectURL(f);
   };
   $('#dg-img').onclick = () => { if (imageData) openMediaViewer({ kind: 'image', dataUrl: imageData, name: 'zar3a-diagnosis.jpg', mime: 'image/jpeg' }); };
   $('#dg-save').onclick = () => { if (imageData) saveMedia({ kind: 'image', dataUrl: imageData, name: 'zar3a-diagnosis.jpg', mime: 'image/jpeg' }); };
   $('#dg-cam').onchange = e => onFile(e.target.files[0]);
-  $('#dg-cam-btn').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => alert(msg));
+  $('#dg-cam-btn').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => toast(msg));
   $('#dg-gal').onchange = e => onFile(e.target.files[0]);
   const renderHistory = async () => {
     try {
@@ -2808,7 +3003,7 @@ SECTIONS.diagnose = async function () {
         $('#dg-out').innerHTML = `<div class="card" style="border:2px solid #d9a228;background:#fff8e6"><h2>📸 الصورة مش واضحة، صوّرها كويس</h2>
           <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
           <button type="button" class="btn gold" id="dg-retake2">صوّر تاني</button></div>`;
-        $('#dg-retake2').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => alert(msg));
+        $('#dg-retake2').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => toast(msg));
       } else {
         $('#dg-out').innerHTML = `<div class="card"><h2>🔍 نتيجة التشخيص المبدئي</h2>
           <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
@@ -2897,7 +3092,7 @@ function adhanUI(container, lat, lon, label) {
   container.querySelector('#ad-voice').onchange = save;
   container.querySelectorAll('[data-ad-prayer]').forEach(c => c.onchange = save);
   container.querySelector('#ad-preview').onclick = () =>
-    playAdhan(container.querySelector('#ad-voice').value).catch(() => alert('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت وجرّب تاني'));
+    playAdhan(container.querySelector('#ad-voice').value).catch(() => toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت وجرّب تاني'));
   container.querySelector('#ad-stop').onclick = () => { if (adhanAudio) adhanAudio.pause(); };
 }
 
@@ -2940,7 +3135,7 @@ function speakSalawatNow() {
       speechSynthesis.cancel(); speechSynthesis.speak(u); return;
     }
   } catch (e) {}
-  alert('ﷺ صَلِّ على محمد');
+  toast('ﷺ صَلِّ على محمد');
 }
 // في المتصفح: الصوت بيشتغل وزرعة مفتوحة بس (التطبيق المثبت بيشتغل وهو مقفول)
 let salawatLast = Date.now();
@@ -3094,7 +3289,7 @@ function notifPrefsUI(container) {
   } catch (e) { show('auth'); }
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '41' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '42' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -3106,7 +3301,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=41', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=42', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();

@@ -6,17 +6,17 @@
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
 <script>
-/* v41 force-update: clear old service workers/caches once, reload fresh */
+/* v42 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='41';
+  var V='42';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=41(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','41'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=42(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','42'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=41">
+<link rel="manifest" href="/manifest.json?v=42">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -422,6 +422,26 @@ body.profile-open{overflow:hidden}
 .profile-action-grid .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px}
 .profile-danger{color:var(--red)!important;border-color:#e5aaa6!important}
 @media(max-width:420px){.profile-info-grid{grid-template-columns:1fr 1fr}.profile-page .profile-name{font-size:1.5rem}.profile-ava-big{width:116px;height:116px}}
+
+/* v42: نوافذ وتنبيهات شيك جوه زرعة بدل alert/confirm بتاعة المتصفح */
+body.app-modal-open{overflow:hidden}
+.app-toast{position:fixed;z-index:120;bottom:calc(104px + env(safe-area-inset-bottom));right:50%;transform:translate(50%,16px);opacity:0;transition:.25s;width:max-content;max-width:min(92vw,520px);background:var(--green);color:#fff;border:1.5px solid var(--gold);border-radius:16px;padding:11px 18px;font-weight:800;text-align:center;box-shadow:0 12px 34px rgba(14,61,34,.38);pointer-events:none;white-space:pre-wrap}
+.app-toast.show{transform:translate(50%,0);opacity:1}
+.app-modal-overlay{position:fixed;inset:0;z-index:110;background:rgba(14,61,34,.58);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px}
+.app-modal-card{position:relative;width:100%;max-width:440px;max-height:92dvh;overflow:auto;background:var(--cream);border:2px solid var(--gold);border-radius:24px;padding:24px 20px 20px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.34);animation:appModalIn .22s ease-out}
+@keyframes appModalIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.app-modal-x{position:absolute;top:12px;inset-inline-end:12px;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:var(--green);font-weight:900}
+.app-modal-icon{width:72px;height:72px;margin:2px auto 10px;border-radius:50%;background:#fdf3d7;border:2.5px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:2rem;box-shadow:0 0 0 6px rgba(217,162,40,.14)}
+.app-modal-card h2{color:var(--green);font-size:1.35rem;line-height:1.5;margin-bottom:8px}
+.app-modal-body{line-height:1.85;color:var(--ink)}
+.app-modal-steps{text-align:right;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 34px 12px 14px;margin:14px 0;line-height:1.85}
+.app-modal-steps li{margin:3px 0}
+.app-modal-city{text-align:right;background:#fffdf6;border:1.5px dashed var(--gold);border-radius:16px;padding:12px;margin:12px 0}
+.app-modal-city label{margin-top:0}
+.app-modal-city-err{color:var(--red);font-size:.86rem;font-weight:800;min-height:1.2em;margin-top:5px}
+.app-modal-actions{display:grid;gap:9px;margin-top:16px}
+.app-modal-danger{background:var(--red);color:#fff}
+.app-modal-danger:active{background:#8f1d17}
 </style>
 </head>
 <body>
@@ -507,7 +527,7 @@ body.profile-open{overflow:hidden}
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=41"></script>
-<script src="/app.js?v=41"></script>
+<script src="/data.js?v=42"></script>
+<script src="/app.js?v=42"></script>
 </body>
 </html>
