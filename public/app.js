@@ -11,6 +11,29 @@ const SUPPORT_PHONE = '01112506135';
 const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
 const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>🛠️ الدعم عند الأعطال</h2><p>${SUPPORT_TEXT}</p><div class="flex" style="margin-top:10px"><a class="btn small" style="text-decoration:none;text-align:center" href="tel:${SUPPORT_PHONE}">📞 اتصال</a><a class="btn small gold" style="text-decoration:none;text-align:center" href="https://wa.me/201112506135" target="_blank" rel="noopener">💬 واتساب</a></div></div>`;
 let chatToken = 0, chatPollTimer = null;
+// ---------- أيقونات SVG شيك (بدل الإيموجي في الشات والمكالمات) ----------
+const ICON_PATHS = {
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  video: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+  mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+  micOff: '<line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  cameraOff: '<line x1="1" y1="1" x2="23" y2="23"/><path d="M21 21H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3m4-3h6l2 3h3a2 2 0 0 1 2 2v9.34"/><path d="M9.5 9.5a4 4 0 0 0 5 5"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+  film: '<rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+  user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
+};
+const icon = (name, cls) =>
+  `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
+const saveBtnHTML = (label, attrs) =>
+  `<button class="save-btn" ${attrs || ''}>${icon('download', 'sm')}<span>${label || 'حفظ'}</span></button>`;
+
 
 // ---------- كاميرا التطبيق الأصلية (APK) — بتفتح الكاميرا مباشرة من غير معرض ----------
 const __zar3aCameraCallbacks = {};
@@ -99,7 +122,7 @@ function openMediaViewer(m) {
   const body = m.kind === 'video'
     ? `<video src="${src}" controls autoplay playsinline style="max-width:100%;max-height:74vh;border-radius:14px;background:#000"></video>`
     : m.kind === 'audio'
-    ? `<div style="font-size:4rem">🎤</div><audio src="${src}" controls autoplay style="width:min(92vw,420px)"></audio>`
+    ? `<div style="display:flex;justify-content:center;color:var(--green)"><span class="incoming-ic ib-pink" style="width:84px;height:84px">${icon('mic')}</span></div><audio src="${src}" controls autoplay style="width:min(92vw,420px)"></audio>`
     : `<img src="${src}" alt="صورة" style="max-width:100%;max-height:74vh;border-radius:14px;object-fit:contain">`;
   const ov = document.createElement('div');
   ov.id = 'media-viewer'; ov.className = 'profile-overlay'; ov.style.zIndex = 90;
@@ -108,7 +131,7 @@ function openMediaViewer(m) {
     <div style="margin:8px 0">${body}</div>
     ${m.name ? `<div class="muted" dir="auto">${esc(m.name)}</div>` : ''}
     <div class="flex" style="margin-top:12px;justify-content:center">
-      <button class="btn gold" id="mv-save" style="margin:0">⬇️ حفظ</button>
+      <button class="save-btn" id="mv-save" style="padding:10px 22px;font-size:1rem">${icon('download')}<span>حفظ</span></button>
       <button class="btn ghost" id="mv-close" style="margin:0">إغلاق</button>
     </div>
     <p class="muted" style="margin-top:8px">${IN_APP ? 'هيتحفظ في تنزيلات الموبايل 📲' : 'هيتنزل على جهازك على طول ⬇️'}</p>
@@ -137,6 +160,8 @@ async function api(path, opts = {}) {
   return data;
 }
 function show(view) {
+  document.body.classList.remove('chat-open');
+  const bk = $('#back'); if (bk) bk.style.display = '';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
   $('#view-' + view).classList.add('on');
   $('#bottomnav').style.display = ME ? 'flex' : 'none';
@@ -1110,7 +1135,7 @@ SECTIONS.houka = function () {
       img.style.cursor = 'pointer'; img.title = 'دوس للتكبير والحفظ';
       img.onclick = () => openMediaViewer({ kind: 'image', url: u, name: '' });
       const sv = document.createElement('button');
-      sv.className = 'react-btn'; sv.textContent = '⬇️ حفظ الصورة';
+      sv.className = 'save-btn'; sv.innerHTML = icon('download','sm') + '<span>حفظ الصورة</span>';
       sv.onclick = () => saveMedia({ kind: 'image', url: u, name: '' });
       d.appendChild(img); d.appendChild(sv);
     });
@@ -1149,14 +1174,14 @@ function callEls() {
     ov = document.createElement('div');
     ov.id = 'call-overlay'; ov.className = 'call-overlay'; ov.style.display = 'none';
     ov.innerHTML = `<video id="call-remote" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
-      <div id="call-avatar">📞</div>
-      <div id="call-tap" style="display:none;position:relative;z-index:3"><button class="btn gold" id="call-tap-btn">▶️ دوس عشان تشوف وتسمع اللي بيكلمك</button></div>
+      <div id="call-avatar"></div>
+      <div id="call-tap" style="display:none;position:relative;z-index:3"><button class="btn gold" id="call-tap-btn" style="display:inline-flex;align-items:center;gap:8px">${icon('play','sm')}<span>دوس عشان تشوف وتسمع اللي بيكلمك</span></button></div>
       <video id="call-local" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
       <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div></div>
       <div class="call-controls">
-        <button class="btn ghost small" id="call-mute">🔇 كتم</button>
-        <button class="btn ghost small" id="call-cam">📷 الكاميرا</button>
-        <button class="btn small" id="call-end" style="background:#b3261e">📴 إنهاء</button>
+        <span class="call-btn-wrap"><button class="icon-btn ib-cream" id="call-mute" title="كتم الصوت" aria-label="كتم الصوت">${icon('micOff')}</button><span id="call-mute-label">كتم</span></span>
+        <span class="call-btn-wrap" id="call-cam-wrap"><button class="icon-btn ib-blue" id="call-cam" title="الكاميرا" aria-label="الكاميرا">${icon('camera')}</button><span id="call-cam-label">الكاميرا</span></span>
+        <span class="call-btn-wrap"><button class="icon-btn ib-end" id="call-end" title="إنهاء المكالمة" aria-label="إنهاء المكالمة">${icon('phone')}</button><span>إنهاء</span></span>
       </div>`;
     document.body.appendChild(ov);
     ov.querySelector('#call-end').onclick = () => endCall(true);
@@ -1169,12 +1194,12 @@ function callEls() {
     ov.querySelector('#call-mute').onclick = e => {
       if (!callState || !callState.stream) return;
       const t = callState.stream.getAudioTracks()[0]; if (!t) return;
-      t.enabled = !t.enabled; e.target.textContent = t.enabled ? '🔇 كتم' : '🎤 شغّل الصوت';
+      t.enabled = !t.enabled; e.currentTarget.innerHTML = icon(t.enabled ? 'micOff' : 'mic'); const lb = document.getElementById('call-mute-label'); if (lb) lb.textContent = t.enabled ? 'كتم' : 'شغّل الصوت';
     };
     ov.querySelector('#call-cam').onclick = e => {
       if (!callState || !callState.stream) return;
       const t = callState.stream.getVideoTracks()[0]; if (!t) return;
-      t.enabled = !t.enabled; e.target.textContent = t.enabled ? '📷 الكاميرا' : '🚫 الكاميرا مقفولة';
+      t.enabled = !t.enabled; e.currentTarget.innerHTML = icon(t.enabled ? 'camera' : 'cameraOff'); const lb = document.getElementById('call-cam-label'); if (lb) lb.textContent = t.enabled ? 'الكاميرا' : 'الكاميرا مقفولة';
     };
   }
   let bn = document.getElementById('call-incoming');
@@ -1192,13 +1217,17 @@ function showCallUI(title, status, video) {
   ov.querySelector('#call-title').textContent = title;
   ov.querySelector('#call-status').textContent = status;
   ov.querySelector('#call-avatar').style.display = video ? 'none' : 'flex';
-  ov.querySelector('#call-avatar').textContent = video ? '🎥' : '📞';
+  ov.querySelector('#call-avatar').innerHTML = icon(video ? 'video' : 'phone');
   ov.querySelector('#call-local').style.display = video ? 'block' : 'none';
-  ov.querySelector('#call-cam').style.display = video ? '' : 'none';
+  ov.querySelector('#call-cam-wrap').style.display = video ? '' : 'none';
   const rv = ov.querySelector('#call-remote');
   rv.removeAttribute('controls'); rv.controls = false; rv.muted = true; // muted first so autoplay is allowed; unmuted in playRemote
   if (!callState || !callState.remoteStream) rv.style.visibility = 'hidden'; // no grey box / giant play icon before the track arrives
   const tap = ov.querySelector('#call-tap'); if (tap) tap.style.display = 'none';
+  ov.querySelector('#call-mute').innerHTML = icon('micOff');
+  ov.querySelector('#call-cam').innerHTML = icon('camera');
+  const ml = ov.querySelector('#call-mute-label'); if (ml) ml.textContent = 'كتم';
+  const cl = ov.querySelector('#call-cam-label'); if (cl) cl.textContent = 'الكاميرا';
 }
 function playRemote(fromTap) {
   const v = document.getElementById('call-remote'); if (!v || !v.srcObject) return;
@@ -1234,11 +1263,11 @@ function hideIncoming() { stopRinging(); incomingCall = null; const { bn } = cal
 function showIncoming(call) {
   incomingCall = call;
   const { bn } = callEls();
-  bn.innerHTML = `<div>${call.video ? '🎥 مكالمة فيديو' : '📞 مكالمة صوت'} من <b>${esc(call.peer ? call.peer.name : '')}</b>
+  bn.innerHTML = `<div><span class="incoming-ic ${call.video ? 'ib-blue' : 'ib-green'}">${icon(call.video ? 'video' : 'phone')}</span>${call.video ? 'مكالمة فيديو' : 'مكالمة صوت'} من <b>${esc(call.peer ? call.peer.name : '')}</b>
     <span class="muted">@${esc(call.peer ? call.peer.username : '')}</span></div>
     <div class="flex" style="margin-top:8px">
-      <button class="btn small" id="call-accept">✅ رد</button>
-      <button class="btn small" id="call-reject" style="background:#b3261e">❌ ارفض</button>
+      <button class="btn small" id="call-accept" style="display:inline-flex;align-items:center;justify-content:center;gap:7px">${icon('phone','sm')}<span>رد</span></button>
+      <button class="btn small" id="call-reject" style="background:#b3261e;display:inline-flex;align-items:center;justify-content:center;gap:7px">${icon('phone','sm')}<span>ارفض</span></button>
     </div>`;
   bn.style.display = 'block';
   bn.querySelector('#call-accept').onclick = acceptCall;
@@ -1387,7 +1416,7 @@ async function startCall(username, video, peerName) {
   let stream;
   try { stream = await getCallMedia(video); } catch (e) { if (e.message !== 'المكالمة اتلغت') alert(e.message); return; }
   callState = { id: null, peer: username, peerName: peerName || username, video, pc: null, stream, pendingIce: [], localIce: [], isCaller: true, polite: String((ME && ME.username) || '') < String(username), makingOffer: false, remoteStream: null, connected: false };
-  showCallUI((video ? '🎥 ' : '📞 ') + callState.peerName, 'بيرن… (المكالمة بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة)', video);
+  showCallUI(callState.peerName, 'بيرن… (المكالمة بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة)', video);
   const lv1 = document.getElementById('call-local'); lv1.srcObject = stream; lv1.play().catch(() => {});
   try {
     callState.pc = makePeer();
@@ -1415,7 +1444,7 @@ async function acceptCall() {
     return;
   }
   callState = { id: call.id, peer: call.peer && call.peer.username, peerName: call.peer ? call.peer.name : '', video: call.video, pc: null, stream, pendingIce: [], localIce: [], isCaller: false, polite: String((ME && ME.username) || '') < String(call.peer && call.peer.username || ''), makingOffer: false, remoteStream: null, connected: false };
-  showCallUI((call.video ? '🎥 ' : '📞 ') + callState.peerName, 'بيتصل…', call.video);
+  showCallUI(callState.peerName, 'بيتصل…', call.video);
   const lv2 = document.getElementById('call-local'); lv2.srcObject = stream; lv2.play().catch(() => {});
   try {
     callState.pc = makePeer();
@@ -1511,7 +1540,8 @@ function startCallPolling() {
 SECTIONS.friends = async function (opts) {
   const chatOnly = !!(opts && opts.openUsername);
   if (chatOnly) {
-    section(`<button class="btn ghost small" id="msg-back">→ رجوع للرسايل 💬</button><div id="fr-chat"></div>`);
+    section(`<button class="btn ghost small" id="msg-back">→ رجوع للرسايل</button><div id="fr-chat"></div>`);
+    $('#back').style.display = 'none';
     $('#msg-back').onclick = () => SECTIONS.messages();
   } else section(`<div class="card"><h2>👥 الأصدقاء</h2>
     <div class="flex"><input id="fr-q" placeholder="ابحث باليوزر أو الاسم" style="flex:2">
@@ -1622,28 +1652,29 @@ SECTIONS.friends = async function (opts) {
     let pendingAtt = null;   // {kind, blob, name, size, url} — أي حجم، بيترفع بأجزاء
     let lastSig = '';
     let recorder = null, recChunks = [], recTimer = null, recSecs = 0;
-    $('#fr-chat').innerHTML = `<div class="card">
-      <div class="chat-head"><h2 style="margin:0">${profileLink({ username, name: peerName || username }, `<span class="conv-ava chat-ava" id="ch-ava">👤</span> 💬 ${esc(peerName || '')}${founderBadge({ username })} <span class="muted">@${esc(username)}</span>`)}</h2>
+    document.body.classList.add('chat-open');
+    $('#fr-chat').innerHTML = `<div class="card chat-card">
+      <div class="chat-head"><h2 style="margin:0">${profileLink({ username, name: peerName || username }, `<span class="conv-ava chat-ava" id="ch-ava" style="color:var(--green)">${icon('user')}</span> ${esc(peerName || '')}${founderBadge({ username })} <span class="muted">@${esc(username)}</span>`)}</h2>
         <span class="chat-tools">
-          <button class="btn ghost small" id="ch-call-audio" title="مكالمة صوت">📞</button>
-          <button class="btn ghost small" id="ch-call-video" title="مكالمة فيديو">🎥</button>
+          <button class="icon-btn ib-green" id="ch-call-audio" title="مكالمة صوت" aria-label="مكالمة صوت">${icon('phone')}</button>
+          <button class="icon-btn ib-blue" id="ch-call-video" title="مكالمة فيديو" aria-label="مكالمة فيديو">${icon('video')}</button>
         </span></div>
-      <p class="muted">مكالمة صوت أو فيديو مباشرة 📞🎥 — بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة ويرد.</p>
+      <p class="chat-sub">مكالمة مباشرة — بترن والتطبيق مفتوح</p>
       <div id="ch-msgs"></div><div id="ch-del-sheet"></div>
       <div id="ch-pending"></div>
       <div class="err" id="ch-err"></div>
-      <div class="flex" style="margin-top:10px;align-items:center">
-        <button class="btn ghost small" id="ch-cam" title="صوّر بالكاميرا">📷</button>
-        <button class="btn ghost small" id="ch-img" title="ابعت صورة">🖼️</button>
-        <button class="btn ghost small" id="ch-vid" title="ابعت فيديو">🎥</button>
-        <button class="btn ghost small" id="ch-mic" title="فويس">🎤</button>
-        <input id="ch-in" placeholder="اكتب رسالة…" style="flex:3">
-        <button class="btn small" id="ch-send">ابعت</button>
+      <div class="chat-composer">
+        <button class="icon-btn ib-gold" id="ch-cam" title="صوّر بالكاميرا" aria-label="صوّر بالكاميرا">${icon('camera')}</button>
+        <button class="icon-btn ib-purple" id="ch-img" title="ابعت صورة من المعرض" aria-label="ابعت صورة من المعرض">${icon('image')}</button>
+        <button class="icon-btn ib-blue" id="ch-vid" title="ابعت فيديو" aria-label="ابعت فيديو">${icon('film')}</button>
+        <button class="icon-btn ib-pink" id="ch-mic" title="سجّل فويس" aria-label="سجّل فويس">${icon('mic')}</button>
+        <input id="ch-in" placeholder="اكتب رسالة…">
+        <button class="icon-btn ib-send" id="ch-send" title="ابعت" aria-label="ابعت">${icon('send')}</button>
       </div>
       <input type="file" id="ch-file-cam" accept="image/*" capture="environment" hidden>
       <input type="file" id="ch-file-img" accept="image/*" hidden>
       <input type="file" id="ch-file-vid" accept="video/*" hidden>
-      <p class="muted" style="margin-top:6px">ابعت صورة أو فيديو أو فويس بأي حجم يعجبك 📷🎥🎤 — الملفات الكبيرة هتاخد وقت ونت على قد حجمها، وحد الأمان الوحيد ٥٠٠ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف، ودوس على الصورة تكبر وتحفظها ⬇️، ودوس مطولًا على أي رسالة عشان تحفظها أو تحذفها لديك أو لدى الجميع.</p>
+      <p class="chat-hint">أي حجم لحد ٥٠٠ ميجا — دوس مطولًا على الرسالة للحفظ أو الحذف</p>
       </div>`;
     bindProfileLinks($('#fr-chat'));
     api('/api/users/' + encodeURIComponent(username) + '/profile').then(d => {
@@ -1661,12 +1692,12 @@ SECTIONS.friends = async function (opts) {
       if (m.deleted) return `<div class="msg ${m.mine ? 'me' : 'them'} deleted" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">
         <div>🚫 <i>تم حذف هذه الرسالة</i></div>
         <div class="msg-meta">${fmtTime(m.at)}
-          <button class="react-btn" data-del="${esc(m.id)}" title="حذف">🗑️</button></div></div>`;
+          <button class="mini-icon-btn" data-del="${esc(m.id)}" title="حذف" aria-label="حذف">${icon('trash')}</button></div></div>`;
       return `<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${att}${m.text ? `<div>${esc(m.text)}</div>` : ''}
         <div class="msg-meta">${fmtTime(m.at)}${receipt}
-          <button class="react-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف">❤️${m.loveCount ? ' ' + m.loveCount : ''}</button>
-          ${a ? `<button class="react-btn" data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : 'الصورة'}">⬇️ حفظ</button>` : ''}
-          <button class="react-btn" data-del="${esc(m.id)}" title="حذف الرسالة">🗑️</button>
+          <button class="mini-icon-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف" aria-label="لاف">${icon('heart')}${m.loveCount ? '<span>' + m.loveCount + '</span>' : ''}</button>
+          ${a ? saveBtnHTML('حفظ', `data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : 'الصورة'}"`) : ''}
+          <button class="mini-icon-btn" data-del="${esc(m.id)}" title="حذف الرسالة" aria-label="حذف الرسالة">${icon('trash')}</button>
         </div></div>`;
     };
     const load = async force => {
@@ -1704,8 +1735,8 @@ SECTIONS.friends = async function (opts) {
           const sh = $('#ch-del-sheet'); if (!sh) return;
           const att = attById[msgId];
           sh.innerHTML = `<div class="del-sheet"><b>خيارات الرسالة</b>
-            ${att ? '<button class="btn gold small" data-save-media>⬇️ حفظ</button>' : ''}
-            <button class="btn ghost small" data-del-me>🗑️ حذف لديّ</button>
+            ${att ? saveBtnHTML('حفظ', 'data-save-media style="padding:7px 16px"') : ''}
+            <button class="btn ghost small" data-del-me style="display:inline-flex;align-items:center;gap:6px">${icon('trash','sm')}<span>حذف لديّ</span></button>
             ${mine ? '<button class="btn small" data-del-all>حذف لدى الجميع</button>' : ''}
             <button class="btn ghost small" data-del-cancel>إلغاء</button></div>`;
           const sv = sh.querySelector('[data-save-media]');
@@ -1746,7 +1777,7 @@ SECTIONS.friends = async function (opts) {
         : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.url)}" controls preload="metadata" playsinline></video>`
         : `<audio class="chat-audio" src="${esc(a.url)}" controls></audio>`;
       box.innerHTML = `<div class="pending-att">${prev}
-        <div class="muted">${({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[a.kind]} (${fmtSize(a.size)}) جاهز يتبعت بجودته الأصلية — اكتب كلمة معاه لو عايز ودوس «ابعت»</div>
+        <div class="muted" style="display:flex;align-items:center;gap:7px"><span class="incoming-ic ${{ image: 'ib-purple', video: 'ib-blue', audio: 'ib-pink' }[a.kind]}" style="width:34px;height:34px;margin:0">${icon({ image: 'image', video: 'film', audio: 'mic' }[a.kind], 'sm')}</span><span>${({ image: 'صورة', video: 'فيديو', audio: 'فويس' })[a.kind]} (${fmtSize(a.size)}) جاهز يتبعت بجودته الأصلية — اكتب كلمة معاه لو عايز ودوس «ابعت»</span></div>
         <div id="ch-upload-progress"></div>
         <button class="btn ghost small" id="ch-pending-del">شيل المرفق</button></div>`;
       $('#ch-pending-del').onclick = () => { clearPending(); showPending(); };
@@ -1784,7 +1815,7 @@ SECTIONS.friends = async function (opts) {
       recorder.onstop = async () => {
         clearInterval(recTimer);
         stream.getTracks().forEach(t => t.stop());
-        const mic = $('#ch-mic'); if (mic) mic.textContent = '🎤';
+        const mic = $('#ch-mic'); if (mic) { mic.classList.remove('recording'); mic.innerHTML = icon('mic'); mic.title = 'سجّل فويس'; }
         const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
         if (blob.size < 500) { err('الفويس قصير أوي، سجّل تاني'); return; }
         clearPending();
@@ -1792,11 +1823,11 @@ SECTIONS.friends = async function (opts) {
         showPending();
       };
       recorder.start();
-      $('#ch-mic').textContent = '⏹️ 0:00';
+      { const mic = $('#ch-mic'); mic.classList.add('recording'); mic.title = 'دوس عشان توقف التسجيل'; mic.innerHTML = icon('stop','sm') + '<span>0:00</span>'; }
       recTimer = setInterval(() => {
         recSecs++;
         const mic = $('#ch-mic');
-        if (mic) mic.textContent = '⏹️ ' + Math.floor(recSecs / 60) + ':' + String(recSecs % 60).padStart(2, '0');
+        if (mic) mic.innerHTML = icon('stop','sm') + '<span>' + Math.floor(recSecs / 60) + ':' + String(recSecs % 60).padStart(2, '0') + '</span>';
       }, 1000);
     };
     const blobChunkB64 = async (blob, start, end) => {
@@ -1829,7 +1860,7 @@ SECTIONS.friends = async function (opts) {
           const prog = $('#ch-upload-progress');
           for (let i = 0; i < total; i++) {
             const pct = Math.round(i / total * 100);
-            btn.textContent = 'بيتبعت ' + pct + '%';
+            btn.innerHTML = '<span style="font-size:.72rem;font-weight:900">' + pct + '%</span>';
             if (prog) prog.innerHTML = `<div class="upload-progress"><div style="width:${pct}%"></div></div><div class="muted">بيترفع ${pct}% — الملفات الكبيرة بتاخد وقت على قد النت، ما تقفلش الشات</div>`;
             const chunk = (i === 0 ? head : '') + await blobChunkB64(pendingAtt.blob, i * RAW, Math.min(pendingAtt.blob.size, (i + 1) * RAW));
             let d = null, lastErr = null;
@@ -1848,7 +1879,7 @@ SECTIONS.friends = async function (opts) {
         $('#ch-in').value = ''; clearPending(); showPending();
         await load(true);
       } catch (e) { err(e.message); }
-      btn.disabled = false; btn.textContent = 'ابعت';
+      btn.disabled = false; btn.innerHTML = icon('send');
     };
     $('#ch-send').onclick = send;
     $('#ch-in').onkeydown = e => { if (e.key === 'Enter') send(); };
@@ -2186,7 +2217,7 @@ SECTIONS.diagnose = async function () {
       <label class="btn ghost" style="text-align:center;margin:0">🖼️ من المعرض<input id="dg-gal" type="file" accept="image/*" hidden></label>
     </div>
     <img id="dg-img" class="diag-img" style="display:none;cursor:pointer" alt="صورة المحصول" title="دوس للتكبير والحفظ">
-    <button type="button" class="btn ghost small" id="dg-save" style="display:none;margin-top:8px">⬇️ حفظ الصورة</button>
+    <button type="button" class="save-btn" id="dg-save" style="display:none;margin-top:8px;padding:8px 18px">${icon('download','sm')}<span>حفظ الصورة</span></button>
     <label>المحصول (لو عارفه)</label><input id="dg-crop" placeholder="مثال: بطاطس">
     <label>نوع التربة</label>
     <select id="dg-soil"><option value="">اختر…</option><option>رملية</option><option>طينية</option><option>طميية</option><option>مش عارف</option></select>
@@ -2212,7 +2243,7 @@ SECTIONS.diagnose = async function () {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       imageData = c.toDataURL('image/jpeg', 0.75);
       const el = $('#dg-img'); el.src = imageData; el.style.display = 'block';
-      const sv = $('#dg-save'); if (sv) sv.style.display = 'inline-block';
+      const sv = $('#dg-save'); if (sv) sv.style.display = 'inline-flex';
       URL.revokeObjectURL(img.src);
     };
     img.onerror = () => alert('مش قادر أقرأ الصورة دي، جرّب صورة تانية');
@@ -2508,7 +2539,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=27').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=28').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
