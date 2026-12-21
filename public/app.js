@@ -978,7 +978,9 @@ SECTIONS.houka = function () {
 // ---------- مكالمات صوت/فيديو مباشرة بين الأصدقاء (WebRTC) ----------
 // Signaling via /api/call/* polling. Rings while the app is open; if closed,
 // a push notification tells the friend to open زرعة to answer.
-let callState = null;      // {id, peer, peerName, video, pc, stream, pendingIce:[], localIce:[]}
+let callState = null;      // {id, peer, peerName, video, pc, stream, pendingIce:[], localIce:[], makingOffer, polite, remoteStream, connected, restartTimer}
+const pendingCallSignals = new Map(); // callId -> signals that arrived before accept (ICE!) — never drop them
+let callPollBusy = false;
 let incomingCall = null;   // {id, peer:{username,name}, video, offer}
 let callPollSince = 0, callPollTimer = null, ringTimer = null;
 const processedSignals = new Set();
@@ -988,9 +990,10 @@ function callEls() {
   if (!ov) {
     ov = document.createElement('div');
     ov.id = 'call-overlay'; ov.className = 'call-overlay'; ov.style.display = 'none';
-    ov.innerHTML = `<video id="call-remote" autoplay playsinline></video>
+    ov.innerHTML = `<video id="call-remote" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
       <div id="call-avatar">📞</div>
-      <video id="call-local" autoplay playsinline muted></video>
+      <div id="call-tap" style="display:none;position:relative;z-index:3"><button class="btn gold" id="call-tap-btn">▶️ دوس عشان تشوف وتسمع اللي بيكلمك</button></div>
+      <video id="call-local" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
       <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div></div>
       <div class="call-controls">
         <button class="btn ghost small" id="call-mute">🔇 كتم</button>
@@ -999,6 +1002,12 @@ function callEls() {
       </div>`;
     document.body.appendChild(ov);
     ov.querySelector('#call-end').onclick = () => endCall(true);
+    ov.querySelector('#call-tap-btn').onclick = () => playRemote(true);
+    ov.querySelector('#call-remote').addEventListener('playing', () => {
+      const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'none';
+      const av = document.getElementById('call-avatar'); if (av && callState && callState.video) av.style.display = 'none';
+      if (callState) { callState.connected = true; setCallStatus('متصل ✅'); }
+    });
     ov.querySelector('#call-mute').onclick = e => {
       if (!callState || !callState.stream) return;
       const t = callState.stream.getAudioTracks()[0]; if (!t) return;
@@ -1028,6 +1037,24 @@ function showCallUI(title, status, video) {
   ov.querySelector('#call-avatar').textContent = video ? '🎥' : '📞';
   ov.querySelector('#call-local').style.display = video ? 'block' : 'none';
   ov.querySelector('#call-cam').style.display = video ? '' : 'none';
+  const rv = ov.querySelector('#call-remote');
+  rv.removeAttribute('controls'); rv.controls = false; rv.muted = true; // muted first so autoplay is allowed; unmuted in playRemote
+  if (!callState || !callState.remoteStream) rv.style.visibility = 'hidden'; // no grey box / giant play icon before the track arrives
+  const tap = ov.querySelector('#call-tap'); if (tap) tap.style.display = 'none';
+}
+function playRemote(fromTap) {
+  const v = document.getElementById('call-remote'); if (!v || !v.srcObject) return;
+  v.controls = false; v.style.visibility = 'visible';
+  const p = v.play();
+  const ok = () => { v.muted = false; const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'none'; };
+  if (p && p.catch) p.then(ok).catch(() => {
+    // autoplay blocked: keep muted picture if possible, show tap-to-play
+    v.muted = true;
+    const p2 = v.play();
+    if (p2 && p2.catch) p2.catch(() => {});
+    const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'block';
+    if (fromTap) { v.muted = false; const p3 = v.play(); if (p3 && p3.catch) p3.catch(() => {}); }
+  }); else ok();
 }
 function ringBeep() {
   if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
@@ -1071,30 +1098,92 @@ async function getCallMedia(video) {
     : (IN_APP ? 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما التطبيق يسألك 🎤' : 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما المتصفح يسألك 🎤')))
     throw new Error('المكالمة اتلغت');
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user' } : false });
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: video ? { facingMode: 'user', width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 24, max: 24 } } : false
+    });
   } catch (e) {
     throw new Error('مش قادر أوصل للمايك' + (video ? '/الكاميرا' : '') + '، ' + permHint(video ? 'الكاميرا والمايك' : 'المايك'));
   }
 }
+// Free public TURN relay (Open Relay / Metered) — documented public credentials
+// (username/credential: openrelayproject) so calls pass mobile NAT/CGNAT on 3G,
+// where STUN-only direct connections fail and the remote picture never appears.
+const ICE_SERVERS = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302', 'stun:openrelay.metered.ca:80'] },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+];
 function makePeer() {
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
   pc.ontrack = e => {
+    if (!callState) return;
+    if (!callState.remoteStream) callState.remoteStream = new MediaStream();
+    const stream = (e.streams && e.streams[0]) || callState.remoteStream;
+    if (stream !== callState.remoteStream) callState.remoteStream = stream;
+    if (e.track && !callState.remoteStream.getTracks().includes(e.track)) callState.remoteStream.addTrack(e.track);
     const v = document.getElementById('call-remote');
-    if (v && e.streams[0]) v.srcObject = e.streams[0];
+    if (v) {
+      if (v.srcObject !== callState.remoteStream) v.srcObject = callState.remoteStream;
+      v.controls = false;
+      playRemote(false);
+    }
+    if (e.track && e.track.kind === 'video') {
+      const av = document.getElementById('call-avatar'); if (av) av.style.display = 'none';
+    }
+    callState.connected = true; setCallStatus('متصل ✅');
   };
   pc.onicecandidate = e => {
     if (!e.candidate || !callState) return;
     const cand = e.candidate.toJSON ? e.candidate.toJSON() : e.candidate;
     if (callState.id) sendCallSignal('ice', cand); else callState.localIce.push(cand);
   };
+  pc.oniceconnectionstatechange = () => {
+    if (!callState || callState.pc !== pc) return;
+    if (['connected', 'completed'].includes(pc.iceConnectionState)) {
+      callState.connected = true; setCallStatus('متصل ✅'); playRemote(false);
+    } else if (pc.iceConnectionState === 'disconnected') {
+      setCallStatus('الاتصال بيقطع… بنحاول نوصل تاني');
+      clearTimeout(callState.restartTimer);
+      callState.restartTimer = setTimeout(() => iceRestart(), 2500);
+    } else if (pc.iceConnectionState === 'failed') {
+      setCallStatus('بنحاول نوصل تاني…');
+      iceRestart();
+    }
+  };
   pc.onconnectionstatechange = () => {
     if (!callState || callState.pc !== pc) return;
-    if (pc.connectionState === 'connected') setCallStatus('متصل ✅');
-    else if (pc.connectionState === 'connecting') setCallStatus('بيتصل…');
-    else if (pc.connectionState === 'failed') setCallStatus('الاتصال المباشر فشل، جرّب شبكة تانية أو اقفل واتصل تاني');
+    if (pc.connectionState === 'connected') { callState.connected = true; setCallStatus('متصل ✅'); playRemote(false); }
+    else if (pc.connectionState === 'connecting' && !callState.connected) setCallStatus('بيتصل…');
+    else if (pc.connectionState === 'failed') { setCallStatus('بنحاول نوصل تاني…'); iceRestart(); }
     else if (pc.connectionState === 'disconnected') setCallStatus('الاتصال بيقطع…');
   };
   return pc;
+}
+async function iceRestart() {
+  if (!callState || !callState.pc || !callState.id || callState.makingOffer) return;
+  // Only the caller restarts to avoid both sides offering at once (glare);
+  // the callee answers the restart offer in handleCallSignal.
+  if (!callState.isCaller) return;
+  try {
+    callState.makingOffer = true;
+    const offer = await callState.pc.createOffer({ iceRestart: true });
+    await callState.pc.setLocalDescription(offer);
+    await sendCallSignal('offer', { type: 'offer', sdp: offer.sdp });
+  } catch (e) {} finally { if (callState) callState.makingOffer = false; }
+}
+function tuneSenders(pc) {
+  try {
+    for (const sender of pc.getSenders()) {
+      if (!sender.track || sender.track.kind !== 'video') continue;
+      const params = sender.getParameters();
+      if (!params.encodings || !params.encodings.length) params.encodings = [{}];
+      params.encodings[0].maxBitrate = 400000; // weak 3G friendly
+      params.encodings[0].maxFramerate = 24;
+      sender.setParameters(params).catch(() => {});
+    }
+  } catch (e) {}
 }
 async function sendCallSignal(type, data) {
   if (!callState || !callState.id) return;
@@ -1109,15 +1198,23 @@ async function flushIce() {
     }
   }
 }
+async function drainPendingSignals(callId) {
+  const queued = pendingCallSignals.get(callId) || [];
+  pendingCallSignals.delete(callId);
+  for (const sig of queued) await handleCallSignal({ id: callId }, sig, true);
+}
 function cleanupCall(statusMsg) {
   if (callState) {
+    clearTimeout(callState.restartTimer);
+    if (callState.id) pendingCallSignals.delete(callState.id);
     try { callState.pc && callState.pc.close(); } catch (e) {}
     if (callState.stream) callState.stream.getTracks().forEach(t => t.stop());
     callState = null;
   }
   const { ov } = callEls();
   const remote = ov.querySelector('#call-remote'), local = ov.querySelector('#call-local');
-  if (remote) remote.srcObject = null;
+  if (remote) { remote.srcObject = null; remote.style.visibility = 'hidden'; }
+  const tap = ov.querySelector('#call-tap'); if (tap) tap.style.display = 'none';
   if (local) local.srcObject = null;
   if (statusMsg) { setCallStatus(statusMsg); setTimeout(() => { if (!callState) ov.style.display = 'none'; }, 1600); }
   else ov.style.display = 'none';
@@ -1131,18 +1228,22 @@ async function startCall(username, video, peerName) {
   if (callState) { alert('في مكالمة شغالة أصلًا'); return; }
   let stream;
   try { stream = await getCallMedia(video); } catch (e) { if (e.message !== 'المكالمة اتلغت') alert(e.message); return; }
-  callState = { id: null, peer: username, peerName: peerName || username, video, pc: null, stream, pendingIce: [], localIce: [] };
+  callState = { id: null, peer: username, peerName: peerName || username, video, pc: null, stream, pendingIce: [], localIce: [], isCaller: true, polite: String((ME && ME.username) || '') < String(username), makingOffer: false, remoteStream: null, connected: false };
   showCallUI((video ? '🎥 ' : '📞 ') + callState.peerName, 'بيرن… (المكالمة بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة)', video);
-  document.getElementById('call-local').srcObject = stream;
+  const lv1 = document.getElementById('call-local'); lv1.srcObject = stream; lv1.play().catch(() => {});
   try {
     callState.pc = makePeer();
     stream.getTracks().forEach(t => callState.pc.addTrack(t, stream));
+    tuneSenders(callState.pc);
+    callState.makingOffer = true;
     const offer = await callState.pc.createOffer();
+    callState.makingOffer = false;
     await callState.pc.setLocalDescription(offer);
     const d = await api('/api/call/start', { method: 'POST', body: { username, video, offer: { type: 'offer', sdp: offer.sdp } } });
     if (!callState) return; // user ended while starting
     callState.id = d.callId;
     await flushIce();
+    await drainPendingSignals(callState.id);
   } catch (e) { cleanupCall(); alert(e.message || 'المكالمة ما بدأتش، جرّب تاني'); }
 }
 async function acceptCall() {
@@ -1155,51 +1256,96 @@ async function acceptCall() {
     api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject' } }).catch(() => {});
     return;
   }
-  callState = { id: call.id, peer: call.peer && call.peer.username, peerName: call.peer ? call.peer.name : '', video: call.video, pc: null, stream, pendingIce: [], localIce: [] };
+  callState = { id: call.id, peer: call.peer && call.peer.username, peerName: call.peer ? call.peer.name : '', video: call.video, pc: null, stream, pendingIce: [], localIce: [], isCaller: false, polite: String((ME && ME.username) || '') < String(call.peer && call.peer.username || ''), makingOffer: false, remoteStream: null, connected: false };
   showCallUI((call.video ? '🎥 ' : '📞 ') + callState.peerName, 'بيتصل…', call.video);
-  document.getElementById('call-local').srcObject = stream;
+  const lv2 = document.getElementById('call-local'); lv2.srcObject = stream; lv2.play().catch(() => {});
   try {
     callState.pc = makePeer();
     stream.getTracks().forEach(t => callState.pc.addTrack(t, stream));
+    tuneSenders(callState.pc);
     await callState.pc.setRemoteDescription(call.offer);
+    await flushIce(); // ICE that arrived while ringing, queued in pendingIce
     const answer = await callState.pc.createAnswer();
     await callState.pc.setLocalDescription(answer);
     await sendCallSignal('answer', { type: 'answer', sdp: answer.sdp });
     await flushIce();
+    await drainPendingSignals(callState.id);
   } catch (e) { cleanupCall(); alert('مش قادر أرد على المكالمة، جرّب تاني'); }
 }
-async function handleCallSignal(call, sig) {
+async function handleCallSignal(call, sig, fromQueue) {
   if (processedSignals.has(sig.id)) return;
+  // CRITICAL: signals (especially ICE) can arrive while the phone is still
+  // ringing, before callState exists. Queue them — marking them processed
+  // here used to throw away every ICE candidate and the remote never connected.
+  if (!callState || callState.id !== call.id) {
+    if (!fromQueue) {
+      const q = pendingCallSignals.get(call.id) || [];
+      if (!q.some(x => x.id === sig.id)) q.push(sig);
+      pendingCallSignals.set(call.id, q.slice(-100));
+    }
+    return;
+  }
   processedSignals.add(sig.id);
-  if (!callState || callState.id !== call.id) return;
-  if (sig.type === 'answer' && sig.data) {
-    try { await callState.pc.setRemoteDescription(sig.data); setCallStatus('بيتصل…'); await flushIce(); } catch (e) {}
-  } else if (sig.type === 'ice' && sig.data) {
-    if (callState.pc && callState.pc.remoteDescription) {
-      try { await callState.pc.addIceCandidate(sig.data); } catch (e) {}
-    } else callState.pendingIce.push(sig.data);
-  } else if (sig.type === 'reject') cleanupCall('المكالمة اترفضت');
-  else if (sig.type === 'end') cleanupCall('المكالمة خلصت');
+  if (processedSignals.size > 500) processedSignals.clear();
+  try {
+    if (sig.type === 'answer' && sig.data) {
+      if (callState.pc.signalingState === 'have-local-offer') {
+        await callState.pc.setRemoteDescription(sig.data);
+        setCallStatus('بيتصل…'); await flushIce();
+      }
+    } else if (sig.type === 'offer' && sig.data) {
+      // ICE-restart / renegotiation offer from the peer. Glare: if we also
+      // have a local offer out, the polite side rolls back and answers.
+      const collision = callState.makingOffer || callState.pc.signalingState !== 'stable';
+      if (collision && !callState.polite) return; // impolite side ignores, peer will answer ours
+      if (collision) { try { await callState.pc.setLocalDescription({ type: 'rollback' }); } catch (e) {} }
+      await callState.pc.setRemoteDescription(sig.data);
+      await flushIce();
+      const answer = await callState.pc.createAnswer();
+      await callState.pc.setLocalDescription(answer);
+      await sendCallSignal('answer', { type: 'answer', sdp: answer.sdp });
+      await flushIce();
+    } else if (sig.type === 'ice' && sig.data) {
+      if (callState.pc && callState.pc.remoteDescription) {
+        try { await callState.pc.addIceCandidate(sig.data); } catch (e) {}
+      } else callState.pendingIce.push(sig.data);
+    } else if (sig.type === 'reject') cleanupCall('المكالمة اترفضت');
+    else if (sig.type === 'end') cleanupCall('المكالمة خلصت');
+  } catch (e) {}
 }
 async function pollCalls() {
-  if (!ME) return;
+  if (!ME || callPollBusy) return;
+  callPollBusy = true;
   try {
     const d = await api('/api/call/poll?since=' + callPollSince);
     callPollSince = Math.max(0, (d.serverTime || Date.now()) - 1000); // overlap, deduped by signal id
     for (const call of d.calls || []) {
-      if (call.incoming && call.status === 'ringing' && !callState &&
+      // Glare: both called each other at once. Polite side (smaller username)
+      // drops its outgoing call and answers the incoming one; impolite keeps
+      // its call and rejects the incoming, so exactly one call survives.
+      if (call.incoming && call.status === 'ringing' && callState && callState.isCaller &&
+          callState.peer === (call.peer && call.peer.username) && callState.id !== call.id) {
+        if (callState.polite) {
+          const oldId = callState.id;
+          if (oldId) api('/api/call/signal', { method: 'POST', body: { callId: oldId, type: 'end' } }).catch(() => {});
+          cleanupCall();
+          showIncoming(call);
+        } else {
+          api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject' } }).catch(() => {});
+        }
+      } else if (call.incoming && call.status === 'ringing' && !callState &&
           (!incomingCall || incomingCall.id !== call.id)) showIncoming(call);
       if (incomingCall && incomingCall.id === call.id && call.status !== 'ringing') hideIncoming();
       for (const sig of call.signals || []) await handleCallSignal(call, sig);
       if (callState && callState.id === call.id && ['rejected', 'ended', 'missed'].includes(call.status))
         cleanupCall(call.status === 'rejected' ? 'المكالمة اترفضت' : call.status === 'missed' ? 'مفيش رد' : 'المكالمة خلصت');
     }
-  } catch (e) {}
+  } catch (e) {} finally { callPollBusy = false; }
 }
 function startCallPolling() {
   if (callPollTimer) return;
   pollCalls();
-  callPollTimer = setInterval(pollCalls, 2500);
+  callPollTimer = setInterval(pollCalls, 1000); // 1s: ICE/answer must not wait
 }
 
 
@@ -1931,7 +2077,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=20').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=21').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
