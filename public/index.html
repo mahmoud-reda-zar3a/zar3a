@@ -6,17 +6,17 @@
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
 <script>
-/* v45 force-update: clear old service workers/caches once, reload fresh */
+/* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='45';
+  var V='46';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=45(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','45'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=46(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','46'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=45">
+<link rel="manifest" href="/manifest.json?v=46">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -476,7 +476,7 @@ body.app-modal-open{overflow:hidden}
 .ob-next:active{background:#1d6b3f}
 @media(prefers-reduced-motion:reduce){#zar3a-splash .sp-sprout,#zar3a-splash .sp-name,#zar3a-splash .sp-tag,#zar3a-splash .sp-dots i,.ob-ic,.ob-title,.ob-text{animation:none}}
 
-/* v45: شيت إكسيل جوه التقارير */
+/* v46: شيت إكسيل جوه التقارير */
 .xl-wrap{overflow:auto;border:1.5px solid var(--line);border-radius:14px;margin-top:10px;max-height:62dvh;background:#fff}
 .xl-grid{border-collapse:collapse;width:auto;min-width:100%;font-size:.92rem;margin:0}
 .xl-grid th{background:#eef4e9;color:var(--green);border:1px solid var(--line);padding:6px 4px;text-align:center;font-weight:900;position:sticky;top:0;z-index:2;min-width:86px}
@@ -489,6 +489,21 @@ body.app-modal-open{overflow:hidden}
 .xl-fbar{display:flex;align-items:center;gap:8px;margin-top:10px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:4px 10px}
 .xl-fbar span{font-weight:900;color:var(--green);min-width:34px;text-align:center}
 .xl-fbar input{border:0!important;padding:.45rem .2rem}
+.xl-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.xl-title-row h2{margin-bottom:0!important}
+.xl-help-sign{flex:0 0 auto;border:2px solid var(--gold);background:#fdf3d7;color:#7a5b00;border-radius:999px;padding:.42rem .8rem;font-weight:900;box-shadow:0 3px 10px rgba(217,162,40,.25)}
+.xl-guide{display:grid;gap:7px;background:#fff8e6;border:1.5px dashed var(--gold);border-radius:16px;padding:13px 14px;margin:10px 0;line-height:1.75}
+.xl-guide>b{color:var(--green)}
+.xl-guide small{color:var(--muted)}
+.xl-examples{display:flex;flex-wrap:wrap;gap:7px;margin-top:2px}
+.xl-chip{border:1.5px solid #a9d6b8;background:#e7f4ea;color:var(--green);border-radius:999px;padding:.38rem .75rem;font-weight:900}
+.xl-chip:active{background:#cfe8d6}
+.xl-fhelp{flex:0 0 36px;width:36px;height:36px;border-radius:50%;border:2px solid var(--gold);background:#fdf3d7;color:#7a5b00;font-weight:900;font-size:1.05rem}
+.xl-help-body{text-align:right;line-height:1.85}
+.xl-help-body ol{padding-inline-start:24px;margin-bottom:12px}
+.xl-help-examples-title{color:var(--green)}
+.xl-help-examples{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 12px}
+.xl-help-examples span{background:#e7f4ea;border:1px solid #a9d6b8;color:var(--green);border-radius:999px;padding:.3rem .7rem;font-weight:800}
 </style>
 </head>
 <body>
@@ -597,7 +612,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=45"></script>
-<script src="/app.js?v=45"></script>
+<script src="/data.js?v=46"></script>
+<script src="/app.js?v=46"></script>
 </body>
 </html>

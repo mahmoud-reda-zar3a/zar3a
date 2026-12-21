@@ -961,7 +961,7 @@ SECTIONS.reports = async function () {
   xlInit();
 };
 
-// ---------- v45: ركن استخدام شيت إكسيل جوه التقارير ----------
+// ---------- v46: ركن استخدام شيت إكسيل جوه التقارير ----------
 const XL = { cur: null, sel: 'A1', saved: [] };
 const xlColName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 const xlColIdx = s => { let n = 0; for (const ch of s) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1; };
@@ -1077,6 +1077,219 @@ function xlDisplay(cells, ref) {
     return String(v);
   } catch (e) { return e.message || '#خطأ!'; }
 }
+// ---------- v46: أوامر عربية طبيعية جوه الشيت ----------
+// المستخدم يكتب مثلًا: «نسبة الهالك =» ويدوس إنتر، واحنا نبني المعادلة من كميات الشيت.
+const xlNorm = s => String(s ?? '').toLowerCase()
+  .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+  .replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+  .replace(/[^a-z0-9\u0600-\u06FF%]+/g, ' ').replace(/\s+/g, ' ').trim();
+const xlLoose = s => xlNorm(s).split(' ').map(w => w.startsWith('ال') && w.length > 4 ? w.slice(2) : w).join(' ');
+const XL_SEMANTIC = [
+  ['soundPct', ['نسبه السليم', 'نسبه الصالح', 'نسبه الجيد']],
+  ['wastePct', ['نسبه التالف', 'نسبه الهالك', 'نسبه الهدر', 'نسبه الفاقد', 'نسبه المرفوض']],
+  ['quality', ['حاله الجوده', 'الجوده']],
+  ['totalQty', ['الاجمالي كجم', 'اجمالي الكميه', 'الكميه الاجماليه', 'اجمالي السماد']],
+  ['cost', ['اجمالي التكلفه', 'التكلفه', 'المصاريف', 'المصروفات']],
+  ['price', ['سعر الكجم', 'سعر الوحده', 'السعر']],
+  ['area', ['المساحه فدان', 'المساحه', 'مساحه']],
+  ['dose', ['الجرعه كجم فدان', 'الجرعه', 'جرعه']],
+  ['received', ['الكميه المستلمه', 'الكميه الوارده', 'المستلمه', 'المستلم', 'الوارد', 'الكميه', 'كميه']],
+  ['sound', ['السليم', 'الصالح', 'الجيد']],
+  ['waste', ['التالف', 'الهالك', 'الهدر', 'الفاقد', 'المرفوض', 'الخساره']],
+  ['fertilizer', ['السماد', 'سماد']],
+  ['crop', ['المحصول', 'محصول', 'الصنف', 'صنف', 'المنتج']]
+];
+function xlHeaderInfo(sh) {
+  let best = { row: 0, score: -1, headers: [], cols: {} };
+  for (let r = 0; r < Math.min(6, sh.rows); r++) {
+    const headers = [], cols = {}; let score = 0;
+    for (let c = 0; c < sh.cols; c++) {
+      const raw = String(sh.cells[xlRef(r, c)] ?? '').trim();
+      headers[c] = raw;
+      if (!raw || raw.startsWith('=')) continue;
+      const h = xlNorm(raw);
+      for (const [key, phrases] of XL_SEMANTIC) {
+        if (cols[key] === undefined && phrases.some(p => h === p || h.includes(p))) { cols[key] = c; score += 3; break; }
+      }
+      if (isNaN(xlNum(raw))) score += 1;
+    }
+    if (score > best.score) best = { row: r, score, headers, cols };
+  }
+  return best;
+}
+function xlNumericAt(sh, r, c) {
+  if (c === undefined || c === null) return false;
+  try { return typeof xlCellValue(sh.cells, xlRef(r, c), new Set()) === 'number'; } catch (e) { return false; }
+}
+const xlIsSummaryLabel = s => /^(الاجمالي|اجمالي|المجموع|مجموع|المتوسط|متوسط|النتيجه|نتيجه)$/.test(xlNorm(s));
+const xlIsResultLabel = s => xlIsSummaryLabel(s) ||
+  /^(نسبه|معدل|حاله الجوده|عدد|اكبر|اصغر|كميه الهالك|كميه التالف|كميه السليم|الكميه المستلمه|اجمالي|متوسط)/.test(xlNorm(s));
+function xlDataRows(sh, info, cols, excludeRow = -1) {
+  const out = [], labelCol = info.cols.crop ?? 0;
+  for (let r = info.row + 1; r < sh.rows; r++) {
+    if (r === excludeRow) continue;
+    if (xlIsResultLabel(sh.cells[xlRef(r, labelCol)])) continue;
+    const wanted = (cols || []).filter(c => c !== undefined && c !== null);
+    const hasWanted = wanted.length ? wanted.some(c => xlNumericAt(sh, r, c))
+      : Array.from({ length: sh.cols }, (_, c) => c).some(c => xlNumericAt(sh, r, c));
+    if (hasWanted) out.push(r);
+  }
+  return out;
+}
+function xlAggFormula(fn, rows, col) {
+  if (!rows.length || col === undefined || col === null) return null;
+  const contiguous = rows.every((r, i) => i === 0 || r === rows[i - 1] + 1);
+  return contiguous && rows.length > 1
+    ? `=${fn}(${xlRef(rows[0], col)}:${xlRef(rows[rows.length - 1], col)})`
+    : `=${fn}(${rows.map(r => xlRef(r, col)).join(';')})`;
+}
+function xlAggExpr(fn, rows, col) {
+  const f = xlAggFormula(fn, rows, col);
+  return f ? f.slice(1) : null;
+}
+function xlColumnFromCommand(sh, info, cmd) {
+  const loose = ' ' + xlLoose(cmd) + ' ';
+  if (/(^| )سماد( |$)/.test(xlLoose(cmd)) && info.cols.totalQty !== undefined) return info.cols.totalQty;
+  for (const [key, phrases] of XL_SEMANTIC) {
+    if (key === 'crop') continue;
+    if (info.cols[key] !== undefined && phrases.some(p => cmd.includes(p) || loose.includes(' ' + xlLoose(p) + ' '))) return info.cols[key];
+  }
+  let best = null;
+  info.headers.forEach((h, c) => {
+    const hn = xlNorm(h), hl = xlLoose(h);
+    if (hn.length >= 3 && (cmd.includes(hn) || loose.includes(' ' + hl + ' ')) && (!best || hn.length > best.len)) best = { c, len: hn.length };
+  });
+  return best ? best.c : null;
+}
+function xlArabicCommand(sh, ref, raw) {
+  const original = String(raw ?? '').trim();
+  const trailingEq = /[=＝]\s*$/.test(original);
+  const leadingEq = /^=\s*[\u0600-\u06FF]/.test(original);
+  if (!trailingEq && !leadingEq) return null;
+  const label = original.replace(/[=＝]\s*$/, '').replace(/^=\s*/, '').trim();
+  let cmd = xlNorm(label).replace(/^(احسب لي|احسبلي|احسب|هات لي|هات|طلع لي|طلع|عايز|اريد)\s+/, '');
+  if (!cmd) return null;
+  const pos = xlParseRef(ref) || { r: 0, c: 0 };
+  const info = xlHeaderInfo(sh), cols = info.cols;
+  const has = (...words) => words.some(w => cmd.includes(w));
+  const isWaste = has('هالك', 'تالف', 'هدر', 'فاقد', 'مرفوض', 'خساره');
+  const isSound = has('سليم', 'صالح', 'جيد');
+  const isAverage = has('متوسط');
+  const isPercent = has('نسبه', 'معدل') && (isWaste || isSound) && !isAverage;
+  const isQuality = has('جوده');
+  const isTotal = has('اجمالي', 'مجموع', 'جمع') && !isAverage;
+  const isCount = has('عدد');
+  const isMax = has('اكبر', 'اعلي', 'اقصي');
+  const isMin = has('اصغر', 'اقل', 'ادني');
+  const isDifference = has('فرق');
+  const amountKey = isWaste ? 'waste' : isSound ? 'sound' : has('مستلم', 'وارد', 'كميه') ? 'received' : null;
+  if (!isPercent && !isQuality && !isAverage && !isTotal && !isCount && !isMax && !isMin && !isDifference && !amountKey && xlColumnFromCommand(sh, info, cmd) === null)
+    return { error: 'مش فاهم الأمر ده يا هندسة. جرّب تكتب: نسبة الهالك = أو الإجمالي = أو المتوسط = ودوس إنتر، أو دوس علامة «إزاي أستخدمه؟».' };
+
+  // لو كتب اسم محصول، نحسب من صف المحصول ده نفسه.
+  let cropRow = null, cropName = '';
+  const labelCols = [...new Set([cols.crop ?? 0, 0])];
+  for (let r = info.row + 1; r < sh.rows; r++) {
+    if (xlIsResultLabel(sh.cells[xlRef(r, cols.crop ?? 0)])) continue;
+    for (const c of labelCols) {
+      const name = String(sh.cells[xlRef(r, c)] ?? '').trim();
+      const looseName = xlLoose(name);
+      if (name && looseName.length >= 3 && (' ' + xlLoose(cmd) + ' ').includes(' ' + looseName + ' ') && looseName.length > xlLoose(cropName).length) {
+        cropRow = r; cropName = name;
+      }
+    }
+  }
+  const currentLabel = sh.cells[xlRef(pos.r, cols.crop ?? 0)];
+  const currentIsData = pos.r > info.row && !xlIsResultLabel(currentLabel) &&
+    [cols.received, cols.sound, cols.waste].some(c => xlNumericAt(sh, pos.r, c));
+  const row = cropRow !== null ? cropRow : currentIsData ? pos.r : null;
+  const dataRows = xlDataRows(sh, info, [cols.received, cols.sound, cols.waste, cols.totalQty, cols.cost], pos.r);
+  const needQuantities = () => ({ error: 'مش لاقي كميات أحسب منها. اكتب الكمية المستلمة والسليم الأول، أو افتح «قالب إنتاج يومي»، وبعدين اكتب: نسبة الهالك = ودوس إنتر.' });
+  const rowRef = key => cols[key] !== undefined && row !== null ? xlRef(row, cols[key]) : null;
+  const agg = (fn, key) => xlAggExpr(fn, dataRows, cols[key]);
+  const percentFormula = wasteSide => {
+    if (cols.received === undefined) return null;
+    if (row !== null) {
+      const received = rowRef('received');
+      const part = wasteSide
+        ? (cols.waste !== undefined ? rowRef('waste') : `(${received}-${rowRef('sound')})`)
+        : rowRef('sound');
+      if (!part || part.includes('undefined')) return null;
+      return `=IF(${received}=0;0;${part}/${received}*100)`;
+    }
+    if (!dataRows.length) return null;
+    const received = agg('SUM', 'received');
+    const part = wasteSide
+      ? (cols.waste !== undefined ? agg('SUM', 'waste') : `(${received}-${agg('SUM', 'sound')})`)
+      : agg('SUM', 'sound');
+    if (!received || !part || part.includes('null')) return null;
+    return `=IF(${received}=0;0;${part}/${received}*100)`;
+  };
+
+  let formula = null, explanation = '';
+  if (isQuality) {
+    const pct = percentFormula(false);
+    if (!pct) return needQuantities();
+    formula = `=IF(${pct.slice(1)}>=90;"ممتازة";IF(${pct.slice(1)}>=75;"جيدة";"تحتاج مراجعة"))`;
+    explanation = 'حالة الجودة من نسبة السليم';
+  } else if (isPercent || (isTotal && has('نسبه') && (isWaste || isSound))) {
+    formula = percentFormula(isWaste);
+    if (!formula) return needQuantities();
+    explanation = (isWaste ? 'نسبة الهالك' : 'نسبة السليم') + (cropName ? ' في ' + cropName : row !== null ? ' في الصف ده' : ' في الشيت كله');
+  } else if (isCount) {
+    const col = xlColumnFromCommand(sh, info, cmd) ?? cols.crop ?? cols.received;
+    const rows = xlDataRows(sh, info, [cols.received, cols.sound, cols.waste, cols.totalQty, cols.cost], pos.r);
+    formula = xlAggFormula(has('محصول', 'صنف', 'صف') ? 'COUNTA' : 'COUNT', rows, col);
+    if (!formula) return needQuantities();
+    explanation = 'عدد الصفوف اللي فيها بيانات';
+  } else if (isTotal || isAverage || isMax || isMin) {
+    let col = xlColumnFromCommand(sh, info, cmd);
+    if (col === null && pos.c > 0 && info.headers[pos.c]) col = pos.c;
+    if (col === null) col = cols.received ?? cols.totalQty ?? cols.cost;
+    if (col === undefined || col === null) return needQuantities();
+    if (cropRow !== null && !isTotal && !isAverage) formula = `=${xlRef(cropRow, col)}`;
+    else {
+      const rows = xlDataRows(sh, info, [col], pos.r);
+      formula = xlAggFormula(isTotal ? 'SUM' : isAverage ? 'AVERAGE' : isMax ? 'MAX' : 'MIN', rows, col);
+    }
+    if (!formula) return needQuantities();
+    explanation = (isTotal ? 'إجمالي ' : isAverage ? 'متوسط ' : isMax ? 'أكبر قيمة في ' : 'أصغر قيمة في ') + (info.headers[col] || 'العمود');
+  } else if (isDifference || amountKey) {
+    const key = amountKey || 'waste';
+    if (row !== null) {
+      if (key === 'waste' && cols.waste === undefined && cols.received !== undefined && cols.sound !== undefined)
+        formula = `=${rowRef('received')}-${rowRef('sound')}`;
+      else if (cols[key] !== undefined) formula = `=${rowRef(key)}`;
+    } else if (dataRows.length) {
+      if (key === 'waste' && cols.waste === undefined && cols.received !== undefined && cols.sound !== undefined)
+        formula = `=${agg('SUM', 'received')}-${agg('SUM', 'sound')}`;
+      else if (cols[key] !== undefined) formula = xlAggFormula('SUM', dataRows, cols[key]);
+    }
+    if (!formula) return needQuantities();
+    explanation = (key === 'waste' ? 'كمية الهالك' : key === 'sound' ? 'كمية السليم' : 'الكمية المستلمة') +
+      (cropName ? ' في ' + cropName : row !== null ? ' في الصف ده' : ' في الشيت كله');
+  }
+  if (!formula) return needQuantities();
+  return { label, formula, explanation, percent: isPercent || (isTotal && has('نسبه')) };
+}
+function xlApplyArabicCommand(sh, ref, raw) {
+  const parsed = xlArabicCommand(sh, ref, raw);
+  if (!parsed || parsed.error) return parsed;
+  const pos = xlParseRef(ref) || { r: 0, c: 0 };
+  const right = pos.c + 1;
+  let targetRef = ref, preserved = false;
+  // لو الخلية اللي جنبها فاضية، نسيب اسم الحاجة مكتوب ونحط النتيجة جنبه على طول.
+  if (right < 26 && (right >= sh.cols || !String(sh.cells[xlRef(pos.r, right)] ?? '').trim())) {
+    if (right >= sh.cols) sh.cols = right + 1;
+    sh.cells[ref] = parsed.label;
+    targetRef = xlRef(pos.r, right);
+    preserved = true;
+  }
+  sh.cells[targetRef] = parsed.formula;
+  return { ...parsed, labelRef: ref, targetRef, preserved };
+}
+
 const XL_TEMPLATES = {
   blank: () => ({ name: 'شيت جديد', rows: 12, cols: 6, cells: {} }),
   production: () => ({ name: 'تقرير إنتاج يومي', rows: 9, cols: 7, cells: {
@@ -1221,8 +1434,19 @@ async function xlImportXLSX(file) {
   return { name: file.name.replace(/\.(xlsx|csv)$/i, ''), rows: Math.max(12, maxR + 2), cols: Math.max(6, maxC), cells };
 }
 function xlSheetHTML() {
-  return `<div class="card" id="xl-card"><h2>📊 استخدام شيت إكسيل</h2>
-    <p class="muted">افتح شيت وحط محاصيلك وكمياتك ونسبك براحتك، واحنا نظبطلك المعادلات: اكتب <b dir="ltr">=SUM(B2:B4)</b> أو <b dir="ltr">=AVERAGE(E2:E4)</b> أو <b dir="ltr">=IF(E2&gt;=90;"ممتازة";"جيدة")</b> وهتتحسب لوحدها. النسبة اكتبها زي <b>90%</b> أو معادلة <b dir="ltr">=C2/B2*100</b>.</p>
+  return `<div class="card" id="xl-card">
+    <div class="xl-title-row"><h2>📊 استخدام شيت إكسيل</h2>
+      <button type="button" class="xl-help-sign" id="xl-help" aria-label="إزاي أستخدم شيت إكسيل؟">؟ إزاي أستخدمه؟</button></div>
+    <div class="xl-guide" role="note">
+      <b>✍️ اكتب اللي عايزه ووراه علامة يساوي، ودوس إنتر… واحنا نحسبهولك.</b>
+      <span>مثال: اكتب في خلية فاضية <b>نسبة الهالك =</b> ودوس <b>إنتر</b>، هنحسبها من الكميات اللي في الشيت ونحط النتيجة جنبها.</span>
+      <div class="xl-examples" aria-label="أمثلة جاهزة للتجربة">
+        ${['نسبة الهالك =', 'نسبة السليم =', 'الإجمالي =', 'المتوسط =', 'حالة الجودة ='].map(x =>
+          `<button type="button" class="xl-chip" data-xl-example="${esc(x)}">${esc(x)}</button>`).join('')}
+      </div>
+      <small>دوس على أي مثال وهنكتبهولك في خلية فاضية، وبعدها دوس إنتر وشوف النتيجة.</small>
+    </div>
+    <p class="muted">افتح شيت وحط محاصيلك وكمياتك براحتك، واحنا نظبطلك الإجمالي والنسب والمتوسط والمعادلات. ولو عايز تكتب معادلة إكسيل بنفسك، اكتب <b dir="ltr">=SUM(B2:B4)</b> أو <b dir="ltr">=AVERAGE(E2:E4)</b> وهتتحسب لوحدها.</p>
     <div class="flex" style="flex-wrap:wrap;margin-top:10px">
       <button class="btn small" data-xl-tpl="production">🌾 قالب إنتاج يومي</button>
       <button class="btn small gold" data-xl-tpl="fertilizer">🧪 قالب تسميد</button>
@@ -1231,6 +1455,48 @@ function xlSheetHTML() {
     </div>
     <div id="xl-saved" style="margin-top:10px"></div>
     <div id="xl-editor"></div></div>`;
+}
+function xlInsertExample(command) {
+  if (!XL.cur) xlOpenSheet(XL_TEMPLATES.production(), false);
+  const sh = XL.cur;
+  let ref = null;
+  for (let r = 1; r < sh.rows && !ref; r++)
+    if (!String(sh.cells[xlRef(r, 0)] ?? '').trim()) ref = xlRef(r, 0);
+  for (let r = 0; r < sh.rows && !ref; r++)
+    for (let c = 0; c < sh.cols; c++)
+      if (!String(sh.cells[xlRef(r, c)] ?? '').trim()) { ref = xlRef(r, c); break; }
+  if (!ref) { sh.rows = Math.min(200, sh.rows + 1); ref = xlRef(sh.rows - 1, 0); }
+  sh.cells[ref] = command;
+  XL.sel = ref;
+  xlRenderEditor();
+  const inp = document.querySelector(`[data-xl-ref="${ref}"]`);
+  inp?.focus(); inp?.select();
+  inp?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast('كتبتهالك في خلية فاضية، دوس إنتر وهتتحسب على طول ✅');
+}
+async function xlHelpModal() {
+  const choice = await appModal({
+    title: 'إزاي تستخدم شيت إكسيل؟', iconText: '📊',
+    bodyHTML: `<div class="xl-help-body">
+      <ol>
+        <li>اكتب المحصول والكمية المستلمة والسليم، أو افتح <b>قالب إنتاج يومي</b> الجاهز.</li>
+        <li>في خلية فاضية اكتب اللي عايز تحسبه ووراه <b>علامة يساوي =</b>.</li>
+        <li>دوس <b>إنتر</b>، واحنا هنبني المعادلة ونحط النتيجة جنب الاسم. لو غيّرت أي كمية بعد كده، النتيجة هتتحدث لوحدها.</li>
+      </ol>
+      <b class="xl-help-examples-title">جرّب تكتب دول:</b>
+      <div class="xl-help-examples">
+        <span>نسبة الهالك =</span><span>نسبة السليم =</span><span>الإجمالي =</span>
+        <span>المتوسط =</span><span>إجمالي التكلفة =</span><span>حالة الجودة =</span>
+        <span>نسبة هالك البطاطس =</span><span>أكبر كمية =</span>
+      </div>
+      <p>لو كتبت الأمر في صف محصول معين، هنحسبه للصف ده. ولو كتبته تحت البيانات، هنحسبه للشيت كله.</p>
+    </div>`,
+    buttons: [
+      { label: 'جرّب: نسبة الهالك =', value: 'example', kind: 'gold' },
+      { label: 'تمام، فهمت', value: true, kind: 'primary' }
+    ]
+  });
+  if (choice === 'example') xlInsertExample('نسبة الهالك =');
 }
 function xlRenderSaved() {
   const box = $('#xl-saved'); if (!box) return;
@@ -1274,7 +1540,7 @@ function xlRenderEditor() {
       <input id="xl-name" value="${esc(sh.name)}" placeholder="اسم الشيت" style="font-weight:800">
       <button class="btn small" id="xl-save" style="flex:0 0 120px">💾 احفظ الشيت</button>
     </div>
-    <div class="xl-fbar" dir="ltr"><span id="xl-selref">${XL.sel}</span><input id="xl-finput" dir="ltr" value="${esc(sh.cells[XL.sel] ?? '')}" placeholder="fx  =SUM(B2:B4)" autocomplete="off" spellcheck="false"></div>
+    <div class="xl-fbar"><span id="xl-selref" dir="ltr">${XL.sel}</span><input id="xl-finput" dir="auto" value="${esc(sh.cells[XL.sel] ?? '')}" placeholder="اكتب: نسبة الهالك = وبعدين إنتر" autocomplete="off" spellcheck="false"><button type="button" class="xl-fhelp" id="xl-fhelp" aria-label="مساعدة شيت إكسيل">؟</button></div>
     <div class="xl-wrap" dir="ltr"><table class="xl-grid"><thead>${head}</thead><tbody>${body}</tbody></table></div>
     <div class="flex" style="flex-wrap:wrap;margin-top:10px">
       <button class="btn small ghost" id="xl-addrow">➕ صف</button>
@@ -1282,7 +1548,7 @@ function xlRenderEditor() {
       <button class="btn small gold" id="xl-xlsx">⬇️ تنزيل Excel ‏(.xlsx)</button>
       <button class="btn small ghost" id="xl-csv">⬇️ تنزيل CSV</button>
     </div>
-    <p class="muted" style="margin-top:8px">دوس على أي خلية واكتب رقم أو نسبة أو معادلة تبدأ بـ = — المعادلات بتتحسب لوحدها وبتفضل شغالة لما تنزّل الشيت إكسيل.</p>`;
+    <p class="muted" style="margin-top:8px">💡 اكتب <b>نسبة الهالك =</b> أو <b>الإجمالي =</b> أو <b>المتوسط =</b> ودوس إنتر، واحنا نحسبها. النتيجة بتفضل معادلة شغالة وتتحدث لو غيّرت الكميات، وكمان لما تنزّل الشيت إكسيل.</p>`;
   const refresh = exceptRef => {
     box.querySelectorAll('.xl-cell').forEach(inp => {
       if (inp.dataset.xlRef !== exceptRef && document.activeElement !== inp) inp.value = xlDisplay(sh.cells, inp.dataset.xlRef);
@@ -1291,16 +1557,55 @@ function xlRenderEditor() {
     const fi = $('#xl-finput'); if (fi && document.activeElement !== fi) fi.value = sh.cells[XL.sel] ?? '';
     const sr = $('#xl-selref'); if (sr) sr.textContent = XL.sel;
   };
+  const focusCell = ref => {
+    const n = box.querySelector(`[data-xl-ref="${ref}"]`);
+    if (n) { n.focus(); n.select(); }
+    return !!n;
+  };
+  const commitArabic = (ref, raw) => {
+    const colsBefore = sh.cols;
+    const applied = xlApplyArabicCommand(sh, ref, raw);
+    if (!applied) return false;
+    if (applied.error) { toast(applied.error, 6500); return true; }
+    XL.sel = applied.targetRef;
+    if (sh.cols !== colsBefore) xlRenderEditor();
+    else {
+      const labelInp = box.querySelector(`[data-xl-ref="${applied.labelRef}"]`);
+      const targetInp = box.querySelector(`[data-xl-ref="${applied.targetRef}"]`);
+      if (labelInp) labelInp.value = xlDisplay(sh.cells, applied.labelRef);
+      if (targetInp) targetInp.value = xlDisplay(sh.cells, applied.targetRef);
+      refresh();
+    }
+    const shown = xlDisplay(sh.cells, applied.targetRef);
+    toast(`اتحسبت ${applied.label}: ${shown}${applied.percent && !String(shown).includes('%') ? '%' : ''} ✅`);
+    const pos = xlParseRef(ref);
+    const below = xlRef(Math.min(sh.rows - 1, pos.r + 1), pos.c);
+    if (!focusCell(below)) focusCell(applied.targetRef);
+    return true;
+  };
   box.querySelectorAll('.xl-cell').forEach(inp => {
     const ref = inp.dataset.xlRef;
     inp.onfocus = () => { XL.sel = ref; inp.value = sh.cells[ref] ?? ''; refresh(ref); inp.select(); };
     inp.oninput = () => { sh.cells[ref] = inp.value; if (inp.value === '') delete sh.cells[ref]; refresh(ref); };
     inp.onblur = () => { inp.value = xlDisplay(sh.cells, ref); refresh(); };
     inp.onkeydown = e => {
-      if (e.key === 'Enter') { e.preventDefault(); const pos = xlParseRef(ref); const n = box.querySelector(`[data-xl-ref="${xlRef(Math.min(sh.rows - 1, pos.r + 1), pos.c)}"]`); if (n) n.focus(); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (commitArabic(ref, inp.value)) return;
+        const pos = xlParseRef(ref);
+        focusCell(xlRef(Math.min(sh.rows - 1, pos.r + 1), pos.c));
+      }
     };
   });
   $('#xl-finput').oninput = e => { sh.cells[XL.sel] = e.target.value; if (e.target.value === '') delete sh.cells[XL.sel]; refresh(); };
+  $('#xl-finput').onkeydown = e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (commitArabic(XL.sel, e.target.value)) return;
+    const pos = xlParseRef(XL.sel);
+    focusCell(xlRef(Math.min(sh.rows - 1, pos.r + 1), pos.c));
+  };
+  $('#xl-fhelp').onclick = xlHelpModal;
   $('#xl-name').oninput = e => { sh.name = e.target.value; };
   $('#xl-addrow').onclick = () => { sh.rows = Math.min(200, sh.rows + 1); xlRenderEditor(); };
   $('#xl-addcol').onclick = () => { sh.cols = Math.min(26, sh.cols + 1); xlRenderEditor(); };
@@ -1316,6 +1621,8 @@ function xlRenderEditor() {
   };
 }
 function xlInit() {
+  const help = $('#xl-help'); if (help) help.onclick = xlHelpModal;
+  document.querySelectorAll('[data-xl-example]').forEach(b => b.onclick = () => xlInsertExample(b.dataset.xlExample));
   document.querySelectorAll('[data-xl-tpl]').forEach(b => b.onclick = () => xlOpenSheet(XL_TEMPLATES[b.dataset.xlTpl]()));
   const imp = $('#xl-import');
   if (imp) imp.onchange = async () => {
@@ -3799,7 +4106,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '45' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '46' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -3811,7 +4118,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=45', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=46', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
