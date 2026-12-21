@@ -1,7 +1,10 @@
 // زرعة — standalone server. Node built-ins only: `node server.js` (no npm install).
+// Also runs as a Vercel serverless function via api/index.js (exports the handler).
 // Data layer: JSON file (data.json). On Render free tier the disk is EPHEMERAL:
-// data resets on redeploy/restart. To make data durable later, replace load()/save()
-// with Postgres using process.env.DATABASE_URL (the rest of the code only touches `db`).
+// data resets on redeploy/restart. On Vercel the filesystem is read-only except
+// /tmp, so data lives in /tmp there — even more ephemeral (per-instance, lost on
+// cold start). To make data durable later, replace load()/save() with Postgres
+// using process.env.DATABASE_URL (the rest of the code only touches `db`).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -9,7 +12,8 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
-const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
+const DATA_FILE = process.env.DATA_FILE ||
+  (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
 let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], secret: null };
 function load() {
@@ -296,10 +300,15 @@ async function api(req, res, url) {
   return sendJson(res, 404, { error: 'مش موجود' });
 }
 
-const server = http.createServer((req, res) => {
+function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/')) {
     api(req, res, url).catch(e => { console.error(e); sendJson(res, 500, { error: 'حصلت مشكلة، جرّب تاني' }); });
   } else serveStatic(req, res, url.pathname);
-});
-server.listen(PORT, () => console.log('زرعة شغالة على بورت ' + PORT));
+}
+
+if (require.main === module) {
+  http.createServer(handler).listen(PORT, () => console.log('زرعة شغالة على بورت ' + PORT));
+}
+module.exports = handler;
+module.exports.handler = handler;
