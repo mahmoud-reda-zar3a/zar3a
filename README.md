@@ -19,7 +19,8 @@ Render بقى بيطلب كارت حتى للخطة المجانية، فالن�
    والملفات الثابتة في `public/` بتتقدم من جذر الموقع: `/manifest.json`
    و`/sw.js` والأيقونات زي ما الـPWA متوقعها).
 4. قبل **Deploy** (أو بعده من **Settings → Environment Variables**) ضيف:
-   - `GEMINI_API_KEY` أو `GROQ_API_KEY` (لحوكا — شوف تحت)
+   - `OPENROUTER_API_KEY` أو `GEMINI_API_KEY` أو `GROQ_API_KEY` (لحوكا — شوف تحت)
+   - `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` + `VAPID_SUBJECT` (إشعارات الشاشة Web Push — شوف تحت)
    - `SESSION_SECRET` (أي نص سري طويل — **مهم على Vercel** عشان الجلسات
      ما تبوظش لما البيانات المؤقتة تتصفر)
    - `DATABASE_URL` (**قاعدة البيانات الدائمة** — رابط اتصال Neon Postgres
@@ -53,8 +54,8 @@ Render بقى بيطلب كارت حتى للخطة المجانية، فالن�
 5. دوس **Create Web Service** واستنى النشر، هيطلعلك رابط `https://….onrender.com`
    يفتح من أي متصفح، ومنه «إضافة إلى الشاشة الرئيسية» كتطبيق (PWA).
 
-## تفعيل حوكا AI وتشخيص الصورة مجانًا (Groq أساسي + Gemini احتياطي)
-حوكا وتشخيص الصورة بيشتغلوا بـ **Groq** الأول لو `GROQ_API_KEY` موجود (شات `llama-3.3-70b-versatile`، رؤية `meta-llama/llama-4-scout-17b-16e-instruct`)، ولو فشل بيقعوا على **Gemini** (`gemini-2.5-flash-lite` ثم `gemini-2.0-flash-lite` ثم `gemini-2.5-flash`). المفاتيح بتتحط في إعدادات الاستضافة بس — **ما تبعتهاش في الشات أبدًا**. مفتاح Groq المجاني من [console.groq.com/keys](https://console.groq.com/keys) ويتحط باسم `GROQ_API_KEY` (اختياري `GROQ_MODEL`/`GROQ_VISION_MODEL`).
+## تفعيل حوكا AI وتشخيص الصورة مجانًا (OpenRouter ثم Groq ثم Gemini)
+حوكا وتشخيص الصورة بيشتغلوا بـ **OpenRouter** الأول لو `OPENROUTER_API_KEY` موجود (شات `google/gemini-2.0-flash-exp:free` ثم `meta-llama/llama-3.3-70b-instruct:free`، رؤية `qwen/qwen2.5-vl-72b-instruct:free`؛ مفتاح مجاني من openrouter.ai/keys)، وبعده **Groq** لو `GROQ_API_KEY` موجود (شات `llama-3.3-70b-versatile`، رؤية `meta-llama/llama-4-scout-17b-16e-instruct`)، ولو فشل بيقعوا على **Gemini** (`gemini-2.5-flash-lite` ثم `gemini-2.0-flash-lite` ثم `gemini-2.5-flash`). المفاتيح بتتحط في إعدادات الاستضافة بس — **ما تبعتهاش في الشات أبدًا**. مفتاح Groq المجاني من [console.groq.com/keys](https://console.groq.com/keys) ويتحط باسم `GROQ_API_KEY` (اختياري `GROQ_MODEL`/`GROQ_VISION_MODEL`).
 
 مفتاح Gemini المجاني من جوجل:
 1. ادخل [Google AI Studio](https://aistudio.google.com/apikey) بحساب جوجل.
@@ -66,7 +67,7 @@ Render بقى بيطلب كارت حتى للخطة المجانية، فالن�
 4. احفظ واعمل إعادة نشر (Redeploy) — وحوكا هيرد على طول.
    (الموديلات الافتراضية `gemini-2.5-flash-lite`/`gemini-2.0-flash-lite`/`gemini-2.5-flash`، تقدر تغيّر الأول بمتغير `GEMINI_MODEL`.)
 
-لو المفتاحين موجودين، Groq هو اللي بيشتغل الأول وGemini احتياطي عند الفشل. لو مفيش ولا مفتاح، حوكا بيقول بصراحة
+ترتيب المزودين: OpenRouter ثم Groq ثم Gemini احتياطي عند فشل اللي قبله. تشخيص مؤقت لحالة Gemini من `/api/ai-status` (من غير أي أسرار). لو مفيش ولا مفتاح، حوكا بيقول بصراحة
 إنه لسه بيجهز — مفيش ردود وهمية. عند الوصول لحد الاستخدام المجاني (429) بيظهر
 رسالة عربية ودودة.
 
@@ -119,3 +120,14 @@ Render بقى بيطلب كارت حتى للخطة المجانية، فالن�
 - Jobs: cards with نبذة + fresh-graduate/experience badge + requirements + place/date/source, filters الكل/حديثي التخرج/مهندس/عامل + search, live filtered source searches (Forasna/Wuzzuf/LinkedIn/Morgan/Yalla Shaghl). No invented listings.
 - Adhan in ديني/مواقيت الصلاة + حسابي: 5 voices (Alafasy/Minshawy/Abdul Basit/Qatami/Ali Mulla, verified audio/mpeg 206), preview/stop, per-prayer toggles, saved in profile + localStorage, plays at prayer time while app open (20s check, Aladhan method=5 by coordinates). Closed-app adhan needs installed APK — stated in UI.
 - Notifications for everything with per-category toggles (prayer/azkar/weather/agriculture/jobs/friends/reminders) in الإشعارات + حسابي: هل صليت, azkar morning/evening + Friday Kahf, tomorrow weather + frost/heat/rain/wind, irrigation/fertilization/spray plan steps, report visits/programme, harvest, daily jobs, friend requests/hearts/chat, custom reminders + Houka «فكرني…». Badge refresh 30s. Closed-app push needs installed version — stated in UI.
+
+## إشعارات الشاشة (Web Push — حتى والتطبيق مقفول)
+- محتاجة مكتبة `web-push` (موجودة في `package.json`، Vercel بيُثبّتها وقت النشر)
+  ومتغيرات `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT` في الاستضافة.
+  توليد مفاتيح جديدة: `npx web-push generate-vapid-keys`.
+- المستخدم يدوس «📲 فعّل إشعارات الشاشة» في الإشعارات/حسابي ويسمح بالإشعارات؛
+  الاشتراك بيتحفظ لكل مستخدم، والسيرفر بيبعت Push مع أي إشعار جديد/تذكير مستحق
+  (عند جلب الإشعارات) وطلبات الصداقة والقلوب والرسائل، و`/api/push/test` للتجربة.
+- بصراحة: لازم إذن الإشعارات، وتثبيت زرعة على الشاشة الرئيسية بيساعد على
+  أندرويد؛ والإشعارات المجدولة والتطبيق مقفول من زمان بتوصل أول ما السيرفر
+  يولّدها (جلب الإشعارات/أي نشاط)، مفيش Cron مجاني مضمون على Hobby.

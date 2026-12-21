@@ -15,7 +15,7 @@ const PUB = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
-let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], notifications: [], reminders: [], diagnoses: [], secret: null };
+let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
 
@@ -76,7 +76,7 @@ function init() {
     } else {
       try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* fresh */ }
     }
-    for (const k of ['users','plans','reports','notes','friends','chats','notifications','reminders','diagnoses']) if (!Array.isArray(db[k])) db[k] = [];
+    for (const k of ['users','plans','reports','notes','friends','chats','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
     if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
     if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
   })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
@@ -142,10 +142,47 @@ const cairoParts = (d = new Date()) => {
 };
 const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
 function notify(userId, key, icon, title, body, target) {
-  if (db.notifications.some(n => n.user === userId && n.key === key)) return false;
-  db.notifications.push({ id: uid(), user: userId, key, icon, title, body, target: target || 'home', read: false, at: Date.now() });
+  if (db.notifications.some(n => n.user === userId && n.key === key)) return null;
+  const n = { id: uid(), user: userId, key, icon, title, body, target: target || 'home', read: false, at: Date.now() };
+  db.notifications.push(n);
+  return n;
+}
+// ---------- Web Push (notifications on the phone screen, app closed) ----------
+let webpush = null;
+try { webpush = require('web-push'); } catch (e) { /* dep missing locally */ }
+const vapidReady = () => !!(webpush && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+let vapidSet = false;
+function ensureVapid() {
+  if (!vapidReady()) return false;
+  if (!vapidSet) {
+    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://zar3a-beige.vercel.app',
+      process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+    vapidSet = true;
+  }
   return true;
 }
+// Send a push to every device the user subscribed; prune dead subscriptions.
+async function sendPush(userId, notif) {
+  if (!ensureVapid()) return { sent: 0, configured: false };
+  const subs = db.pushSubs.filter(x => x.user === userId);
+  let sent = 0, pruned = false;
+  const payload = JSON.stringify({ title: (notif.icon ? notif.icon + ' ' : '') + notif.title,
+    body: notif.body || '', target: notif.target || 'notifications', id: notif.id || '' });
+  for (const sub of subs) {
+    try {
+      await webpush.sendNotification(sub.subscription, payload, { TTL: 86400, urgency: 'high' });
+      sent++;
+    } catch (e) {
+      console.error('push failed', e.statusCode || e.message);
+      if (e.statusCode === 404 || e.statusCode === 410) {
+        db.pushSubs = db.pushSubs.filter(x => x !== sub); pruned = true;
+      }
+    }
+  }
+  if (pruned) save();
+  return { sent, configured: true, devices: subs.length };
+}
+const pushNew = list => Promise.all((list || []).filter(Boolean).map(n => sendPush(n.user, n).catch(() => {})));
 async function fetchJson(url, ms = 4500) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
@@ -157,7 +194,8 @@ async function generateNotifications(me) {
   let changed = false;
   const prefs = me.notifPrefs || {};
   const on = cat => prefs[cat] !== false;
-  const add = (...a) => { if (notify(me.id, ...a)) changed = true; };
+  const fresh = [];
+  const add = (...a) => { const n = notify(me.id, ...a); if (n) { changed = true; fresh.push(n); } };
   const lat = (typeof me.lat === 'number') ? me.lat : 31.106, lon = (typeof me.lon === 'number') ? me.lon : 30.309;
   const place = me.locLabel || 'أبو حمص';
   // weather tomorrow (once/day)
@@ -240,6 +278,7 @@ async function generateNotifications(me) {
   const mine = db.notifications.filter(n => n.user === me.id).sort((a,b) => b.at - a.at);
   if (mine.length > 200) { const drop = new Set(mine.slice(200).map(n => n.id)); db.notifications = db.notifications.filter(n => !drop.has(n.id)); changed = true; }
   if (changed) save();
+  if (fresh.length) await pushNew(fresh); // phone-screen push for new notifications/reminders
 }
 
 // ---------- http helpers ----------
@@ -331,14 +370,73 @@ async function callGemini(parts, system, maxTokens) {
   }
   throw last || aiErr('Gemini', 0);
 }
-// Unified chat: Groq first (if key), Gemini fallback (if key)
+const OPENROUTER_CHAT_MODELS = ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-3.3-70b-instruct:free'];
+const OPENROUTER_VISION_MODELS = ['qwen/qwen2.5-vl-72b-instruct:free', 'google/gemini-2.0-flash-exp:free'];
+async function callOpenRouter(messages, maxTokens, vision) {
+  const key = process.env.OPENROUTER_API_KEY;
+  if (!key) throw aiErr('OpenRouter', 0, 'NO_KEY');
+  const envModel = vision ? process.env.OPENROUTER_VISION_MODEL : process.env.OPENROUTER_MODEL;
+  const models = [...new Set([envModel, ...(vision ? OPENROUTER_VISION_MODELS : OPENROUTER_CHAT_MODELS)].filter(Boolean))];
+  let last = null;
+  for (const model of models) {
+    try {
+      const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key,
+          'HTTP-Referer': 'https://zar3a-beige.vercel.app', 'X-Title': 'Zar3a' },
+        body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: maxTokens || 1200 })
+      });
+      if (!r.ok) { console.error('openrouter', model, r.status); last = aiErr('OpenRouter', r.status, r.status === 429 ? 'RATE' : null); continue; }
+      const d = await r.json();
+      const text = d.choices && d.choices[0] && d.choices[0].message && String(d.choices[0].message.content || '').trim();
+      if (text) { console.log('ai ok OpenRouter', model); return text; }
+      console.error('openrouter empty', model); last = aiErr('OpenRouter', r.status);
+    } catch (e) { console.error('openrouter fetch', model, e.message); last = aiErr('OpenRouter', 0); }
+  }
+  throw last || aiErr('OpenRouter', 0);
+}
+// Temporary diagnostic: why is Gemini failing in production? No secrets returned.
+async function aiStatus() {
+  const key = process.env.GEMINI_API_KEY || '';
+  const out = { geminiKeyPresent: !!key, geminiKeyLength: key.length,
+    geminiKeyType: !key ? 'none' : key.startsWith('AIza') ? 'AIza' : key.startsWith('AQ.') || key.startsWith('AQ') ? 'AQ' : 'other',
+    groqKeyPresent: !!process.env.GROQ_API_KEY, openRouterKeyPresent: !!process.env.OPENROUTER_API_KEY,
+    pushConfigured: vapidReady(), pushDevices: db.pushSubs.length };
+  if (!key) return out;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',
+      { headers: { 'x-goog-api-key': key } });
+    out.modelsStatus = r.status;
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && Array.isArray(d.models))
+      out.flashModels = d.models.map(m => String(m.name || '').replace('models/', '')).filter(n => n.includes('flash')).slice(0, 30);
+    else out.modelsError = JSON.stringify(d.error || d).slice(0, 300);
+  } catch (e) { out.modelsStatus = 0; out.modelsError = String(e.message).slice(0, 200); }
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'قل: تمام' }] }],
+        generationConfig: { maxOutputTokens: 16 } })
+    });
+    out.generateStatus = r.status;
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) out.generateText = ((d.candidates || [])[0]?.content?.parts || []).map(x => x.text || '').join('').slice(0, 100);
+    else out.generateError = JSON.stringify(d.error || d).slice(0, 400);
+  } catch (e) { out.generateStatus = 0; out.generateError = String(e.message).slice(0, 200); }
+  return out;
+}
+// Unified chat: OpenRouter first (if key), then Groq, Gemini fallback
 async function callAI(system, history, maxTokens) {
   const errors = [];
+  const chatMsgs = [{ role: 'system', content: system }]
+    .concat(history.map(m => ({ role: m.role, content: m.text })));
+  if (process.env.OPENROUTER_API_KEY) {
+    try { return await callOpenRouter(chatMsgs, maxTokens, false); }
+    catch (e) { console.error('ai openrouter fallback', e.provider, e.status); errors.push(e); }
+  }
   if (process.env.GROQ_API_KEY) {
-    try {
-      return await callGroq([{ role: 'system', content: system }]
-        .concat(history.map(m => ({ role: m.role, content: m.text }))), maxTokens, false);
-    } catch (e) { console.error('ai groq->gemini fallback', e.provider, e.status); errors.push(e); }
+    try { return await callGroq(chatMsgs, maxTokens, false); }
+    catch (e) { console.error('ai groq->gemini fallback', e.provider, e.status); errors.push(e); }
   }
   if (process.env.GEMINI_API_KEY) {
     const convo = history.map(m => (m.role === 'assistant' ? 'حوكا: ' : 'المستخدم: ') + m.text).join('\n');
@@ -351,16 +449,20 @@ async function callAI(system, history, maxTokens) {
 // Unified vision: Groq vision first (if key), Gemini fallback (if key)
 async function callVision(system, text, mime, data, maxTokens) {
   const errors = [];
+  const visionMsgs = [
+    { role: 'system', content: system },
+    { role: 'user', content: [
+      { type: 'text', text },
+      { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + data } }
+    ] }
+  ];
+  if (process.env.OPENROUTER_API_KEY) {
+    try { return await callOpenRouter(visionMsgs, maxTokens, true); }
+    catch (e) { console.error('vision openrouter fallback', e.provider, e.status); errors.push(e); }
+  }
   if (process.env.GROQ_API_KEY) {
-    try {
-      return await callGroq([
-        { role: 'system', content: system },
-        { role: 'user', content: [
-          { type: 'text', text },
-          { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + data } }
-        ] }
-      ], maxTokens, true);
-    } catch (e) { console.error('vision groq->gemini fallback', e.provider, e.status); errors.push(e); }
+    try { return await callGroq(visionMsgs, maxTokens, true); }
+    catch (e) { console.error('vision groq->gemini fallback', e.provider, e.status); errors.push(e); }
   }
   if (process.env.GEMINI_API_KEY) {
     try { return await callGemini([{ text }, { inline_data: { mime_type: mime, data } }], system, maxTokens); }
@@ -385,6 +487,7 @@ async function api(req, res, url) {
   const needAuth = () => { if (!me) { sendJson(res, 401, { error: 'سجّل دخولك الأول' }); return true; } return false; };
 
   if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
     const b = await readBody(req);
@@ -482,6 +585,37 @@ async function api(req, res, url) {
     if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
     user.pw = hashPw(np); user.recoveryHash = null; user.recoveryTries = 0; save(); setSession(res, user);
     return sendJson(res, 200, { user: pubUser(user) });
+  }
+
+  // ---------- إشعارات الشاشة (Web Push) ----------
+  if (p === '/api/push/key' && method === 'GET') {
+    return sendJson(res, 200, { configured: vapidReady(), publicKey: process.env.VAPID_PUBLIC_KEY || null });
+  }
+  if (p === '/api/push/subscribe' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const sub = b.subscription || b;
+    if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
+      return sendJson(res, 400, { error: 'اشتراك الإشعارات مش كامل، جرّب تفعّل تاني' });
+    db.pushSubs = db.pushSubs.filter(x => !(x.user === me.id && x.subscription.endpoint === sub.endpoint));
+    db.pushSubs.push({ id: uid(), user: me.id, subscription: sub, at: Date.now() });
+    save();
+    return sendJson(res, 200, { ok: true, devices: db.pushSubs.filter(x => x.user === me.id).length });
+  }
+  if (p === '/api/push/unsubscribe' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    db.pushSubs = db.pushSubs.filter(x => !(x.user === me.id && x.subscription.endpoint === b.endpoint));
+    save();
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/push/test' && method === 'POST') {
+    if (needAuth()) return;
+    const n = notify(me.id, 'push-test-' + Date.now(), '🔔', 'إشعارات زرعة شغالة',
+      'تمام يا بشمهندس 🌱 دي إشعارات الشاشة، هتوصلك حتى والتطبيق مقفول.', 'notifications');
+    save();
+    const r = await sendPush(me.id, n);
+    return sendJson(res, 200, { ok: true, ...r });
   }
 
   // ---------- الإشعارات ----------
@@ -584,7 +718,7 @@ async function api(req, res, url) {
     if (db.friends.some(f => (f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id)))
       return sendJson(res, 409, { error: 'في طلب أو صداقة موجودة أصلًا' });
     db.friends.push({ a: me.id, b: target.id, status: 'pending', since: null });
-    notify(target.id, 'friendreq-' + me.id, '👥', 'طلب صداقة جديد', `${me.name} (@${me.username}) بعتلك طلب صداقة`, 'friends');
+    await pushNew([notify(target.id, 'friendreq-' + me.id, '👥', 'طلب صداقة جديد', `${me.name} (@${me.username}) بعتلك طلب صداقة`, 'friends')]);
     save();
     return sendJson(res, 201, { ok: true });
   }
@@ -595,7 +729,7 @@ async function api(req, res, url) {
     const f = from && db.friends.find(x => x.a === from.id && x.b === me.id && x.status === 'pending');
     if (!f) return sendJson(res, 404, { error: 'مفيش طلب من اليوزر ده' });
     if (b.accept) { f.status = 'accepted'; f.since = Date.now();
-      notify(from.id, 'friendacc-' + me.id + '-' + Date.now(), '🤝', 'طلب الصداقة اتقبل', `${me.name} (@${me.username}) قبل طلب صداقتك، ابدأوا كلام 💬`, 'friends'); }
+      await pushNew([notify(from.id, 'friendacc-' + me.id + '-' + Date.now(), '🤝', 'طلب الصداقة اتقبل', `${me.name} (@${me.username}) قبل طلب صداقتك، ابدأوا كلام 💬`, 'friends')]); }
     else db.friends = db.friends.filter(x => x !== f);
     save();
     return sendJson(res, 200, { ok: true });
@@ -608,8 +742,8 @@ async function api(req, res, url) {
     const areFriends = target && db.friends.some(f => f.status === 'accepted' &&
       ((f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id)));
     if (!areFriends) return sendJson(res, 403, { error: 'القلب للأصدقاء بس' });
-    notify(target.id, 'heart-' + me.id + '-' + Date.now(), '❤️', 'قلب من صديقك',
-      `${me.name} (@${me.username}) بعتلك قلب ❤️`, 'friends');
+    await pushNew([notify(target.id, 'heart-' + me.id + '-' + Date.now(), '❤️', 'قلب من صديقك',
+      `${me.name} (@${me.username}) بعتلك قلب ❤️`, 'friends')]);
     save();
     return sendJson(res, 200, { ok: true });
   }
@@ -631,7 +765,7 @@ async function api(req, res, url) {
       const text = String(b.text || '').trim().slice(0, 2000);
       if (!text) return sendJson(res, 400, { error: 'اكتب رسالة' });
       db.chats.push({ from: me.id, to: other.id, text, at: Date.now() });
-      notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name, text.slice(0, 120), 'friends');
+      await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name, text.slice(0, 120), 'friends')]);
       save();
       return sendJson(res, 201, { ok: true });
     }

@@ -1,2 +1,4 @@
 data.json
 .vercel
+.vapid.json
+node_modules/
