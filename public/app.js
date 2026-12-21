@@ -164,7 +164,7 @@ function show(view) {
   const bk = $('#back'); if (bk) bk.style.display = '';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
   $('#view-' + view).classList.add('on');
-  $('#bottomnav').style.display = ME ? 'flex' : 'none';
+  $('#bottomnav').style.display = ME ? 'grid' : 'none';
   $('#head-actions').style.display = ME ? 'flex' : 'none';
   window.scrollTo(0, 0);
 }
@@ -2539,7 +2539,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=28').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=29').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();

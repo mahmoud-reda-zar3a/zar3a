@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
-<link rel="manifest" href="/manifest.json?v=28">
+<link rel="manifest" href="/manifest.json?v=29">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,7 +25,7 @@ label{font-size:.85rem;font-weight:700;color:var(--green);display:block;margin:.
 .btn.gold{background:var(--gold);color:#3a2c05}
 .btn.ghost{background:#fff;color:var(--green);border:1.5px solid var(--green)}
 .btn.small{width:auto;padding:.45rem .9rem;font-size:.9rem;border-radius:10px}
-.wrap{max-width:640px;margin:0 auto;padding:0 14px 96px}
+.wrap{max-width:640px;margin:0 auto;padding:0 14px 122px}
 header.top{background:var(--green);color:#fff;padding:14px 16px calc(14px + env(safe-area-inset-top));position:sticky;top:0;z-index:20}
 header.top .row{display:flex;align-items:center;gap:10px;max-width:640px;margin:0 auto}
 header.top h1{font-size:1.5rem;font-weight:900}
@@ -180,8 +180,8 @@ body.a4-open>*:not(#a4-overlay){display:none!important}#a4-overlay{position:stat
 .mini-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;background:rgba(255,255,255,.35);border:1px solid rgba(0,0,0,.08);border-radius:999px;padding:3px 9px;font-size:.8rem;cursor:pointer;color:inherit}
 .mini-icon-btn .ic{width:15px;height:15px}
 .mini-icon-btn.loved{background:#ffe3ec;border-color:#e91e63;color:#c2185b}
-.chat-card{display:flex;flex-direction:column;height:calc(100dvh - 252px);min-height:440px;padding:12px 14px}
-body.chat-open .wrap{padding-bottom:82px}
+.chat-card{display:flex;flex-direction:column;height:calc(100dvh - 282px);min-height:440px;padding:12px 14px}
+body.chat-open .wrap{padding-bottom:112px}
 .chat-head{flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .chat-head h2{font-size:1.08rem;display:flex;align-items:center;min-width:0}
 .chat-tools{display:flex;gap:8px;flex:0 0 auto}
@@ -204,14 +204,23 @@ body.chat-open .wrap{padding-bottom:82px}
 .incoming-ic{width:52px;height:52px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-inline-end:8px}
 .incoming-ic .ic{width:26px;height:26px}
 
-/* ---- شريط سفلي: أيقونات SVG دهبي/كريمي على أخضر غامق ---- */
-nav.bottom{background:linear-gradient(180deg,#175c36,var(--green));border-top:2px solid rgba(217,162,40,.55);box-shadow:0 -6px 22px rgba(14,61,34,.28);padding:7px 4px calc(7px + env(safe-area-inset-bottom))}
-nav.bottom button{color:#e9e2cd;gap:3px;padding:6px 9px;border-radius:999px;transition:background .15s,color .15s,transform .15s;min-width:0}
-nav.bottom button .ni{display:flex;align-items:center;justify-content:center;line-height:0}
+/* ---- شريط سفلي v29: كبسولة عائمة خضراء داكنة (خيار ١) + صوّر المحصول في النص متوهجة وبارزة ---- */
+nav.bottom{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:10px;right:10px;max-width:620px;margin:0 auto;background:linear-gradient(180deg,#175c36,var(--green) 55%,#0e3d22);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;border:1px solid rgba(217,162,40,.35);border-radius:999px;box-shadow:0 14px 34px rgba(14,61,34,.42),0 3px 10px rgba(14,61,34,.3),inset 0 1px 0 rgba(255,255,255,.14);padding:8px 6px 7px;z-index:20;overflow:visible}
+nav.bottom button{background:none;border:0;color:#e9e2cd;font-size:.62rem;font-weight:700;line-height:1.35;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;padding:2px 1px 0;border-radius:999px;transition:color .15s,transform .15s;min-width:0;white-space:nowrap}
+nav.bottom button .ni{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;line-height:0;transition:background .15s,box-shadow .15s,transform .15s}
 nav.bottom .nav-ic{width:23px;height:23px}
 nav.bottom button:active{transform:scale(.93)}
-nav.bottom button.on{color:#3a2c05;background:linear-gradient(180deg,#f0c44f,var(--gold));box-shadow:0 5px 16px rgba(217,162,40,.45);transform:translateY(-3px)}
+nav.bottom button.on{color:#f0c44f;background:none;box-shadow:none;transform:none}
+nav.bottom button.on .ni{background:linear-gradient(180deg,#f6cf5f,var(--gold));color:#3a2c05;box-shadow:0 0 0 3px rgba(217,162,40,.22),0 6px 18px rgba(217,162,40,.55)}
 nav.bottom button.on .nav-ic{stroke-width:2.2}
+/* صوّر المحصول: في النص بالظبط، بارزة لفوق ومتوهجة */
+nav.bottom button.nav-center{color:#ffe9a8;font-weight:900}
+nav.bottom button.nav-center .ni{width:58px;height:58px;margin-top:-30px;background:radial-gradient(circle at 35% 28%,#ffe9a8,#f0c44f 45%,var(--gold) 78%);color:#3a2c05;border:3px solid #0e3d22;box-shadow:0 0 0 3px rgba(217,162,40,.45),0 0 22px 6px rgba(217,162,40,.65),0 12px 24px rgba(0,0,0,.35);animation:navCenterGlow 2.2s ease-in-out infinite}
+nav.bottom button.nav-center .nav-ic{width:29px;height:29px;stroke-width:2.1}
+nav.bottom button.nav-center.on{color:#ffe9a8}
+nav.bottom button.nav-center.on .ni{border-color:#f7f3ea;box-shadow:0 0 0 4px rgba(247,243,234,.75),0 0 30px 10px rgba(217,162,40,.85),0 12px 24px rgba(0,0,0,.35)}
+@keyframes navCenterGlow{0%,100%{box-shadow:0 0 0 3px rgba(217,162,40,.4),0 0 16px 4px rgba(217,162,40,.5),0 12px 24px rgba(0,0,0,.35)}50%{box-shadow:0 0 0 7px rgba(217,162,40,.16),0 0 30px 11px rgba(217,162,40,.8),0 12px 24px rgba(0,0,0,.35)}}
+@media(prefers-reduced-motion:reduce){nav.bottom button.nav-center .ni{animation:none}}
 @media(max-width:420px){.chat-composer{gap:5px}.chat-composer .icon-btn{width:39px;height:39px;flex-basis:39px}.chat-composer .ic{width:19px;height:19px}.chat-card{padding:10px}}
 </style>
 </head>
@@ -282,14 +291,14 @@ nav.bottom button.on .nav-ic{stroke-width:2.2}
 <nav class="bottom" id="bottomnav" style="display:none">
   <button data-go="home" class="on"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>الرئيسية</span></button>
   <button data-go="plans"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg></span><span>خطوة بخطوة</span></button>
-  <button data-go="diagnose"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span>صوّر المحصول</span></button>
   <button data-go="reports"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></svg></span><span>التقارير</span></button>
+  <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span>صوّر المحصول</span></button>
   <button data-go="deeni"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/><path d="M17.5 3.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/></svg></span><span>ديني</span></button>
   <button data-go="houka"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="2.5"/><line x1="12" y1="8" x2="12" y2="4.5"/><circle cx="12" cy="3" r="1.2"/><line x1="9" y1="13.5" x2="9.01" y2="13.5"/><line x1="15" y1="13.5" x2="15.01" y2="13.5"/><path d="M9.5 17h5"/></svg></span><span>حوكا AI</span></button>
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=28"></script>
-<script src="/app.js?v=28"></script>
+<script src="/data.js?v=29"></script>
+<script src="/app.js?v=29"></script>
 </body>
 </html>
