@@ -37,7 +37,7 @@ ol li{margin:6px 0}
 .btns{display:flex;gap:10px;justify-content:center;margin-top:10px;flex-wrap:wrap}
 .btns a{background:var(--green);color:#fff;border-radius:12px;padding:9px 18px}
 .btns a.wa{background:#1faa55}
-footer{text-align:center;color:var(--muted);font-size:.9rem;margin-top:24px}
+.faq details{border-top:1px solid var(--line);padding:10px 0}.faq summary{cursor:pointer;font-weight:800;color:var(--green)}.faq p{color:#3c4a38;margin-top:4px}.tag{display:inline-block;background:rgba(255,255,255,.16);border:1px solid rgba(217,162,40,.7);color:#ffe9ad;border-radius:999px;padding:2px 14px;font-size:.9rem;margin-top:10px}footer{text-align:center;color:var(--muted);font-size:.9rem;margin-top:24px}
 @media(max-width:420px){.feats{grid-template-columns:1fr}.hero h1{font-size:2.1rem}}
 </style>
 </head>
@@ -45,7 +45,7 @@ footer{text-align:center;color:var(--muted);font-size:.9rem;margin-top:24px}
 <header class="hero">
   <img src="/icon-512.png" alt="لوجو زرعة">
   <h1>زرعة</h1>
-  <p>تطبيق المهندس الزراعي — اخترعه مهندس محمود رضا. خطط زراعة خطوة بخطوة، تشخيص محصول بالصورة، طقس وتنبيهات، وحوكا AI معاك في كل حاجة.</p>
+  <p>تطبيق المهندس الزراعي — اخترعه مهندس محمود رضا. خطط زراعة خطوة بخطوة، تشخيص محصول بالصورة، طقس وتنبيهات، وحوكا AI معاك في كل حاجة.</p><span class="tag">🌱 اخترعه مهندس محمود رضا</span>
 </header>
 <main class="wrap">
   <a class="dl" href="/zar3a.apk" download>⬇️ حمّل زرعة لأندرويد<small>تحميل مباشر من غير متجر — آخر تحديث دايمًا من نفس الرابط</small></a>
@@ -62,6 +62,12 @@ footer{text-align:center;color:var(--muted);font-size:.9rem;margin-top:24px}
       <div class="feat"><b>🕌 ديني</b>أذكار ومواقيت صلاة وأذان ومصحف المدينة وسماع قرآن.</div>
       <div class="feat"><b>📋 تقارير الزيارة</b>تقرير مزرعة منظم يتصدّر PDF، مع برنامج وتذكيرات متابعة.</div>
       <div class="feat"><b>💼 توظيف</b>فرص شغل للمهندسين والعمال الزراعيين مع نبذة وحديثي التخرج.</div>
+      <div class="feat"><b>📖 دليل المحصول المصري</b>مواعيد زراعة وحصاد وإجراءات أهم المحاصيل والخضروات والفواكه في مصر.</div>
+      <div class="feat"><b>🧪 برنامج تسميدي</b>برنامج تسميد من عمر نباتك الحالي للحصاد بالكميات حسب مساحتك وتربتك وريّك.</div>
+      <div class="feat"><b>⚖️ الميراث الشرعي</b>قسمة الأرض والتركة على الورثة بشرع ربنا، مع عقد قسمة PDF.</div>
+      <div class="feat"><b>💊 المبيد المناسب</b>قول المرض أو الأعراض واعرف المادة الفعالة المناسبة وفترة ما قبل الحصاد.</div>
+      <div class="feat"><b>📓 نوتة المهندس</b>ملاحظاتك ومهام مزارعك محفوظة على حسابك، واستعن بمساعد ذكي جواها.</div>
+      <div class="feat"><b>🔔 إشعارات لكل حاجة</b>صلاة وأذكار وطقس وزراعة ووظائف وأصدقاء وتذكيراتك، على الشاشة حتى والتطبيق مقفول.</div>
     </div>
   </section>
 
@@ -75,6 +81,28 @@ footer{text-align:center;color:var(--muted);font-size:.9rem;margin-top:24px}
       <li>اسمح بالإشعارات عشان توصلك تنبيهات الصلاة والطقس والزراعة على الشاشة.</li>
     </ol>
     <p style="color:var(--muted);font-size:.92rem">حسابك وبياناتك محفوظة على السيرفر، فالتحديثات الجديدة بتتثبت فوق القديمة من غير ما يضيع أي حاجة. آيفون قريبًا.</p>
+  </section>
+
+  <section class="card">
+    <h2>إزاي تستخدم زرعة؟</h2>
+    <ol>
+      <li>اعمل حسابك برقم موبايلك ويوزر نيم خاص بيك، وكل بياناتك هتفضل محفوظة على حسابك.</li>
+      <li>ابدأ من «معاك خطوة بخطوة»: اختار المحصول والمساحة وتاريخ البداية، وزرعة ترتبلك الخطة يوم بيوم.</li>
+      <li>لو النبات تعب، ادخل «صوّر المحصول» وصوّره، وهيجيلك تشخيص أولي ونصايح علاج ووقاية.</li>
+      <li>اسأل «حوكا AI» في أي حاجة، واطلب منه يفكرك بميعاد ري أو رش وهيبعتلك إشعار.</li>
+      <li>بعد كل زيارة مزرعة، سجّل «تقرير زيارة» وصدّره PDF، وزرعة هتفكرك ببرنامج المتابعة والزيارة الجاية.</li>
+      <li>ضيف زمايلك من «الأصدقاء» باليوزر نيم، واتكلموا شات وفويس ومكالمات.</li>
+    </ol>
+  </section>
+
+  <section class="card faq">
+    <h2>أسئلة بتتسأل كتير</h2>
+    <details><summary>زرعة مجاني؟</summary><p>أيوه، تحميل زرعة واستخدامه مجاني.</p></details>
+    <details><summary>لازم أعمل حساب؟</summary><p>أيوه، حساب برقم موبايلك ويوزر نيم فريد عشان خططك وتقاريرك وأصدقاءك يفضلوا محفوظين على حسابك وتدخل بيهم من أي موبايل.</p></details>
+    <details><summary>فيه نسخة آيفون؟</summary><p>آيفون قريبًا. لحد ما تجهز، تقدر تفتح زرعة على المتصفح من زرار «افتح زرعة على المتصفح» فوق.</p></details>
+    <details><summary>بياناتي هتضيع لو حدّثت التطبيق؟</summary><p>لا، حسابك وبياناتك محفوظة على السيرفر، فالتحديث بيتثبت فوق النسخة القديمة وكل حاجة عندك بتفضل زي ما هي.</p></details>
+    <details><summary>إزاي أحدّث لآخر نسخة؟</summary><p>حمّل من نفس الرابط ده دايمًا، فهو بيجيب آخر تحديث، وثبّته فوق القديم من غير ما تمسح التطبيق.</p></details>
+    <details><summary>التطبيق بيشتغل من غير نت؟</summary><p>زرعة تطبيق بالنت عشان المعلومات تبقى محدثة، وتقاريرك وملاحظاتك بتتحفظ وتتزامن لما النت يرجع.</p></details>
   </section>
 
   <section class="card support">
