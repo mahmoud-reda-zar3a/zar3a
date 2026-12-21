@@ -35,6 +35,8 @@ const ICON_PATHS = {
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   forward: '<polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/>',
   pause: '<line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>',
+  paperclip: '<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
 const icon = (name, cls) =>
@@ -87,10 +89,10 @@ async function zar3aCameraPick(fallbackInput, onFile, onError) {
 function mediaFileName(kind, name, mime) {
   const exts = { 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif',
     'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov',
-    'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav' };
+    'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav','application/pdf':'pdf','application/msword':'doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.ms-excel':'xls','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx','text/plain':'txt','application/zip':'zip' };
   let n = String(name || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim();
   if (!n) n = 'zar3a-' + (kind || 'media') + '-' + Date.now();
-  if (!/\.[a-z0-9]{2,5}$/i.test(n)) n += '.' + (exts[mime] || (kind === 'video' ? 'mp4' : kind === 'audio' ? 'webm' : 'jpg'));
+  if (!/\.[a-z0-9]{1,10}$/i.test(n)) n += '.' + (exts[mime] || (kind === 'video' ? 'mp4' : kind === 'audio' ? 'webm' : kind === 'file' ? 'bin' : 'jpg'));
   return n;
 }
 async function saveMedia(m) {
@@ -1776,13 +1778,15 @@ SECTIONS.friends = async function (opts) {
           <button class="composer-ic" id="ch-cam" title="صوّر بالكاميرا" aria-label="صوّر بالكاميرا">${icon('camera')}</button>
           <button class="composer-ic" id="ch-img" title="ابعت صورة من المعرض" aria-label="ابعت صورة من المعرض">${icon('image')}</button>
           <button class="composer-ic" id="ch-vid" title="ابعت فيديو" aria-label="ابعت فيديو">${icon('film')}</button>
+          <button class="composer-ic" id="ch-attach" title="ابعت ملف PDF أو Word أو Excel أو أي مرفق" aria-label="ابعت ملف">${icon('paperclip')}</button>
         </div>
         <button class="chat-send" id="ch-send" title="ابعت" aria-label="ابعت">${icon('arrowLeft')}</button>
       </div>
       <input type="file" id="ch-file-cam" accept="image/*" capture="environment" hidden>
       <input type="file" id="ch-file-img" accept="image/*" hidden>
       <input type="file" id="ch-file-vid" accept="video/*" hidden>
-      <p class="chat-hint">أي حجم لحد ٥٠٠ ميجا — دوس مطولًا على الرسالة للحفظ أو الحذف</p>
+      <input type="file" id="ch-file-attach" accept="*/*" hidden>
+      <p class="chat-hint">ابعت صورة أو فيديو أو فويس أو أي ملف (PDF/Word/Excel) لحد ٥٠٠ ميجا — دوس مطولًا على الرسالة للحفظ أو الحذف</p>
       </div>`;
     bindProfileLinks($('#fr-chat'));
     api('/api/users/' + encodeURIComponent(username) + '/profile').then(d => {
@@ -1835,16 +1839,23 @@ SECTIONS.friends = async function (opts) {
         <div class="rec-warn">ⓘ راجع المهندس قبل الرش والتزم بالجرعة — التوصية إرشادية، واتأكد إن المبيد مسجل في لجنة المبيدات المصرية واقرأ ملصق العبوة قبل الاستخدام.</div>
       </div>`;
     };
+    const fmtAttSize = n => n >= 1e6 ? (n / 1e6).toFixed(1) + ' ميجا' : n >= 1000 ? Math.round(n / 1000) + ' كيلوبايت' : Math.max(1, n || 1) + ' بايت';
+    const fileCard = (a, id) => {
+      const ext = ((a.name || '').split('.').pop() || 'FILE').toUpperCase().slice(0, 5);
+      return `<button class="file-card" data-file-save="${esc(id)}" title="حفظ الملف">
+        <span class="file-ic">${icon('file')}<b>${esc(ext)}</b></span>
+        <span class="file-main"><b dir="auto">${esc(a.name || 'ملف مرفق')}</b><span>${fmtAttSize(a.size)} — دوس للحفظ ⬇️</span></span></button>`;
+    };
     const msgHtml = m => {
       const a = m.attachment;
-      const att = !a ? '' : a.kind === 'image' ? `<img class="chat-img" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" alt="صورة — دوس للتكبير والحفظ" title="دوس للتكبير والحفظ" loading="lazy" style="cursor:pointer">`
+      const att = !a ? '' : a.kind === 'file' ? fileCard(a, m.id) : a.kind === 'image' ? `<img class="chat-img" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" alt="صورة — دوس للتكبير والحفظ" title="دوس للتكبير والحفظ" loading="lazy" style="cursor:pointer">`
         : a.kind === 'video' ? `<video class="chat-video" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" controls preload="metadata" playsinline></video>`
         : `<div class="voice-bubble"><button class="voice-play" data-voice="${esc(m.id)}" title="شغّل الفويس" aria-label="شغّل الفويس">${icon('play')}</button><span class="voice-wave" data-wave="${esc(m.id)}">${waveBars(m.id)}</span><span class="voice-dur" data-dur="${esc(m.id)}">0:00</span><audio class="chat-audio-el" data-audio="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" preload="metadata" hidden></audio></div>`;
       const receipt = m.mine
         ? (m.seenAt ? ` <span class="ticks seen" title="اتشافت ${fmtTime(m.seenAt)}">✓✓</span>` : ' <span class="ticks" title="اتبعتت">✓</span>') : '';
       const meta = `<div class="msg-meta"><span class="msg-time">${fmtTime(m.at)}${receipt}</span><span class="msg-actions">
           <button class="mini-icon-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف" aria-label="لاف">${icon('heart')}${m.loveCount ? '<span>' + m.loveCount + '</span>' : ''}</button>
-          ${a ? saveBtnHTML('حفظ', `data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : 'الصورة'}"`) : ''}
+          ${a ? saveBtnHTML('حفظ', `data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : a.kind === 'file' ? 'الملف' : 'الصورة'}"`) : ''}
           <button class="mini-icon-btn" data-del="${esc(m.id)}" title="حذف الرسالة" aria-label="حذف الرسالة">${icon('trash')}</button>
         </span></div>`;
       const avatar = m.mine ? '' : `<span class="msg-avatar">${peerPhoto ? `<img src="${esc(peerPhoto)}" alt="">` : peerInitial}</span>`;
@@ -1852,7 +1863,7 @@ SECTIONS.friends = async function (opts) {
         <div>🚫 <i>تم حذف هذه الرسالة</i></div>${meta}</div></div>`;
       const rec = recCard(m);
       if (rec) return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg rec-wrap ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${rec}${meta}</div></div>`;
-      return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${m.forwarded ? '<div class="fwd-label">↪ مُوجّهة</div>' : ''}${m.replyTo ? `<div class="quote"><b>${esc(m.replyTo.author || '')}</b><span>${esc(m.replyTo.text || ({image:'📷 صورة',video:'🎥 فيديو',audio:'🎤 فويس'})[m.replyTo.kind] || '')}</span></div>` : ''}${m.location ? locCard(m) : ''}${att}${m.text ? `<div class="msg-text">${esc(m.text)}</div>` : ''}${meta}</div></div>`;
+      return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${m.forwarded ? '<div class="fwd-label">↪ مُوجّهة</div>' : ''}${m.replyTo ? `<div class="quote"><b>${esc(m.replyTo.author || '')}</b><span>${esc(m.replyTo.text || ({image:'📷 صورة',video:'🎥 فيديو',audio:'🎤 فويس',file:'📎 ملف'})[m.replyTo.kind] || '')}</span></div>` : ''}${m.location ? locCard(m) : ''}${att}${m.text ? `<div class="msg-text">${esc(m.text)}</div>` : ''}${meta}</div></div>`;
     };
     const dayPill = at => {
       const d = new Date(at), now = new Date();
@@ -1883,6 +1894,9 @@ SECTIONS.friends = async function (opts) {
         box.querySelectorAll('[data-save]').forEach(b => b.onclick = e => {
           e.stopPropagation(); const a = attById[b.dataset.save]; if (a) saveMedia(a);
         });
+        box.querySelectorAll('[data-file-save]').forEach(b => b.onclick = e => {
+          e.stopPropagation(); const a = attById[b.dataset.fileSave]; if (a) saveMedia(a);
+        });
         box.querySelectorAll('img[data-media]').forEach(el => el.onclick = () => {
           const a = attById[el.dataset.media]; if (a) openMediaViewer(a);
         });
@@ -1911,7 +1925,7 @@ SECTIONS.friends = async function (opts) {
         const showReplyBar = () => {
           const bar = $('#ch-reply-bar'); if (!bar) return;
           if (!replyTo) { bar.innerHTML = ''; return; }
-          bar.innerHTML = `<div class="reply-bar"><span class="reply-bar-main"><b>رد على ${esc(replyTo.author)}</b><span>${esc(replyTo.text || ({image:'📷 صورة',video:'🎥 فيديو',audio:'🎤 فويس',location:'📍 موقع'})[replyTo.kind] || '')}</span></span><button class="chat-plain-btn" id="ch-reply-x" aria-label="إلغاء الرد">✕</button></div>`;
+          bar.innerHTML = `<div class="reply-bar"><span class="reply-bar-main"><b>رد على ${esc(replyTo.author)}</b><span>${esc(replyTo.text || ({image:'📷 صورة',video:'🎥 فيديو',audio:'🎤 فويس',file:'📎 ملف',location:'📍 موقع'})[replyTo.kind] || '')}</span></span><button class="chat-plain-btn" id="ch-reply-x" aria-label="إلغاء الرد">✕</button></div>`;
           $('#ch-reply-x').onclick = () => { replyTo = null; showReplyBar(); };
         };
         const copyText = async txt => {
@@ -2044,11 +2058,12 @@ SECTIONS.friends = async function (opts) {
       const box = $('#ch-pending'); if (!box) return;
       if (!pendingAtt) { box.innerHTML = ''; return; }
       const a = pendingAtt;
-      const prev = a.kind === 'image' ? `<img class="chat-img" src="${esc(a.url)}" alt="صورة هتتبعت">`
+      const prev = a.kind === 'file' ? fileCard(a, 'pending')
+        : a.kind === 'image' ? `<img class="chat-img" src="${esc(a.url)}" alt="صورة هتتبعت">`
         : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.url)}" controls preload="metadata" playsinline></video>`
         : `<audio class="chat-audio" src="${esc(a.url)}" controls></audio>`;
       box.innerHTML = `<div class="pending-att">${prev}
-        <div class="muted" style="display:flex;align-items:center;gap:7px"><span class="incoming-ic ${{ image: 'ib-purple', video: 'ib-blue', audio: 'ib-pink' }[a.kind]}" style="width:34px;height:34px;margin:0">${icon({ image: 'image', video: 'film', audio: 'mic' }[a.kind], 'sm')}</span><span>${({ image: 'صورة', video: 'فيديو', audio: 'فويس' })[a.kind]} (${fmtSize(a.size)}) جاهز يتبعت بجودته الأصلية — اكتب كلمة معاه لو عايز ودوس «ابعت»</span></div>
+        <div class="muted" style="display:flex;align-items:center;gap:7px"><span class="incoming-ic ${{ image: 'ib-purple', video: 'ib-blue', audio: 'ib-pink', file: 'ib-gold' }[a.kind]}" style="width:34px;height:34px;margin:0">${icon({ image: 'image', video: 'film', audio: 'mic', file: 'paperclip' }[a.kind], 'sm')}</span><span>${({ image: 'صورة', video: 'فيديو', audio: 'فويس', file: 'ملف ' + (a.name || '') })[a.kind]} (${fmtSize(a.size)}) جاهز يتبعت بجودته الأصلية — اكتب كلمة معاه لو عايز ودوس «ابعت»</span></div>
         <div id="ch-upload-progress"></div>
         <button class="btn ghost small" id="ch-pending-del">شيل المرفق</button></div>`;
       $('#ch-pending-del').onclick = () => { clearPending(); showPending(); };
@@ -2058,7 +2073,7 @@ SECTIONS.friends = async function (opts) {
       err('');
       try {
         if (file.size > 500e6) throw new Error('الملف أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده');
-        if (file.size < 100) throw new Error('الملف فاضي أو ناقص، جرّب ملف تاني');
+        if (file.size < (kind === 'file' ? 1 : 100)) throw new Error('الملف فاضي أو ناقص، جرّب ملف تاني');
         clearPending();
         pendingAtt = { kind, blob: file, name: file.name || '', size: file.size, url: URL.createObjectURL(file) };
         showPending();
@@ -2067,9 +2082,11 @@ SECTIONS.friends = async function (opts) {
     $('#ch-cam').onclick = () => zar3aCameraPick($('#ch-file-cam'), f => pickFile(f, 'image'), err);
     $('#ch-img').onclick = () => $('#ch-file-img').click();
     $('#ch-vid').onclick = () => $('#ch-file-vid').click();
+    $('#ch-attach').onclick = () => $('#ch-file-attach').click();
     $('#ch-file-cam').onchange = e => pickFile(e.target.files[0], 'image');
     $('#ch-file-img').onchange = e => pickFile(e.target.files[0], 'image');
     $('#ch-file-vid').onchange = e => pickFile(e.target.files[0], 'video');
+    $('#ch-file-attach').onchange = e => { pickFile(e.target.files[0], 'file'); e.target.value = ''; };
     // voice note recording
     $('#ch-mic').onclick = async () => {
       if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
@@ -2113,8 +2130,12 @@ SECTIONS.friends = async function (opts) {
       const ext = (a.name.split('.').pop() || '').toLowerCase();
       return { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic',
         mp4: 'video/mp4', mov: 'video/quicktime', webm: a.kind === 'audio' ? 'audio/webm' : 'video/webm', mkv: 'video/x-matroska',
-        mp3: 'audio/mpeg', m4a: 'audio/x-m4a', ogg: 'audio/ogg', wav: 'audio/wav' }[ext]
-        || ({ image: 'image/jpeg', video: 'video/mp4', audio: 'audio/webm' })[a.kind];
+        mp3: 'audio/mpeg', m4a: 'audio/x-m4a', ogg: 'audio/ogg', wav: 'audio/wav',
+        pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        txt: 'text/plain', csv: 'text/csv', zip: 'application/zip', rar: 'application/vnd.rar', '7z': 'application/x-7z-compressed', gz: 'application/gzip' }[ext]
+        || ({ image: 'image/jpeg', video: 'video/mp4', audio: 'audio/webm', file: 'application/octet-stream' })[a.kind];
     };
     const send = async () => {
       const t = $('#ch-in').value.trim();
@@ -2902,7 +2923,7 @@ function notifPrefsUI(container) {
   } catch (e) { show('auth'); }
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '36' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '37' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -2914,7 +2935,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=36', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=37', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
