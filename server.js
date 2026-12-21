@@ -830,7 +830,14 @@ async function api(req, res, url) {
     if (!r) return sendJson(res, 404, { error: 'التقرير مش موجود' });
     const escH = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const fmt = d => { try { return new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long',year:'numeric'}).format(new Date(d)); } catch(e){ return escH(d); } };
-    const row = (k,v) => v ? `<div class="row"><b>${k}:</b><span>${escH(v)}</span></div>` : '';
+    const farm = r.farm || r.farmName || r.place || r.location || r.farmPlace || '';
+    const farmOwner = r.farmOwner || r.ownerName || r.farmOwnerName || r.host || '';
+    const crop = r.crop || r.cropName || '';
+    const cond = r.cond || r.condition || r.state || '';
+    const prob = r.prob || r.problems || r.problem || '';
+    const rec = r.rec || r.recommendations || r.recommendation || r.program || '';
+    const row = (k,v) => `<div class="row"><b>${k}:</b><span>${escH(v || '—')}</span></div>`;
+    const rowOpt = (k,v) => v ? `<div class="row"><b>${k}:</b><span>${escH(v)}</span></div>` : '';
     const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير زيارة — زرعة</title>
 <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Noto+Naskh+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
@@ -846,13 +853,14 @@ async function api(req, res, url) {
 .foot{margin-top:36px;display:flex;justify-content:space-between;font-size:1.05rem}
 @media(max-width:820px){.sheet{width:100%;min-height:auto;margin:0;padding:22px 18px;box-shadow:none}.row b{min-width:110px}}
 @media print{body{background:#fff}.bar{display:none}.sheet{width:auto;min-height:auto;margin:0;padding:0;box-shadow:none}}</style></head>
-<body><div class="bar"><button onclick="window.print()">🖨️ طباعة / حفظ PDF</button><a href="/">رجوع لزرعة</a></div>
+<body><div class="bar"><button onclick="zar3aPrint()">🖨️ طباعة / حفظ PDF</button><button onclick="zar3aShare()">📤 مشاركة</button><a href="/">رجوع لزرعة</a></div>
 <div class="sheet"><div class="head"><div class="logo">🌱 زرعة</div>
-<h1>مهندس/ ${escH(me.name)}<br>زيارة مزرعة/ ${escH(r.farm)}<br>للحاج أو الأستاذ/ ${escH(r.farmOwner || '')}<br>بتاريخ/ ${fmt(r.date)}</h1></div>
-${row('المحصول',r.crop)}${row('حالة النبات والتربة والري',r.cond)}${row('المشاكل/الآفات/الأمراض',r.prob)}
-${row('التوصيات والبرنامج المطلوب تنفيذه',r.rec)}${r.next ? row('ميعاد الزيارة الجاية',fmt(r.next)) : ''}
+<h1>مهندس/ ${escH(me.name)}<br>زيارة مزرعة/ ${escH(farm || '—')}<br>للحاج أو الأستاذ/ ${escH(farmOwner || '—')}<br>بتاريخ/ ${fmt(r.date)}</h1></div>
+${row('المحصول',crop)}${row('حالة النبات والتربة والري',cond)}${row('المشاكل/الآفات/الأمراض',prob)}
+${row('التوصيات والبرنامج المطلوب تنفيذه',rec)}${r.next ? rowOpt('ميعاد الزيارة الجاية',fmt(r.next)) : ''}
 <div class="foot"><span>توقيع المهندس: ....................</span><span>توقيع صاحب المزرعة: ....................</span></div>
-</div><script>/* A4 sheet shown immediately; print button saves PDF */</script></body></html>`;
+</div><script>function zar3aPrint(){if(window.Zar3aNative&&Zar3aNative.printPage){Zar3aNative.printPage();}else{window.print();}}
+function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3aNative&&Zar3aNative.shareText){Zar3aNative.shareText(document.title,t);}else if(navigator.share){navigator.share({title:document.title,url:location.href});}}</script></body></html>`;
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(html);
   }
