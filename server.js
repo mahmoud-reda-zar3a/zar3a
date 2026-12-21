@@ -15,7 +15,7 @@ const PUB = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
-let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], mediaStore: {}, secret: null };
+let db = { users: [], plans: [], reports: [], notes: [], sheets: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], mediaStore: {}, secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
 
@@ -64,12 +64,12 @@ async function loadDb() {
     await neonQuery('CREATE TABLE IF NOT EXISTS zar3a_store(k text PRIMARY KEY, v jsonb NOT NULL)');
     const d = await neonQuery("SELECT v FROM zar3a_store WHERE k = 'db'");
     const row = d.rows && d.rows[0];
-    if (row && row.v) db = Object.assign({ users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], mediaStore: {}, secret: null },
+    if (row && row.v) db = Object.assign({ users: [], plans: [], reports: [], notes: [], sheets: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], mediaStore: {}, secret: null },
       typeof row.v === 'string' ? JSON.parse(row.v) : row.v);
   } else {
     try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) {}
   }
-  for (const k of ['users','plans','reports','notes','friends','chats','calls','chatUploads','cvUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
+  for (const k of ['users','plans','reports','notes','sheets','friends','chats','calls','chatUploads','cvUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
   for (const u of db.users) if (!u.deletedChats || typeof u.deletedChats !== 'object' || Array.isArray(u.deletedChats)) u.deletedChats = {};
   for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; if (!Array.isArray(m.deletedFor)) m.deletedFor = []; if (m.deletedAll === undefined) m.deletedAll = false; }
   if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
@@ -468,10 +468,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '44' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '45' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '44' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '45' });
     res.end(data);
   });
 }
@@ -882,8 +882,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 44 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 44, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 45 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 45, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -1207,7 +1207,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   }
 
   // generic owned collections: plans / reports / notes
-  const coll = { '/api/plans': 'plans', '/api/reports': 'reports', '/api/notes': 'notes' }[p];
+  const coll = { '/api/plans': 'plans', '/api/reports': 'reports', '/api/notes': 'notes', '/api/sheets': 'sheets' }[p];
   if (coll) {
     if (needAuth()) return;
     if (method === 'GET') return sendJson(res, 200, { items: db[coll].filter(x => x.owner === me.id).sort((a, b) => b.created - a.created) });
@@ -1219,7 +1219,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       return sendJson(res, 201, { item });
     }
   }
-  const itemMatch = /^\/api\/(plans|reports|notes)\/([a-f0-9]+)$/.exec(p);
+  const itemMatch = /^\/api\/(plans|reports|notes|sheets)\/([a-f0-9]+)$/.exec(p);
   if (itemMatch) {
     if (needAuth()) return;
     const list = db[itemMatch[1]];
