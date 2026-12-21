@@ -1,10 +1,10 @@
 // زرعة — standalone server. Node built-ins only: `node server.js` (no npm install).
 // Also runs as a Vercel serverless function via api/index.js (exports the handler).
-// Data layer: JSON file (data.json). On Render free tier the disk is EPHEMERAL:
-// data resets on redeploy/restart. On Vercel the filesystem is read-only except
-// /tmp, so data lives in /tmp there — even more ephemeral (per-instance, lost on
-// cold start). To make data durable later, replace load()/save() with Postgres
-// using process.env.DATABASE_URL (the rest of the code only touches `db`).
+// Data layer: if DATABASE_URL is set (Neon Postgres free tier), the whole DB
+// JSON is stored durably in table zar3a_store(k text primary key, v jsonb)
+// via Neon's HTTP SQL API (fetch, zero deps) — this is the permanent store.
+// Without DATABASE_URL it falls back to a JSON file (data.json; /tmp on
+// Vercel), which is EPHEMERAL and only for local dev/trial.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -16,20 +16,71 @@ const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
 let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], secret: null };
-function load() {
-  try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* fresh */ }
-  if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); save(); }
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const usePg = !!DATABASE_URL;
+
+// Neon serverless HTTP SQL API: POST https://<host>/sql
+// headers: Neon-Connection-String, body {query, params} -> {rows:[...]}
+function neonEndpoint() {
+  if (process.env.NEON_HTTP_ENDPOINT) return process.env.NEON_HTTP_ENDPOINT; // tests/mocks
+  const host = new URL(DATABASE_URL).host;
+  return 'https://' + host + '/sql';
 }
+async function neonQuery(query, params) {
+  const r = await fetch(neonEndpoint(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Neon-Connection-String': DATABASE_URL },
+    body: JSON.stringify({ query, params: params || [] })
+  });
+  if (!r.ok) throw new Error('neon http ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+  return r.json();
+}
+
+let pendingSave = Promise.resolve();
 let saveTimer = null;
+let saveResolvers = [];
 function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(db)); fs.renameSync(DATA_FILE + '.tmp', DATA_FILE); }
-    catch (e) { console.error('save failed', e.message); }
-  }, 50);
+  // Debounced; returns a promise the handler awaits so serverless
+  // invocations do not freeze before the write lands.
+  return new Promise(resolve => {
+    saveResolvers.push(resolve);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      const resolvers = saveResolvers; saveResolvers = [];
+      try {
+        if (usePg) {
+          await neonQuery(
+            "INSERT INTO zar3a_store(k, v) VALUES('db', $1::jsonb) " +
+            "ON CONFLICT(k) DO UPDATE SET v = EXCLUDED.v",
+            [JSON.stringify(db)]);
+        } else {
+          fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(db));
+          fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
+        }
+      } catch (e) { console.error('save failed', e.message); }
+      resolvers.forEach(r => r());
+    }, 50);
+    pendingSave = new Promise(r => saveResolvers.push(r));
+  });
 }
-load();
-const SECRET = process.env.SESSION_SECRET || db.secret;
+
+let initPromise = null;
+function init() {
+  if (initPromise) return initPromise;
+  initPromise = (async () => {
+    if (usePg) {
+      await neonQuery('CREATE TABLE IF NOT EXISTS zar3a_store(k text PRIMARY KEY, v jsonb NOT NULL)');
+      const d = await neonQuery("SELECT v FROM zar3a_store WHERE k = 'db'");
+      const row = d.rows && d.rows[0];
+      if (row && row.v) db = Object.assign(db, typeof row.v === 'string' ? JSON.parse(row.v) : row.v);
+    } else {
+      try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* fresh */ }
+    }
+    if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
+  })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
+  return initPromise;
+}
+const secret = () => process.env.SESSION_SECRET || db.secret || 'zar3a-dev-secret';
 
 // ---------- auth helpers ----------
 function hashPw(pw) {
@@ -45,14 +96,14 @@ function verifyPw(pw, stored) {
 }
 function sign(payload) {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+  const sig = crypto.createHmac('sha256', secret()).update(body).digest('base64url');
   return body + '.' + sig;
 }
 function unsign(token) {
   if (!token) return null;
   const [body, sig] = token.split('.');
   if (!body || !sig) return null;
-  const expect = crypto.createHmac('sha256', SECRET).update(body).digest('base64url');
+  const expect = crypto.createHmac('sha256', secret()).update(body).digest('base64url');
   if (sig.length !== expect.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expect))) return null;
   try {
     const p = JSON.parse(Buffer.from(body, 'base64url').toString());
@@ -111,7 +162,7 @@ async function api(req, res, url) {
   const me = sessionUser(req);
   const needAuth = () => { if (!me) { sendJson(res, 401, { error: 'سجّل دخولك الأول' }); return true; } return false; };
 
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', users: db.users.length });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', users: db.users.length, storage: usePg ? 'postgres' : 'file' });
 
   if (p === '/api/register' && method === 'POST') {
     const b = await readBody(req);
@@ -300,10 +351,17 @@ async function api(req, res, url) {
   return sendJson(res, 404, { error: 'مش موجود' });
 }
 
-function handler(req, res) {
+async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/')) {
-    api(req, res, url).catch(e => { console.error(e); sendJson(res, 500, { error: 'حصلت مشكلة، جرّب تاني' }); });
+    try {
+      await init();          // load durable DB before touching data
+      await api(req, res, url);
+      await pendingSave;     // flush writes before serverless freeze
+    } catch (e) {
+      console.error(e);
+      if (!res.headersSent) sendJson(res, 500, { error: 'حصلت مشكلة، جرّب تاني' });
+    }
   } else serveStatic(req, res, url.pathname);
 }
 
