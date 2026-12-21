@@ -58,12 +58,12 @@ const PEST_GUIDE = [
 ];
 
 const JOBS_LINKS = [
- {t:'وظائف مهندس زراعي — فرصنا',u:'https://forasna.net/jobs/q-مهندس-زراعي/',s:'فرصنا'},
- {t:'وظائف زراعة — وظف',u:'https://wuzzuf.net/search/jobs/?q=مهندس%20زراعي',s:'Wuzzuf'},
- {t:'وظائف مهندس زراعي — LinkedIn',u:'https://www.linkedin.com/jobs/search/?keywords=مهندس%20زراعي&location=مصر',s:'LinkedIn'},
+ {t:'وظائف مهندس زراعي — فرصنا',u:'https://www.bing.com/search?q=site%3Aforasna.net+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A',s:'فرصنا'},
+ {t:'وظائف زراعة — وظف',u:'https://wuzzuf.net/search/jobs/?q=agricultural%20engineer',s:'Wuzzuf'},
+ {t:'وظائف مهندس زراعي — LinkedIn',u:'https://www.linkedin.com/jobs/search/?keywords=agricultural%20engineer&location=Egypt',s:'LinkedIn'},
  {t:'وظائف استزراع سمكي — LinkedIn',u:'https://www.linkedin.com/jobs/search/?keywords=aquaculture&location=Egypt',s:'LinkedIn'},
- {t:'وظائف زراعة — مرجان',u:'https://www.morgan.com.eg/jobs?q=مهندس+زراعي',s:'مرجان'},
- {t:'وظائف — يللا شغل',u:'https://www.yallashaghl.com/jobs?q=مهندس+زراعي',s:'يللا شغل'},
+ {t:'وظائف زراعة — مرجان',u:'https://www.bing.com/search?q=site%3Amorgan-ksa.com+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A+%D9%85%D8%B5%D8%B1',s:'مرجان'},
+ {t:'وظائف — يللا شغل',u:'https://www.bing.com/search?q=site%3Ayalla-teb.com+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A',s:'يللا شغل'},
 ];
 
 // Job source cards: real platforms, live filtered searches (no invented listings)
@@ -71,15 +71,15 @@ const JOBS_CARDS = [
  {t:'مهندس زراعي — فرصنا',org:'منصة فرصنا',place:'مصر كلها',date:'ابحث الآن — إعلانات محدثة على المصدر',fresh:true,role:'engineer',
   summary:'إعلانات مهندسين زراعيين في الإنتاج ومحطات الفرز والتعبئة والمزارع، وفيها فلتر خبرة يساعد حديثي التخرج يوصلوا للمناسب بسرعة.',
   req:'بكالوريوس زراعة؛ راجع شرط الخبرة والسكن والمواصلات في كل إعلان قبل التقديم.',
-  u:'https://forasna.net/jobs/q-مهندس-زراعي/',freshUrl:'https://forasna.net/jobs/q-مهندس-زراعي-حديث-التخرج/',s:'فرصنا'},
+  u:'https://www.bing.com/search?q=site%3Aforasna.net+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A',freshUrl:'https://www.bing.com/search?q=site%3Aforasna.net+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A+%D8%AD%D8%AF%D9%8A%D8%AB+%D8%A7%D9%84%D8%AA%D8%AE%D8%B1%D8%AC',s:'فرصنا'},
  {t:'مهندس زراعي — Wuzzuf وظف',org:'منصة Wuzzuf',place:'مصر كلها',date:'ابحث الآن — إعلانات محدثة على المصدر',fresh:true,role:'engineer',
   summary:'وظائف شركات زراعية وأغذية بوصف وظيفي مفصل ومتطلبات واضحة، وفلتر سنوات الخبرة بيبين المناسب لحديثي التخرج.',
   req:'بكالوريوس زراعة غالبًا؛ بعض الإعلانات تطلب خبرة إنتاج أو جودة — اقرأ المتطلبات كويس.',
-  u:'https://wuzzuf.net/search/jobs/?q=مهندس%20زراعي',freshUrl:'https://wuzzuf.net/search/jobs/?q=مهندس%20زراعي%20حديث%20التخرج',s:'Wuzzuf'},
+  u:'https://wuzzuf.net/search/jobs/?q=agricultural%20engineer',freshUrl:'https://wuzzuf.net/search/jobs/?q=agricultural%20engineer%20fresh%20graduate',s:'Wuzzuf'},
  {t:'مهندس زراعي — LinkedIn',org:'LinkedIn Jobs',place:'مصر',date:'ابحث الآن — إعلانات محدثة على المصدر',fresh:true,role:'engineer',
   summary:'إعلانات شركات كبيرة ومزارع تصدير واستزراع سمكي، وتقدر تفلتر بمستوى الخبرة Entry level لحديثي التخرج.',
   req:'بكالوريوس زراعة وبروفايل LinkedIn محدث؛ الإنجليزي ميزة في شركات التصدير.',
-  u:'https://www.linkedin.com/jobs/search/?keywords=مهندس%20زراعي&location=مصر',freshUrl:'https://www.linkedin.com/jobs/search/?keywords=مهندس%20زراعي%20حديث%20التخرج&location=مصر&f_E=1%2C2',s:'LinkedIn'},
+  u:'https://www.linkedin.com/jobs/search/?keywords=agricultural%20engineer&location=Egypt',freshUrl:'https://www.linkedin.com/jobs/search/?keywords=agricultural%20engineer%20fresh%20graduate&location=Egypt&f_E=1%2C2',s:'LinkedIn'},
  {t:'استزراع سمكي وأكوابونيك — LinkedIn',org:'LinkedIn Jobs',place:'مصر',date:'ابحث الآن — إعلانات محدثة على المصدر',fresh:false,role:'engineer',
   summary:'فرص مزارع سمكية وأكوابونيك ودعم فني، مناسبة للي مشروع تخرجه أو تدريبه في الاستزراع السمكي.',
   req:'خلفية استزراع سمكي/أكوابونيك؛ بعضها يفضل خبرة مزرعة سابقة.',
@@ -87,13 +87,13 @@ const JOBS_CARDS = [
  {t:'وظائف زراعة — مرجان',org:'منصة مرجان',place:'مصر كلها',date:'ابحث الآن — إعلانات محدثة على المصدر',fresh:true,role:'both',
   summary:'إعلانات مزارع ومحطات تعبئة للمهندسين والفنيين والعمال، والتقديم غالبًا ببيانات بسيطة من غير CV طويل.',
   req:'راجع مكان العمل والسكن والورديات في الإعلان؛ لا تدفع أي رسوم تقديم أبدًا.',
-  u:'https://www.morgan.com.eg/jobs?q=مهندس+زراعي',freshUrl:'https://www.morgan.com.eg/jobs?q=مهندس+زراعي+حديث+التخرج',s:'مرجان'},
+  u:'https://www.bing.com/search?q=site%3Amorgan-ksa.com+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A+%D9%85%D8%B5%D8%B1',freshUrl:'https://www.bing.com/search?q=site%3Amorgan-ksa.com+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A+%D9%85%D8%B5%D8%B1+%D8%AD%D8%AF%D9%8A%D8%AB+%D8%A7%D9%84%D8%AA%D8%AE%D8%B1%D8%AC',s:'مرجان'},
  {t:'وظائف زراعة وعمال — يللا شغل',org:'منصة يللا شغل',place:'مصر كلها',date:'ابحث الآن — إعلانات محدثة على المصدر',fresh:true,role:'both',
   summary:'فرص مهندسين حديثي التخرج وفنيين وعمال مزارع ومحطات فرز، بفورم تقديم سريع.',
   req:'بياناتك الأساسية؛ اتأكد من هوية الشركة قبل إرسال أي مستندات حساسة.',
-  u:'https://www.yallashaghl.com/jobs?q=مهندس+زراعي',freshUrl:'https://www.yallashaghl.com/jobs?q=مهندس+زراعي+حديث+التخرج',s:'يللا شغل'},
+  u:'https://www.bing.com/search?q=site%3Ayalla-teb.com+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A',freshUrl:'https://www.bing.com/search?q=site%3Ayalla-teb.com+%D9%85%D9%87%D9%86%D8%AF%D8%B3+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A+%D8%AD%D8%AF%D9%8A%D8%AB+%D8%A7%D9%84%D8%AA%D8%AE%D8%B1%D8%AC',s:'يللا شغل'},
  {t:'عامل/فني مزرعة ومحطة تعبئة — فرصنا',org:'منصة فرصنا',place:'مصر كلها',date:'ابحث الآن — إعلانات محدثة على المصدر',fresh:true,role:'worker',
   summary:'شغل عمال وفنيين في المزارع ومحطات الفرز والتعبئة، وكتير منها بسكن ومواصلات ووجبة.',
   req:'لا يشترط مؤهل عالٍ غالبًا؛ راجع السكن والورديات والأجر في الإعلان.',
-  u:'https://forasna.net/jobs/q-عامل-زراعي/',freshUrl:'https://forasna.net/jobs/q-عامل-مزرعة/',s:'فرصنا'},
+  u:'https://www.bing.com/search?q=site%3Aforasna.net+%D8%B9%D8%A7%D9%85%D9%84+%D8%B2%D8%B1%D8%A7%D8%B9%D9%8A',freshUrl:'https://www.bing.com/search?q=site%3Aforasna.net+%D8%B9%D8%A7%D9%85%D9%84+%D9%85%D8%B2%D8%B1%D8%B9%D8%A9',s:'فرصنا'},
 ];
