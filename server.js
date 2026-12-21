@@ -370,7 +370,9 @@ function readBody(req) {
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.apk': 'application/vnd.android.package-archive' };
 function serveStatic(req, res, urlPath) {
-  let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  let rel = urlPath === '/' ? 'index.html'
+    : (urlPath === '/download' || urlPath === '/site') ? 'download.html'
+    : urlPath.replace(/^\/+/, '');
   const file = path.normalize(path.join(PUB, rel));
   if (!file.startsWith(PUB)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
