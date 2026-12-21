@@ -1333,6 +1333,21 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const comma = dataUrl.indexOf(',');
     const mime = (msg.attachment.mime || (/^data:([^;,]+)/.exec(dataUrl.slice(0, comma)) || [])[1] || 'application/octet-stream');
     const buf = Buffer.from(dataUrl.slice(comma + 1), 'base64');
+    // ⬇️ حفظ المرفق: ?download=1 يرجّعه attachment باسم ملف سليم (وفي الـAPK بيتلقط بـDownloadManager)
+    const extByMime = { 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/heif':'heif','image/bmp':'bmp',
+      'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','video/3gpp':'3gp','video/x-m4v':'m4v','video/mpeg':'mpeg','video/x-matroska':'mkv',
+      'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/x-m4a':'m4a','audio/aac':'aac','audio/3gpp':'3gp' };
+    let fname = String(msg.attachment.name || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim().slice(0, 100);
+    const ext = extByMime[mime] || 'bin';
+    if (!fname) fname = 'zar3a-' + msg.attachment.kind + '-' + msg.id + '.' + ext;
+    else if (!/\.[a-z0-9]{2,5}$/i.test(fname)) fname += '.' + ext;
+    const disposition = (url.searchParams.get('download') === '1' ? 'attachment' : 'inline') +
+      "; filename*=UTF-8''" + encodeURIComponent(fname);
+    if (url.searchParams.get('download') === '1') {
+      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes',
+        'Content-Disposition': disposition, 'Cache-Control': 'private, no-store' });
+      return res.end(buf);
+    }
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (range && (range[1] || range[2])) {
       let start = range[1] ? parseInt(range[1], 10) : 0;
@@ -1341,10 +1356,10 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       end = Math.min(end, buf.length - 1);
       if (start > end || start >= buf.length) { res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length }); return res.end(); }
       res.writeHead(206, { 'Content-Type': mime, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes',
-        'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.length, 'Cache-Control': 'private, max-age=86400' });
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.length, 'Content-Disposition': disposition, 'Cache-Control': 'private, max-age=86400' });
       return res.end(buf.subarray(start, end + 1));
     }
-    res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400' });
+    res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Content-Disposition': disposition, 'Cache-Control': 'private, max-age=86400' });
     return res.end(buf);
   }
 
