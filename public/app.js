@@ -51,6 +51,76 @@ async function zar3aCameraPick(fallbackInput, onFile, onError) {
 }
 
 
+
+// ---------- ⬇️ حفظ الصور والفيديو والفويس ----------
+function mediaFileName(kind, name, mime) {
+  const exts = { 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif',
+    'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov',
+    'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav' };
+  let n = String(name || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim();
+  if (!n) n = 'zar3a-' + (kind || 'media') + '-' + Date.now();
+  if (!/\.[a-z0-9]{2,5}$/i.test(n)) n += '.' + (exts[mime] || (kind === 'video' ? 'mp4' : kind === 'audio' ? 'webm' : 'jpg'));
+  return n;
+}
+async function saveMedia(m) {
+  // m: {kind, url, dataUrl, name, mime}
+  const fname = mediaFileName(m.kind, m.name, m.mime);
+  try {
+    // جسر أصلي في الـAPK لو متاح في نسخة جاية
+    if (window.Zar3aNative && typeof Zar3aNative.downloadFile === 'function' && m.url) {
+      Zar3aNative.downloadFile(new URL(m.url + (m.url.includes('?') ? '&' : '?') + 'download=1', location.href).href, fname);
+      return;
+    }
+    if (m.dataUrl) {
+      const blob = await (await fetch(m.dataUrl)).blob();
+      const file = new File([blob], fname, { type: blob.type || m.mime || 'application/octet-stream' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: fname }); return;
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      return;
+    }
+    // رابط السيرفر: ?download=1 بيرجع attachment، وفي تطبيق أندرويد بيتلقط بـDownloadManager وينزل في التنزيلات
+    const a = document.createElement('a');
+    a.href = m.url + (m.url.includes('?') ? '&' : '?') + 'download=1';
+    a.download = fname; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (e) {
+    if (e && e.name === 'AbortError') return; // المستخدم لغى المشاركة
+    alert('مش قادر أحفظ الملف دلوقتي، اتأكد من النت وجرّب تاني ⬇️');
+  }
+}
+function openMediaViewer(m) {
+  document.getElementById('media-viewer')?.remove();
+  const src = esc(m.url || m.dataUrl || '');
+  const body = m.kind === 'video'
+    ? `<video src="${src}" controls autoplay playsinline style="max-width:100%;max-height:74vh;border-radius:14px;background:#000"></video>`
+    : m.kind === 'audio'
+    ? `<div style="font-size:4rem">🎤</div><audio src="${src}" controls autoplay style="width:min(92vw,420px)"></audio>`
+    : `<img src="${src}" alt="صورة" style="max-width:100%;max-height:74vh;border-radius:14px;object-fit:contain">`;
+  const ov = document.createElement('div');
+  ov.id = 'media-viewer'; ov.className = 'profile-overlay'; ov.style.zIndex = 90;
+  ov.innerHTML = `<div class="profile-card" style="max-width:640px">
+    <button class="profile-x" aria-label="إغلاق">✕</button>
+    <div style="margin:8px 0">${body}</div>
+    ${m.name ? `<div class="muted" dir="auto">${esc(m.name)}</div>` : ''}
+    <div class="flex" style="margin-top:12px;justify-content:center">
+      <button class="btn gold" id="mv-save" style="margin:0">⬇️ حفظ</button>
+      <button class="btn ghost" id="mv-close" style="margin:0">إغلاق</button>
+    </div>
+    <p class="muted" style="margin-top:8px">${IN_APP ? 'هيتحفظ في تنزيلات الموبايل 📲' : 'هيتنزل على جهازك على طول ⬇️'}</p>
+  </div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.onclick = e => { if (e.target === ov) close(); };
+  ov.querySelector('.profile-x').onclick = close;
+  ov.querySelector('#mv-close').onclick = close;
+  ov.querySelector('#mv-save').onclick = () => saveMedia(m);
+}
+
 async function api(path, opts = {}) {
   let r;
   try {
@@ -1033,6 +1103,17 @@ SECTIONS.houka = function () {
     const d = document.createElement('div');
     d.className = 'msg ' + (mine ? 'me' : 'them');
     d.style.whiteSpace = 'pre-wrap'; d.textContent = text;
+    // صور في رد حوكا: تتعرض وتتداس للتكبير والحفظ ⬇️
+    (String(text).match(/https?:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s)]*)?/gi) || []).slice(0, 4).forEach(u => {
+      const img = document.createElement('img');
+      img.className = 'chat-img'; img.src = u; img.alt = 'صورة من حوكا'; img.loading = 'lazy';
+      img.style.cursor = 'pointer'; img.title = 'دوس للتكبير والحفظ';
+      img.onclick = () => openMediaViewer({ kind: 'image', url: u, name: '' });
+      const sv = document.createElement('button');
+      sv.className = 'react-btn'; sv.textContent = '⬇️ حفظ الصورة';
+      sv.onclick = () => saveMedia({ kind: 'image', url: u, name: '' });
+      d.appendChild(img); d.appendChild(sv);
+    });
     msgs.appendChild(d); d.scrollIntoView({ behavior: 'smooth' });
     return d;
   };
@@ -1562,7 +1643,7 @@ SECTIONS.friends = async function (opts) {
       <input type="file" id="ch-file-cam" accept="image/*" capture="environment" hidden>
       <input type="file" id="ch-file-img" accept="image/*" hidden>
       <input type="file" id="ch-file-vid" accept="video/*" hidden>
-      <p class="muted" style="margin-top:6px">ابعت صورة أو فيديو أو فويس بأي حجم يعجبك 📷🎥🎤 — الملفات الكبيرة هتاخد وقت ونت على قد حجمها، وحد الأمان الوحيد ٥٠٠ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف، ودوس مطولًا على أي رسالة (أو 🗑️) عشان تحذفها لديك أو لدى الجميع.</p>
+      <p class="muted" style="margin-top:6px">ابعت صورة أو فيديو أو فويس بأي حجم يعجبك 📷🎥🎤 — الملفات الكبيرة هتاخد وقت ونت على قد حجمها، وحد الأمان الوحيد ٥٠٠ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف، ودوس على الصورة تكبر وتحفظها ⬇️، ودوس مطولًا على أي رسالة عشان تحفظها أو تحذفها لديك أو لدى الجميع.</p>
       </div>`;
     bindProfileLinks($('#fr-chat'));
     api('/api/users/' + encodeURIComponent(username) + '/profile').then(d => {
@@ -1572,9 +1653,9 @@ SECTIONS.friends = async function (opts) {
     const fmtTime = at => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
     const msgHtml = m => {
       const a = m.attachment;
-      const att = !a ? '' : a.kind === 'image' ? `<img class="chat-img" src="${esc(a.url || a.dataUrl)}" alt="صورة" loading="lazy">`
-        : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.url || a.dataUrl)}" controls preload="metadata" playsinline></video>`
-        : `<audio class="chat-audio" src="${esc(a.url || a.dataUrl)}" controls preload="metadata"></audio>`;
+      const att = !a ? '' : a.kind === 'image' ? `<img class="chat-img" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" alt="صورة — دوس للتكبير والحفظ" title="دوس للتكبير والحفظ" loading="lazy" style="cursor:pointer">`
+        : a.kind === 'video' ? `<video class="chat-video" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" controls preload="metadata" playsinline></video>`
+        : `<audio class="chat-audio" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" controls preload="metadata"></audio>`;
       const receipt = m.mine
         ? (m.seenAt ? ` • ✓✓ اتشافت ${fmtTime(m.seenAt)}` : ' • ✓ اتبعتت') : '';
       if (m.deleted) return `<div class="msg ${m.mine ? 'me' : 'them'} deleted" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">
@@ -1584,6 +1665,7 @@ SECTIONS.friends = async function (opts) {
       return `<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${att}${m.text ? `<div>${esc(m.text)}</div>` : ''}
         <div class="msg-meta">${fmtTime(m.at)}${receipt}
           <button class="react-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف">❤️${m.loveCount ? ' ' + m.loveCount : ''}</button>
+          ${a ? `<button class="react-btn" data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : 'الصورة'}">⬇️ حفظ</button>` : ''}
           <button class="react-btn" data-del="${esc(m.id)}" title="حذف الرسالة">🗑️</button>
         </div></div>`;
     };
@@ -1597,6 +1679,14 @@ SECTIONS.friends = async function (opts) {
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
         lastSig = sig;
         box.innerHTML = d.messages.map(msgHtml).join('') || '<div class="muted">ابدأ الكلام 👋</div>';
+        const attById = {};
+        d.messages.forEach(m => { if (m.attachment) attById[m.id] = m.attachment; });
+        box.querySelectorAll('[data-save]').forEach(b => b.onclick = e => {
+          e.stopPropagation(); const a = attById[b.dataset.save]; if (a) saveMedia(a);
+        });
+        box.querySelectorAll('img[data-media]').forEach(el => el.onclick = () => {
+          const a = attById[el.dataset.media]; if (a) openMediaViewer(a);
+        });
         box.querySelectorAll('[data-react]').forEach(b => b.onclick = async () => {
           try { await api('/api/chat/react', { method: 'POST', body: { username, msgId: b.dataset.react } }); load(true); }
           catch (e) { err(e.message); }
@@ -1612,10 +1702,14 @@ SECTIONS.friends = async function (opts) {
         };
         const showDelOptions = (msgId, mine) => {
           const sh = $('#ch-del-sheet'); if (!sh) return;
-          sh.innerHTML = `<div class="del-sheet"><b>🗑️ حذف الرسالة</b>
-            <button class="btn ghost small" data-del-me>حذف لديّ</button>
+          const att = attById[msgId];
+          sh.innerHTML = `<div class="del-sheet"><b>خيارات الرسالة</b>
+            ${att ? '<button class="btn gold small" data-save-media>⬇️ حفظ</button>' : ''}
+            <button class="btn ghost small" data-del-me>🗑️ حذف لديّ</button>
             ${mine ? '<button class="btn small" data-del-all>حذف لدى الجميع</button>' : ''}
             <button class="btn ghost small" data-del-cancel>إلغاء</button></div>`;
+          const sv = sh.querySelector('[data-save-media]');
+          if (sv) sv.onclick = () => { sh.innerHTML = ''; saveMedia(att); };
           sh.querySelector('[data-del-me]').onclick = () => doDelete(msgId, 'me');
           const all = sh.querySelector('[data-del-all]');
           if (all) all.onclick = () => doDelete(msgId, 'everyone');
@@ -1630,7 +1724,7 @@ SECTIONS.friends = async function (opts) {
         box.querySelectorAll('[data-msg]').forEach(el => {
           let pressTimer = null;
           el.addEventListener('pointerdown', e => {
-            if (e.target.closest('button,video,audio')) return;
+            if (e.target.closest('button')) return;
             pressTimer = setTimeout(() => showDelOptions(el.dataset.msg, el.dataset.mine === '1'), 550);
           });
           ['pointerup','pointerleave','pointercancel'].forEach(ev =>
@@ -2091,7 +2185,8 @@ SECTIONS.diagnose = async function () {
       <button type="button" class="btn gold" id="dg-cam-btn" style="margin:0">📷 صوّر بالكاميرا</button><input id="dg-cam" type="file" accept="image/*" capture="environment" hidden>
       <label class="btn ghost" style="text-align:center;margin:0">🖼️ من المعرض<input id="dg-gal" type="file" accept="image/*" hidden></label>
     </div>
-    <img id="dg-img" class="diag-img" style="display:none" alt="صورة المحصول">
+    <img id="dg-img" class="diag-img" style="display:none;cursor:pointer" alt="صورة المحصول" title="دوس للتكبير والحفظ">
+    <button type="button" class="btn ghost small" id="dg-save" style="display:none;margin-top:8px">⬇️ حفظ الصورة</button>
     <label>المحصول (لو عارفه)</label><input id="dg-crop" placeholder="مثال: بطاطس">
     <label>نوع التربة</label>
     <select id="dg-soil"><option value="">اختر…</option><option>رملية</option><option>طينية</option><option>طميية</option><option>مش عارف</option></select>
@@ -2117,11 +2212,14 @@ SECTIONS.diagnose = async function () {
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       imageData = c.toDataURL('image/jpeg', 0.75);
       const el = $('#dg-img'); el.src = imageData; el.style.display = 'block';
+      const sv = $('#dg-save'); if (sv) sv.style.display = 'inline-block';
       URL.revokeObjectURL(img.src);
     };
     img.onerror = () => alert('مش قادر أقرأ الصورة دي، جرّب صورة تانية');
     img.src = URL.createObjectURL(f);
   };
+  $('#dg-img').onclick = () => { if (imageData) openMediaViewer({ kind: 'image', dataUrl: imageData, name: 'zar3a-diagnosis.jpg', mime: 'image/jpeg' }); };
+  $('#dg-save').onclick = () => { if (imageData) saveMedia({ kind: 'image', dataUrl: imageData, name: 'zar3a-diagnosis.jpg', mime: 'image/jpeg' }); };
   $('#dg-cam').onchange = e => onFile(e.target.files[0]);
   $('#dg-cam-btn').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => alert(msg));
   $('#dg-gal').onchange = e => onFile(e.target.files[0]);
@@ -2410,7 +2508,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=26').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=27').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
