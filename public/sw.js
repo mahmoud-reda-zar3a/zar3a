@@ -1,6 +1,6 @@
 // زرعة service worker v15: network-first for HTML/JS so updates reach phones immediately.
-const CACHE = 'zar3a-v35';
-const SHELL = ['/', '/index.html', '/app.js?v=35', '/data.js?v=35', '/manifest.json?v=35', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'zar3a-v36';
+const SHELL = ['/', '/index.html', '/app.js?v=36', '/data.js?v=36', '/manifest.json?v=36', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });
@@ -14,14 +14,14 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.origin !== location.origin) return;
   const fresh = e.request.mode === 'navigate' || /\.(html|js|css|json)$/.test(url.pathname);
   if (fresh) {
-    e.respondWith(fetch(e.request).then(r => {
+    e.respondWith(fetch(e.request, { cache: 'no-store' }).then(r => {
       const copy = r.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy));
       return r;
     }).catch(() => caches.match(e.request).then(hit => hit || caches.match('/index.html'))));
     return;
   }
-  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {
+  e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request, { cache: 'no-store' }).then(r => {
     const copy = r.clone();
     caches.open(CACHE).then(c => c.put(e.request, copy));
     return r;
