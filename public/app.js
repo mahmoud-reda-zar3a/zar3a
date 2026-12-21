@@ -1119,7 +1119,7 @@ SECTIONS.jobs = function () {
 let houkaHistory = [];
 SECTIONS.houka = function () {
   section(`<div class="card"><h2>🤖 حوكا AI</h2>
-    <p class="muted">أنا حوكا، مساعدك الزراعي والعام. فكرني بأي حاجة، احسب معايا، أو اسألني عن محصولك. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
+    <p class="muted">أهلاً يا هندسة، أنا حوكا، مساعدك الزراعي والعام. فكرني بأي حاجة، احسب معايا، أو اسألني عن محصولك. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲</p>
     <div id="h-msgs" style="margin-top:10px"></div>
     <div class="flex" style="margin-top:10px">
       <input id="h-in" placeholder="اكتب سؤالك يا بشمهندس…" style="flex:3">
@@ -2220,6 +2220,7 @@ SECTIONS.diagnose = async function () {
     </div>
     <img id="dg-img" class="diag-img" style="display:none;cursor:pointer" alt="صورة المحصول" title="دوس للتكبير والحفظ">
     <button type="button" class="save-btn" id="dg-save" style="display:none;margin-top:8px;padding:8px 18px">${icon('download','sm')}<span>حفظ الصورة</span></button>
+    <div id="dg-quality" class="card" style="display:none;margin-top:10px;border:2px solid #d9a228;background:#fff8e6"></div>
     <label>المحصول (لو عارفه)</label><input id="dg-crop" placeholder="مثال: بطاطس">
     <label>نوع التربة</label>
     <select id="dg-soil"><option value="">اختر…</option><option>رملية</option><option>طينية</option><option>طميية</option><option>مش عارف</option></select>
@@ -2234,11 +2235,46 @@ SECTIONS.diagnose = async function () {
     <div style="height:12px"></div><button class="btn" id="dg-go">شخّص الصورة 🌱</button>
     <div id="dg-out"></div></div>
     <div id="dg-history"></div>`);
-  let imageData = '';
+  let imageData = '', imageQuality = null, qualityAck = false;
+  // فحص جودة الصورة قبل الإرسال: وضوح/إضاءة/أبعاد (v31)
+  const checkQuality = img => {
+    const w = 320, h = Math.max(1, Math.round(320 * img.height / img.width));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+    let px; try { px = ctx.getImageData(0, 0, w, h).data; } catch (e) { return null; }
+    const gray = new Float32Array(w * h); let sum = 0;
+    for (let i = 0; i < w * h; i++) { gray[i] = 0.299 * px[i*4] + 0.587 * px[i*4+1] + 0.114 * px[i*4+2]; sum += gray[i]; }
+    const brightness = sum / (w * h);
+    let lapSum = 0, lapSq = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, lap = 4 * gray[i] - gray[i-1] - gray[i+1] - gray[i-w] - gray[i+w];
+      lapSum += lap; lapSq += lap * lap; n++;
+    }
+    const blur = n ? (lapSq / n - (lapSum / n) * (lapSum / n)) : 0;
+    const reasons = [];
+    if (Math.max(img.width, img.height) < 500 || Math.min(img.width, img.height) < 300) reasons.push('أبعاد الصورة صغيرة، قرّب من العرض المصاب');
+    if (brightness < 45) reasons.push('الصورة مظلمة، صوّر في نور النهار');
+    if (brightness > 235) reasons.push('النور حارق الصورة، ابعد عن الشمس المباشرة والفلاش');
+    if (blur < 80) reasons.push('الصورة مهزوزة/مش مركّزة، ثبّت إيدك ودوس على الورقة للفوكس');
+    return { width: img.width, height: img.height, brightness: Math.round(brightness), blur: Math.round(blur), reasons };
+  };
+  const showQuality = () => {
+    const box = $('#dg-quality'); if (!box) return;
+    if (!imageQuality || !imageQuality.reasons.length || qualityAck) { box.style.display = 'none'; return; }
+    box.innerHTML = `<b>📸 الصورة مش واضحة، صوّرها كويس</b>
+      <p style="margin:6px 0;line-height:1.8">${imageQuality.reasons.map(esc).join(' • ')}.<br>
+      الأحسن: قرّب من العرض، نور نهار، فوكس على الورقة، صوّرها من قدام ومن ورا، وصورة للنبات كله.</p>
+      <div class="flex"><button type="button" class="btn gold" id="dg-retake" style="margin:0">صوّر تاني</button>
+      <button type="button" class="btn ghost" id="dg-continue" style="margin:0">كمّل كده</button></div>`;
+    box.style.display = 'block';
+    $('#dg-retake').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => alert(msg));
+    $('#dg-continue').onclick = () => { qualityAck = true; box.style.display = 'none'; };
+  };
   const onFile = f => {
     if (!f) return;
     const img = new Image();
     img.onload = () => {
+      imageQuality = checkQuality(img); qualityAck = false;
       const scale = Math.min(1, 800 / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
@@ -2246,6 +2282,7 @@ SECTIONS.diagnose = async function () {
       imageData = c.toDataURL('image/jpeg', 0.75);
       const el = $('#dg-img'); el.src = imageData; el.style.display = 'block';
       const sv = $('#dg-save'); if (sv) sv.style.display = 'inline-flex';
+      showQuality();
       URL.revokeObjectURL(img.src);
     };
     img.onerror = () => alert('مش قادر أقرأ الصورة دي، جرّب صورة تانية');
@@ -2267,16 +2304,24 @@ SECTIONS.diagnose = async function () {
   $('#dg-go').onclick = async () => {
     const err = $('#dg-err'); err.style.display = 'none';
     if (!imageData) { err.textContent = 'صوّر المحصول أو اختار صورة الأول يا بشمهندس 📸'; err.style.display = 'block'; return; }
+    if (imageQuality && imageQuality.reasons.length && !qualityAck) { showQuality(); $('#dg-quality').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const btn = $('#dg-go'); btn.disabled = true; btn.textContent = 'بنحلّل الصورة… 🌱';
     try {
-      const d = await api('/api/diagnose', { method: 'POST', body: { image: imageData, answers: {
+      const d = await api('/api/diagnose', { method: 'POST', body: { image: imageData, quality: imageQuality, answers: {
         crop: $('#dg-crop').value, soil: $('#dg-soil').value, irrigation: $('#dg-irr').value,
         lastIrrigation: $('#dg-lastirr').value, age: $('#dg-age').value, lastSpray: $('#dg-spray').value,
         spread: $('#dg-spread').value, notes: $('#dg-notes').value } } });
-      $('#dg-out').innerHTML = `<div class="card"><h2>🔍 نتيجة التشخيص المبدئي</h2>
-        <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
-        <p class="muted" style="margin-top:8px">${PEST_DISCLAIMER} لو الجرعة أو كمية الماء أو PHI مش مكتوبة فوق: ${PEST_UNKNOWN} اتحفظت في تشخيصاتك تحت.</p></div>`;
-      renderHistory();
+      if (d.quality === 'unclear') {
+        $('#dg-out').innerHTML = `<div class="card" style="border:2px solid #d9a228;background:#fff8e6"><h2>📸 الصورة مش واضحة، صوّرها كويس</h2>
+          <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
+          <button type="button" class="btn gold" id="dg-retake2">صوّر تاني</button></div>`;
+        $('#dg-retake2').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => alert(msg));
+      } else {
+        $('#dg-out').innerHTML = `<div class="card"><h2>🔍 نتيجة التشخيص المبدئي</h2>
+          <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
+          <p class="muted" style="margin-top:8px">${PEST_DISCLAIMER} لو الجرعة أو كمية الماء أو PHI مش مكتوبة فوق: ${PEST_UNKNOWN} اتحفظت في تشخيصاتك تحت.</p></div>`;
+        renderHistory();
+      }
     } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
     btn.disabled = false; btn.textContent = 'شخّص الصورة 🌱';
   };
@@ -2541,7 +2586,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=30').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=32').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
