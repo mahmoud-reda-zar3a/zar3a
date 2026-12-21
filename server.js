@@ -15,7 +15,7 @@ const PUB = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
-let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], secret: null };
+let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], notifications: [], reminders: [], secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
 
@@ -76,6 +76,8 @@ function init() {
     } else {
       try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* fresh */ }
     }
+    for (const k of ['users','plans','reports','notes','friends','chats','notifications','reminders']) if (!Array.isArray(db[k])) db[k] = [];
+    if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
     if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
   })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
   return initPromise;
@@ -121,8 +123,114 @@ function setSession(res, user) {
   const token = sign({ uid: user.id, exp: Date.now() + 30 * 24 * 3600 * 1000 });
   res.setHeader('Set-Cookie', 'zr3a=' + encodeURIComponent(token) + '; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax');
 }
-const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, bio: u.bio || '' });
+const isOwner = u => db.users.length && db.users[0].id === u.id;
+const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, bio: u.bio || '',
+  photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
+  lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', isOwner: isOwner(u),
+  hasRecovery: !!u.recoveryHash, created: u.created || null });
+const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
+  reports: db.reports.filter(x => x.owner === u.id).length,
+  notes: db.notes.filter(x => x.owner === u.id).length,
+  friends: db.friends.filter(f => f.status === 'accepted' && (f.a === u.id || f.b === u.id)).length });
 const uid = () => crypto.randomBytes(8).toString('hex');
+
+// ---------- notifications ----------
+const cairoParts = (d = new Date()) => {
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false, weekday:'short' });
+  const o = {}; for (const x of f.formatToParts(d)) o[x.type] = x.value;
+  return { date: `${o.year}-${o.month}-${o.day}`, hour: (+o.hour) % 24, minute: +o.minute, weekday: o.weekday };
+};
+const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
+function notify(userId, key, icon, title, body, target) {
+  if (db.notifications.some(n => n.user === userId && n.key === key)) return false;
+  db.notifications.push({ id: uid(), user: userId, key, icon, title, body, target: target || 'home', read: false, at: Date.now() });
+  return true;
+}
+async function fetchJson(url, ms = 4500) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
+const AZKAR_NEED = { morning: [1,1,1,3,3,100,10,1], evening: [1,1,3,3,3,100,7] };
+async function generateNotifications(me) {
+  const now = cairoParts(), today = now.date, tomorrow = addDaysISO(today, 1);
+  let changed = false;
+  const add = (...a) => { if (notify(me.id, ...a)) changed = true; };
+  const lat = (typeof me.lat === 'number') ? me.lat : 31.106, lon = (typeof me.lon === 'number') ? me.lon : 30.309;
+  const place = me.locLabel || 'أبو حمص';
+  // weather tomorrow (once/day)
+  if (!db.notifications.some(n => n.user === me.id && n.key === 'weather-' + today)) {
+    try {
+      const d = await fetchJson(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&timezone=Africa%2FCairo&forecast_days=2`);
+      const i = d.daily.time.indexOf(tomorrow);
+      if (i >= 0) {
+        const mx = Math.round(d.daily.temperature_2m_max[i]), mn = Math.round(d.daily.temperature_2m_min[i]);
+        const rain = d.daily.precipitation_sum[i] || 0, wind = Math.round((d.daily.wind_speed_10m_max || [])[i] || 0);
+        const tips = [];
+        if (mn <= 5) tips.push('⚠️ صقيع محتمل: غطِّ الشتلات الحساسة واروِ قبل الفجر إن أمكن.');
+        if (mx >= 38) tips.push('🔥 حر شديد: الري الصبح بدري أو آخر النهار وتجنب الرش وقت الظهيرة.');
+        if (rain >= 5) tips.push('🌧️ مطر متوقع: أجّل الرش والتسميد الورقي.');
+        if (wind >= 30) tips.push('💨 رياح قوية: أجّل رش المبيدات عشان الانجراف.');
+        add('weather-' + today, '🌤️', 'طقس بكرة في ' + place,
+          `العظمى ${mx}° والصغرى ${mn}°${rain ? '، مطر ' + rain + ' مم' : ''}${wind ? '، رياح لحد ' + wind + ' كم/س' : ''}. ` +
+          (tips.join(' ') || 'الجو مناسب للعمليات الزراعية العادية ✅'), 'home');
+      }
+    } catch (e) { /* retry on next fetch */ }
+  }
+  // prayer: most recent passed prayer today
+  try {
+    const d = await fetchJson(`https://api.aladhan.com/v1/timings/${Math.floor(Date.now()/1000)}?latitude=${lat}&longitude=${lon}&method=5`);
+    const names = { Fajr:'الفجر', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
+    const cur = now.hour * 60 + now.minute; let last = null;
+    for (const k of Object.keys(names)) {
+      const [h, m] = String(d.data.timings[k]).slice(0,5).split(':').map(Number);
+      if (h * 60 + m <= cur) last = k;
+    }
+    if (last) add(`prayer-${today}-${last}`, '🕌', 'هل صليت ' + names[last] + '؟',
+      'ربنا يتقبل منك يا بشمهندس 🤲 لو لسه، صلِّها في وقتها وافتح مواقيت الصلاة من قسم ديني.', 'deeni');
+  } catch (e) {}
+  // azkar reminders if not completed
+  const prog = db.azkar[me.id] || {};
+  const azDone = kind => prog.date === today && AZKAR_NEED[kind].every((n, i) => ((prog[kind] || {})[i] || 0) >= n);
+  if (now.hour >= 5 && now.hour < 15 && !azDone('morning'))
+    add('azkar-morning-' + today, '🌅', 'أذكار الصباح', 'لسه مخلصتش أذكار الصباح يا بشمهندس، ابدأ يومك بيها 🌿', 'deeni');
+  if (now.hour >= 15 && !azDone('evening'))
+    add('azkar-evening-' + today, '🌇', 'أذكار المساء', 'لسه مخلصتش أذكار المساء يا بشمهندس 🌿', 'deeni');
+  if (now.weekday === 'Fri')
+    add('kahf-' + today, '📖', 'جمعة مباركة', 'ما تنساش قراءة سورة الكهف والصلاة على النبي ﷺ', 'deeni');
+  // plan steps due tomorrow / today
+  for (const pl of db.plans.filter(x => x.owner === me.id))
+    for (const st of (pl.steps || [])) {
+      if (st.done) continue;
+      if (st.date === tomorrow) add(`plan-${pl.id}-${st.date}-${st.text.slice(0,30)}`, '🌱', 'خطوة بكرة في خطة ' + (pl.crop || ''),
+        st.text, 'plans');
+      else if (st.date === today) add(`plan-today-${pl.id}-${st.date}-${st.text.slice(0,30)}`, '🌱', 'خطوة النهاردة في خطة ' + (pl.crop || ''),
+        st.text, 'plans');
+    }
+  // report next visit / programme date
+  for (const r of db.reports.filter(x => x.owner === me.id)) {
+    const when = r.next === tomorrow ? 'بكرة' : r.next === today ? 'النهاردة' : null;
+    if (when) add(`report-${r.id}-${r.next}`, '📋', `زيارة ${when}: مزرعة ${r.farm || ''}`,
+      `${r.farmOwner ? 'للحاج/الأستاذ ' + r.farmOwner + ' — ' : ''}${r.rec ? 'البرنامج: ' + String(r.rec).slice(0, 160) : 'راجع تقرير الزيارة قبل ما تروح.'}`, 'reports');
+    const pd = r.programmeDate || r.programDate;
+    if (pd === tomorrow || pd === today) add(`report-prog-${r.id}-${pd}`, '🧪', `برنامج ${pd === today ? 'النهاردة' : 'بكرة'} في مزرعة ${r.farm || ''}`,
+      String(r.rec || 'راجع التقرير').slice(0, 200), 'reports');
+  }
+  // pending friend requests (incl. old ones)
+  for (const f of db.friends.filter(f => f.status === 'pending' && f.b === me.id)) {
+    const from = db.users.find(u => u.id === f.a);
+    if (from) add('friendreq-' + f.a, '👥', 'طلب صداقة جديد', `${from.name} (@${from.username}) بعتلك طلب صداقة`, 'friends');
+  }
+  // due reminders (incl. Houka)
+  for (const r of db.reminders.filter(r => r.user === me.id && !r.notified && r.at <= Date.now())) {
+    r.notified = true; changed = true;
+    add('reminder-' + r.id, '⏰', 'تذكير', r.text, r.target || 'notifications');
+  }
+  // keep last 200 per user
+  const mine = db.notifications.filter(n => n.user === me.id).sort((a,b) => b.at - a.at);
+  if (mine.length > 200) { const drop = new Set(mine.slice(200).map(n => n.id)); db.notifications = db.notifications.filter(n => !drop.has(n.id)); changed = true; }
+  if (changed) save();
+}
 
 // ---------- http helpers ----------
 function sendJson(res, code, obj) {
@@ -173,7 +281,7 @@ async function api(req, res, url) {
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => u.mobile === mobile)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
-    const user = { id: uid(), name, mobile, username, pw: hashPw(password), bio: '', created: Date.now() };
+    const user = { id: uid(), name, mobile, username, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', created: Date.now() };
     db.users.push(user); save(); setSession(res, user);
     return sendJson(res, 201, { user: pubUser(user) });
   }
@@ -190,7 +298,97 @@ async function api(req, res, url) {
     res.setHeader('Set-Cookie', 'zr3a=; HttpOnly; Path=/; Max-Age=0');
     return sendJson(res, 200, { ok: true });
   }
-  if (p === '/api/me') { if (needAuth()) return; return sendJson(res, 200, { user: pubUser(me) }); }
+  if (p === '/api/me') { if (needAuth()) return; return sendJson(res, 200, { user: pubUser(me), counts: countsFor(me) }); }
+
+  // ---------- حسابي / profile ----------
+  if (p === '/api/profile' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    if (b.name !== undefined) { const v = String(b.name).trim().slice(0, 80); if (!v) return sendJson(res, 400, { error: 'الاسم ما ينفعش يبقى فاضي' }); me.name = v; }
+    if (b.mobile !== undefined) {
+      const v = String(b.mobile).replace(/\s/g, '');
+      if (!/^01[0-9]{9}$/.test(v)) return sendJson(res, 400, { error: 'اكتب رقم موبايل مصري صحيح ١١ رقم بيبدأ بـ 01' });
+      if (db.users.some(u => u.id !== me.id && u.mobile === v)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل لحساب تاني' });
+      me.mobile = v;
+    }
+    if (b.bio !== undefined) me.bio = String(b.bio).slice(0, 500);
+    if (b.specialisation !== undefined) me.specialisation = String(b.specialisation).slice(0, 120);
+    if (b.governorate !== undefined) me.governorate = String(b.governorate).slice(0, 60);
+    if (b.photo !== undefined) {
+      const v = String(b.photo || '');
+      if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || v.length > 450000))
+        return sendJson(res, 400, { error: 'الصورة كبيرة أو صيغتها مش مدعومة، جرّب صورة أصغر' });
+      me.photo = v;
+    }
+    if (typeof b.lat === 'number' && typeof b.lon === 'number' && Math.abs(b.lat) <= 90 && Math.abs(b.lon) <= 180) {
+      me.lat = b.lat; me.lon = b.lon; me.locLabel = String(b.locLabel || '').slice(0, 60);
+    }
+    save();
+    return sendJson(res, 200, { user: pubUser(me), counts: countsFor(me) });
+  }
+  if (p === '/api/profile/password' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    if (!verifyPw(String(b.current || ''), me.pw)) return sendJson(res, 401, { error: 'كلمة السر الحالية غلط' });
+    const np = String(b.newPassword || '');
+    if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
+    me.pw = hashPw(np); save();
+    return sendJson(res, 200, { ok: true });
+  }
+  if (p === '/api/profile/recovery' && method === 'POST') {
+    if (needAuth()) return;
+    const code = String(crypto.randomInt(100000, 1000000));
+    me.recoveryHash = hashPw(code); me.recoveryAt = Date.now(); me.recoveryTries = 0; save();
+    return sendJson(res, 200, { code: code.slice(0,3) + '-' + code.slice(3) });
+  }
+  if (p === '/api/recover' && method === 'POST') {
+    const b = await readBody(req);
+    const mobile = String(b.mobile || '').replace(/\s/g, '');
+    const code = String(b.code || '').replace(/[^0-9]/g, '');
+    const user = db.users.find(u => u.mobile === mobile);
+    if (!user || !user.recoveryHash) return sendJson(res, 404, { error: 'مفيش كود استعادة للحساب ده، كلّم صاحب التطبيق' });
+    if ((user.recoveryTries || 0) >= 5) return sendJson(res, 429, { error: 'محاولات كتير غلط، استنى شوية وجرّب تاني' });
+    if (!verifyPw(code, user.recoveryHash)) { user.recoveryTries = (user.recoveryTries || 0) + 1; save(); return sendJson(res, 401, { error: 'كود الاستعادة غلط' }); }
+    const np = String(b.newPassword || '');
+    if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
+    user.pw = hashPw(np); user.recoveryHash = null; user.recoveryTries = 0; save(); setSession(res, user);
+    return sendJson(res, 200, { user: pubUser(user) });
+  }
+
+  // ---------- الإشعارات ----------
+  if (p === '/api/notifications' && method === 'GET') {
+    if (needAuth()) return;
+    await generateNotifications(me);
+    const items = db.notifications.filter(n => n.user === me.id).sort((a, b) => b.at - a.at).slice(0, 100);
+    return sendJson(res, 200, { items, unread: items.filter(n => !n.read).length });
+  }
+  if (p === '/api/notifications/read' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    for (const n of db.notifications) if (n.user === me.id && (b.all || n.id === b.id)) n.read = true;
+    save();
+    const unread = db.notifications.filter(n => n.user === me.id && !n.read).length;
+    return sendJson(res, 200, { ok: true, unread });
+  }
+  if (p === '/api/reminders') {
+    if (needAuth()) return;
+    if (method === 'GET') return sendJson(res, 200, { items: db.reminders.filter(r => r.user === me.id).sort((a,b) => a.at - b.at) });
+    if (method === 'POST') {
+      const b = await readBody(req);
+      const text = String(b.text || '').trim().slice(0, 300);
+      const at = +b.at;
+      if (!text || !at || at < Date.now() - 60000) return sendJson(res, 400, { error: 'اكتب التذكير واختار معاد جاي' });
+      const r = { id: uid(), user: me.id, text, at, notified: false, created: Date.now() };
+      db.reminders.push(r); save();
+      return sendJson(res, 201, { item: r });
+    }
+  }
+  const remMatch = /^\/api\/reminders\/([a-f0-9]+)$/.exec(p);
+  if (remMatch && method === 'DELETE') {
+    if (needAuth()) return;
+    db.reminders = db.reminders.filter(r => !(r.id === remMatch[1] && r.user === me.id)); save();
+    return sendJson(res, 200, { ok: true });
+  }
 
   // generic owned collections: plans / reports / notes
   const coll = { '/api/plans': 'plans', '/api/reports': 'reports', '/api/notes': 'notes' }[p];
@@ -235,12 +433,12 @@ async function api(req, res, url) {
     if (needAuth()) return;
     const q = (url.searchParams.get('q') || '').toLowerCase();
     const list = db.users.filter(u => u.id !== me.id && (u.username.includes(q) || u.name.toLowerCase().includes(q)))
-      .slice(0, 20).map(u => ({ username: u.username, name: u.name, bio: u.bio || '' }));
+      .slice(0, 20).map(u => ({ username: u.username, name: u.name, bio: u.bio || '', photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '' }));
     return sendJson(res, 200, { users: list });
   }
   if (p === '/api/friends' && method === 'GET') {
     if (needAuth()) return;
-    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name } : null; };
+    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, photo: u.photo || '' } : null; };
     const friends = [], incoming = [], outgoing = [];
     for (const f of db.friends) {
       if (f.status === 'accepted' && (f.a === me.id || f.b === me.id)) friends.push(Object.assign(nameOf(f.a === me.id ? f.b : f.a), { since: f.since }));
@@ -256,7 +454,9 @@ async function api(req, res, url) {
     if (!target || target.id === me.id) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
     if (db.friends.some(f => (f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id)))
       return sendJson(res, 409, { error: 'في طلب أو صداقة موجودة أصلًا' });
-    db.friends.push({ a: me.id, b: target.id, status: 'pending', since: null }); save();
+    db.friends.push({ a: me.id, b: target.id, status: 'pending', since: null });
+    notify(target.id, 'friendreq-' + me.id, '👥', 'طلب صداقة جديد', `${me.name} (@${me.username}) بعتلك طلب صداقة`, 'friends');
+    save();
     return sendJson(res, 201, { ok: true });
   }
   if (p === '/api/friends/respond' && method === 'POST') {
@@ -265,8 +465,22 @@ async function api(req, res, url) {
     const from = db.users.find(u => u.username === String(b.username || '').toLowerCase());
     const f = from && db.friends.find(x => x.a === from.id && x.b === me.id && x.status === 'pending');
     if (!f) return sendJson(res, 404, { error: 'مفيش طلب من اليوزر ده' });
-    if (b.accept) { f.status = 'accepted'; f.since = Date.now(); }
+    if (b.accept) { f.status = 'accepted'; f.since = Date.now();
+      notify(from.id, 'friendacc-' + me.id + '-' + Date.now(), '🤝', 'طلب الصداقة اتقبل', `${me.name} (@${me.username}) قبل طلب صداقتك، ابدأوا كلام 💬`, 'friends'); }
     else db.friends = db.friends.filter(x => x !== f);
+    save();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/friends/heart' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const target = db.users.find(u => u.username === String(b.username || '').toLowerCase());
+    const areFriends = target && db.friends.some(f => f.status === 'accepted' &&
+      ((f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id)));
+    if (!areFriends) return sendJson(res, 403, { error: 'القلب للأصدقاء بس' });
+    notify(target.id, 'heart-' + me.id + '-' + Date.now(), '❤️', 'قلب من صديقك',
+      `${me.name} (@${me.username}) بعتلك قلب ❤️`, 'friends');
     save();
     return sendJson(res, 200, { ok: true });
   }
@@ -287,7 +501,9 @@ async function api(req, res, url) {
       const b = await readBody(req);
       const text = String(b.text || '').trim().slice(0, 2000);
       if (!text) return sendJson(res, 400, { error: 'اكتب رسالة' });
-      db.chats.push({ from: me.id, to: other.id, text, at: Date.now() }); save();
+      db.chats.push({ from: me.id, to: other.id, text, at: Date.now() });
+      notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name, text.slice(0, 120), 'friends');
+      save();
       return sendJson(res, 201, { ok: true });
     }
   }
@@ -300,6 +516,26 @@ async function api(req, res, url) {
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text)
       .map(m => ({ role: m.role, text: String(m.text).slice(0, 4000) }));
     if (!history.length) return sendJson(res, 400, { error: 'اكتب سؤالك يا بشمهندس' });
+    const lastMsg = history[history.length - 1];
+    if (lastMsg.role === 'user' && /فك[ّ]?رني|ذكرني/.test(lastMsg.text)) {
+      const nowC = cairoParts();
+      let date = nowC.date;
+      if (/بكرة|بكره|غدا|غدًا/.test(lastMsg.text)) date = addDaysISO(date, 1);
+      const hm = /(?:الساعة|ساعة)?\s*(\d{1,2})(?::(\d{2}))?\s*(صباحا|صباحًا|الصبح|مساء|مساءً|بالليل|العصر|المغرب)?/.exec(lastMsg.text.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+      let hour = hm ? +hm[1] : 9; const minute = hm && hm[2] ? +hm[2] : 0;
+      if (hm && /مساء|بالليل|العصر|المغرب/.test(hm[3] || '') && hour < 12) hour += 12;
+      if (hour > 23) hour = 9;
+      // Cairo wall-clock -> epoch (handles Egypt DST +02/+03)
+      const guess = Date.parse(`${date}T${String(hour).padStart(2,'0')}:${String(minute).padStart(2,'0')}:00Z`);
+      const offMin = (() => { const c = cairoParts(new Date(guess)); const asUTC = Date.parse(`${c.date}T${String(c.hour).padStart(2,'0')}:${String(c.minute).padStart(2,'0')}:00Z`); return (asUTC - guess) / 60000; })();
+      let at = guess - offMin * 60000;
+      if (!/بكرة|بكره|غدا|غدًا/.test(lastMsg.text) && at <= Date.now()) at += 24 * 3600 * 1000;
+      const text = lastMsg.text.replace(/فك[ّ]?رني|ذكرني/g, '').trim() || 'تذكير من حوكا';
+      db.reminders.push({ id: uid(), user: me.id, text: text.slice(0, 300), at, notified: false, created: Date.now(), target: 'houka' });
+      save();
+      const when = new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+      return sendJson(res, 200, { reply: `تمام يا بشمهندس ✅ هفكرك ${when}، وهتلاقي التذكير في شاشة الإشعارات 🔔` });
+    }
     const system = 'أنت «حوكا AI»، مساعد ذكي داخل تطبيق «زرعة». تتكلم باللهجة المصرية البسيطة الودودة. ' +
       'تساعد المهندس الزراعي في الزراعة والاستزراع السمكي والحسابات والجداول والخطط والكتابة وأي سؤال عام. ' +
       'كن دقيقًا: لا تخترع جرعات مبيدات أبدًا (الجرعة من ملصق المنتج المسجل فقط)، والتشخيص من الوصف مبدئي. ' +
