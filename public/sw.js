@@ -1,6 +1,6 @@
-// زرعة service worker v4: network-first for HTML/JS so updates reach phones immediately.
-const CACHE = 'zar3a-v4';
-const SHELL = ['/', '/index.html', '/app.js?v=4', '/data.js?v=4', '/manifest.json?v=4', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+// زرعة service worker v5: network-first for HTML/JS so updates reach phones immediately.
+const CACHE = 'zar3a-v5';
+const SHELL = ['/', '/index.html', '/app.js?v=5', '/data.js?v=5', '/manifest.json?v=5', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });

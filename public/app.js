@@ -44,6 +44,37 @@ async function doLogout() { await api('/api/logout', { method: 'POST' }).catch((
 function paintAvatar() {
   $('#head-account').innerHTML = ME && ME.photo ? `<img src="${ME.photo}" alt="حسابي">` : '👤';
 }
+// ---------- صوت الإشعارات (WebAudio، من غير ملفات خارجية) ----------
+let audioCtx = null, lastUnread = null;
+function notifSoundOn() {
+  if (ME && ME.notifPrefs && ME.notifPrefs.sound === false) return false;
+  try { return localStorage.getItem('zr3a_notif_sound') !== '0'; } catch (e) { return true; }
+}
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') return audioCtx.resume();
+  } catch (e) {}
+  return Promise.resolve();
+}
+function playChime(kind) {
+  if (!notifSoundOn()) return;
+  unlockAudio().then(() => {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const notes = kind === 'prayer' ? [[659.25, 0], [523.25, 0.35], [659.25, 0.7]] : [[880, 0], [1174.66, 0.18]];
+    const t0 = audioCtx.currentTime + 0.02;
+    for (const [freq, off] of notes) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0 + off);
+      g.gain.exponentialRampToValueAtTime(kind === 'prayer' ? 0.18 : 0.22, t0 + off + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.45);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t0 + off); o.stop(t0 + off + 0.5);
+    }
+    if (navigator.vibrate) navigator.vibrate(kind === 'prayer' ? [120, 80, 120] : [80, 50, 80]);
+  }).catch(() => {});
+}
 async function refreshBadge() {
   if (!ME) return;
   try {
@@ -51,9 +82,16 @@ async function refreshBadge() {
     const b = $('#bell-badge');
     b.textContent = d.unread > 99 ? '99+' : d.unread;
     b.style.display = d.unread ? 'flex' : 'none';
+    if (lastUnread !== null && d.unread > lastUnread) {
+      const fresh = (d.items || []).filter(n => !n.read).slice(0, d.unread - lastUnread);
+      const prayer = fresh.some(n => /صلاة|صليت|أذان|الكهف/.test((n.title || '') + (n.body || '')));
+      playChime(prayer ? 'prayer' : 'notif');
+    }
+    lastUnread = d.unread;
   } catch (e) {}
 }
 setInterval(refreshBadge, 30000);
+document.addEventListener('pointerdown', () => unlockAudio(), { once: true });
 $('#bell').onclick = () => SECTIONS.notifications();
 $('#head-account').onclick = () => SECTIONS.account();
 $('#home-notifs').onclick = () => SECTIONS.notifications();
@@ -873,11 +911,11 @@ SECTIONS.diagnose = async function () {
     if (!f) return;
     const img = new Image();
     img.onload = () => {
-      const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+      const scale = Math.min(1, 800 / Math.max(img.width, img.height));
       const c = document.createElement('canvas');
       c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      imageData = c.toDataURL('image/jpeg', 0.82);
+      imageData = c.toDataURL('image/jpeg', 0.75);
       const el = $('#dg-img'); el.src = imageData; el.style.display = 'block';
       URL.revokeObjectURL(img.src);
     };
@@ -1009,11 +1047,16 @@ function notifPrefsUI(container) {
     <p class="muted">الإشعارات بتوصلك جوه التطبيق وعددها بيظهر على الجرس. الإشعارات والتطبيق مقفول خالص بتيجي مع النسخة المثبتة APK.</p>` +
     NOTIF_CATS.map(c => `<div class="switch-row"><span>${c[1]}<br><span class="muted">${c[2]}</span></span>
       <input type="checkbox" data-np="${c[0]}" ${prefs[c[0]] !== false ? 'checked' : ''}></div>`).join('') +
+    `<div class="switch-row"><span>🔊 صوت الإشعارات<br><span class="muted">صوت مسموع واهتزاز لما يوصلك إشعار جديد والتطبيق مفتوح، ونغمة أهدى للصلاة. الصوت والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</span></span>
+      <input type="checkbox" data-np="sound" ${prefs.sound !== false ? 'checked' : ''}></div>
+     <button class="btn ghost small" id="np-test" style="margin-top:8px">🔊 جرّب صوت الإشعار</button>` +
     '<div class="ok" id="np-ok">اتحفظت إعدادات الإشعارات ✓</div>';
+  container.querySelector('#np-test').onclick = () => { unlockAudio(); playChime('notif'); };
   container.querySelectorAll('[data-np]').forEach(c => c.onchange = async () => {
     const next = {};
     container.querySelectorAll('[data-np]').forEach(x => next[x.dataset.np] = x.checked);
     if (ME) ME.notifPrefs = next;
+    try { localStorage.setItem('zr3a_notif_sound', next.sound === false ? '0' : '1'); } catch (e) {}
     try { await api('/api/profile', { method: 'POST', body: { notifPrefs: next } }); } catch (e) {}
     const ok = container.querySelector('#np-ok'); ok.style.display = 'block';
     setTimeout(() => ok.style.display = 'none', 2000);
@@ -1030,7 +1073,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=4').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=5').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
