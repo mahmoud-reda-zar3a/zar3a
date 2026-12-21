@@ -648,21 +648,87 @@ function agriAdvice(d) {
   if (!tips.length) tips.push('✅ الجو مناسب للري والرش والعمليات الزراعية العادية.');
   return tips;
 }
-async function fetchWeather(lat, lon, label) {
+// اسم مكان الطقس لازم يبان دايمًا (مدينة/منطقة + محافظة)، مش «موقعك الحالي» بس
+const cleanPlacePart = v => String(v || '').replace(/[📍🌤️]/g, '').replace(/\s+/g, ' ').trim();
+const isGenericPlace = v => !cleanPlacePart(v) || /^(موقعك الحالي|موقعي|الموقع الحالي|current location)$/i.test(cleanPlacePart(v));
+function formatPlace(parts) {
+  const out = [];
+  for (const part of parts || []) {
+    const v = cleanPlacePart(part);
+    if (!v || isGenericPlace(v)) continue;
+    const norm = v.replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+    if (out.some(x => x.replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي') === norm)) continue;
+    // «محافظة البحيرة» و«البحيرة» نفس الحاجة، ما نكررهاش
+    if (out.some(x => norm.replace(/^محافظه\s+/, '') === x.replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^محافظه\s+/, ''))) continue;
+    out.push(v);
+  }
+  return out.slice(0, 3).join('، ');
+}
+async function reverseGeocodePlace(lat, lon, current) {
+  const key = 'zr3a_place_' + Number(lat).toFixed(3) + '_' + Number(lon).toFixed(3);
+  try { const cached = localStorage.getItem(key); if (cached) return cached; } catch (e) {}
+  const timedFetch = async url => {
+    const c = new AbortController(); const t = setTimeout(() => c.abort(), 4500);
+    try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+    finally { clearTimeout(t); }
+  };
+  let place = '';
+  // Nominatim/OpenStreetMap بالعربي أولًا، وبيشتغل للموقع الحالي والمحفوظ
+  try {
+    const d = await timedFetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' +
+      encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lon) + '&zoom=12&addressdetails=1&accept-language=ar');
+    const a = d.address || {};
+    place = formatPlace([a.suburb || a.neighbourhood || a.village || a.town || a.city || a.municipality,
+      a.city || a.town || a.county || a.state_district, a.state]);
+  } catch (e) {}
+  // BigDataCloud المجاني بديل للموقع الحالي من جهاز المستخدم نفسه (حسب شروطه)
+  if (!place && current) try {
+    const d = await timedFetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' +
+      encodeURIComponent(lat) + '&longitude=' + encodeURIComponent(lon) + '&localityLanguage=ar');
+    place = formatPlace([d.locality, d.city, d.principalSubdivision]);
+  } catch (e) {}
+  if (place) try { localStorage.setItem(key, place); } catch (e) {}
+  return place;
+}
+async function resolveWeatherLabel(lat, lon, label, current) {
+  const clean = cleanPlacePart(label);
+  if (clean === 'أبو حمص') return 'أبو حمص، البحيرة';
+  // لو الاسم ناقص (عام أو مدينة من غير محافظة) نكمّله من الإحداثيات
+  if (isGenericPlace(clean) || !clean.includes('،')) {
+    const found = await reverseGeocodePlace(lat, lon, current).catch(() => '');
+    if (found) {
+      if (isGenericPlace(clean)) return found;
+      const first = cleanPlacePart(clean.split('،')[0]);
+      const norm = v => v.replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+      if (norm(found).includes(norm(first))) return found;
+      const gov = found.split('،').map(cleanPlacePart).filter(Boolean).pop();
+      if (gov && norm(gov) !== norm(first)) return formatPlace([clean, gov]);
+    }
+  }
+  return isGenericPlace(clean) ? 'أبو حمص، البحيرة' : clean;
+}
+async function fetchWeather(lat, lon, label, opts) {
   $('#weather-body').textContent = 'بنجيب الطقس…';
   try {
     const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&current=temperature_2m,relative_humidity_2m,weather_code&timezone=auto&forecast_days=7`;
-    const d = await (await fetch(u)).json();
+    const [d, place] = await Promise.all([
+      fetch(u).then(r => r.json()),
+      resolveWeatherLabel(lat, lon, label, !!(opts && opts.current))
+    ]);
     const days = d.daily.time.map((t, i) => {
       const name = new Intl.DateTimeFormat('ar-EG', { weekday: 'short' }).format(new Date(t + 'T12:00'));
       return `<div class="day">${name}<b>${Math.round(d.daily.temperature_2m_max[i])}°/${Math.round(d.daily.temperature_2m_min[i])}°</b>${(WMO[d.daily.weather_code[i]] || '').split(' ').pop()}<br>${d.daily.precipitation_sum[i] > 0 ? d.daily.precipitation_sum[i] + 'مم' : ''}</div>`;
     }).join('');
+    const locEl = $('#weather-location');
+    if (locEl) locEl.textContent = '📍 موقعك: ' + place;
     $('#weather-body').innerHTML =
-      `<b>${esc(label)}</b> — دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%` +
+      `<div style="font-weight:700;color:var(--green);margin-bottom:4px">📍 موقعك: ${esc(place)}</div>` +
+      `<b>${esc(place)}</b> — دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%` +
       `<div style="margin:12px 0">${days}</div>` +
       agriAdvice(d.daily).map(t => `<div>${t}</div>`).join('');
-    localStorage.setItem('zr3a_loc', JSON.stringify({ lat, lon, label }));
-    if (ME) api('/api/profile', { method: 'POST', body: { lat, lon, locLabel: label } }).catch(() => {});
+    localStorage.setItem('zr3a_loc', JSON.stringify({ lat, lon, label: place }));
+    if (ME) { ME.lat = lat; ME.lon = lon; ME.locLabel = place;
+      api('/api/profile', { method: 'POST', body: { lat, lon, locLabel: place } }).catch(() => {}); }
   } catch (e) { $('#weather-body').textContent = 'مش قادر أجيب الطقس دلوقتي، اتأكد من النت وجرّب تاني.'; }
 }
 async function weatherByCity(city) {
@@ -671,12 +737,16 @@ async function weatherByCity(city) {
     const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=1&language=ar')).json();
     if (!g.results || !g.results.length) { $('#weather-body').textContent = 'مش لاقي المدينة دي، جرّب اسم تاني أو استخدم موقعك.'; return; }
     const r = g.results[0];
-    fetchWeather(r.latitude, r.longitude, r.name);
+    const place = formatPlace([r.name, r.admin1, r.country_code && r.country_code !== 'EG' ? r.country : '']);
+    fetchWeather(r.latitude, r.longitude, place || r.name);
   } catch (e) { $('#weather-body').textContent = 'حصلت مشكلة، جرّب تاني.'; }
 }
 function loadWeatherSaved() {
-  try { const l = JSON.parse(localStorage.getItem('zr3a_loc')); if (l) return fetchWeather(l.lat, l.lon, l.label); } catch (e) {}
-  weatherByCity('أبو حمص');
+  try { const l = JSON.parse(localStorage.getItem('zr3a_loc'));
+    if (l && typeof l.lat === 'number' && typeof l.lon === 'number') return fetchWeather(l.lat, l.lon, l.label); } catch (e) {}
+  if (ME && typeof ME.lat === 'number' && typeof ME.lon === 'number')
+    return fetchWeather(ME.lat, ME.lon, ME.locLabel);
+  fetchWeather(31.106, 30.309, 'أبو حمص، البحيرة');
 }
 $('#city-go').onclick = () => { const c = $('#city').value.trim(); if (c) weatherByCity(c); };
 $('#gps-go').onclick = async () => {
@@ -688,7 +758,7 @@ $('#gps-go').onclick = async () => {
   if (!navigator.geolocation) return askCityOrRetry('تحديد الموقع مش متاح هنا', 'المتصفح ده مش بيدعم تحديد الموقع، بس تقدر تكتب مدينتك يدويًا.');
   $('#weather-body').textContent = 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.';
   navigator.geolocation.getCurrentPosition(
-    p => fetchWeather(p.coords.latitude, p.coords.longitude, 'موقعك الحالي 📍'),
+    p => fetchWeather(p.coords.latitude, p.coords.longitude, '', { current: true }),
     () => askCityOrRetry('مش قادر أحدد موقعك', 'غالبًا إذن الموقع مقفول عن زرعة. فعّله بالخطوات دي، أو اكتب مدينتك يدويًا.'),
     { timeout: 10000 });
 };
@@ -3289,7 +3359,7 @@ function notifPrefsUI(container) {
   } catch (e) { show('auth'); }
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '42' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '43' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -3301,7 +3371,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=42', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=43', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
