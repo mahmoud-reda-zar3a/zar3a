@@ -274,14 +274,42 @@ function serveStatic(req, res, urlPath) {
 }
 
 
-// ---------- Gemini (free tier) with model fallback ----------
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+// ---------- AI providers (Groq primary, Gemini fallback; free tiers) ----------
+const GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash'];
+const GROQ_CHAT_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+const GROQ_VISION_MODELS = ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'];
+function aiErr(provider, status, code) {
+  const e = new Error(provider + ' failed ' + (status || 'network'));
+  e.provider = provider; e.status = status || 0; if (code) e.code = code; return e;
+}
+async function callGroq(messages, maxTokens, vision) {
+  const key = process.env.GROQ_API_KEY;
+  if (!key) throw aiErr('Groq', 0, 'NO_KEY');
+  const envModel = vision ? process.env.GROQ_VISION_MODEL : process.env.GROQ_MODEL;
+  const models = [...new Set([envModel, ...(vision ? GROQ_VISION_MODELS : GROQ_CHAT_MODELS)].filter(Boolean))];
+  let last = null;
+  for (const model of models) {
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: maxTokens || 1200 })
+      });
+      if (!r.ok) { console.error('groq', model, r.status); last = aiErr('Groq', r.status, r.status === 429 ? 'RATE' : null); continue; }
+      const d = await r.json();
+      const text = d.choices && d.choices[0] && d.choices[0].message && String(d.choices[0].message.content || '').trim();
+      if (text) { console.log('ai ok Groq', model); return text; }
+      console.error('groq empty', model); last = aiErr('Groq', r.status);
+    } catch (e) { console.error('groq fetch', model, e.message); last = aiErr('Groq', 0); }
+  }
+  throw last || aiErr('Groq', 0);
+}
 async function callGemini(parts, system, maxTokens) {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) { const e = new Error('no-key'); e.code = 'NO_KEY'; throw e; }
-  const models = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL, ...GEMINI_MODELS] : GEMINI_MODELS;
-  let lastStatus = 0;
-  for (const model of [...new Set(models)]) {
+  if (!key) throw aiErr('Gemini', 0, 'NO_KEY');
+  const models = [...new Set([process.env.GEMINI_MODEL, ...GEMINI_MODELS].filter(Boolean))];
+  let last = null;
+  for (const model of models) {
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'POST',
@@ -292,26 +320,62 @@ async function callGemini(parts, system, maxTokens) {
           generationConfig: { temperature: 0.6, maxOutputTokens: maxTokens || 1200 }
         })
       });
-      lastStatus = r.status;
-      if (r.status === 429) { const e = new Error('gemini 429'); e.code = 'RATE'; e.status = 429; throw e; }
-      if (!r.ok) { console.error('gemini', model, r.status); continue; }
+      if (!r.ok) { console.error('gemini', model, r.status); last = aiErr('Gemini', r.status, r.status === 429 ? 'RATE' : null); continue; }
       const d = await r.json();
       const text = d.candidates && d.candidates[0] && d.candidates[0].content &&
         d.candidates[0].content.parts.map(x => x.text || '').join('').trim();
-      if (text) return text;
+      if (text) { console.log('ai ok Gemini', model); return text; }
       console.error('gemini empty', model, JSON.stringify(d.promptFeedback || {}).slice(0, 200));
-    } catch (e) {
-      if (e.code === 'RATE') throw e;
-      console.error('gemini fetch', model, e.message);
-    }
+      last = aiErr('Gemini', r.status);
+    } catch (e) { console.error('gemini fetch', model, e.message); last = aiErr('Gemini', 0); }
   }
-  const e = new Error('gemini failed ' + lastStatus); e.status = lastStatus; throw e;
+  throw last || aiErr('Gemini', 0);
 }
-function geminiErrorReply(res, e, what) {
+// Unified chat: Groq first (if key), Gemini fallback (if key)
+async function callAI(system, history, maxTokens) {
+  const errors = [];
+  if (process.env.GROQ_API_KEY) {
+    try {
+      return await callGroq([{ role: 'system', content: system }]
+        .concat(history.map(m => ({ role: m.role, content: m.text }))), maxTokens, false);
+    } catch (e) { console.error('ai groq->gemini fallback', e.provider, e.status); errors.push(e); }
+  }
+  if (process.env.GEMINI_API_KEY) {
+    const convo = history.map(m => (m.role === 'assistant' ? 'حوكا: ' : 'المستخدم: ') + m.text).join('\n');
+    try { return await callGemini([{ text: convo + '\nحوكا:' }], system, maxTokens); }
+    catch (e) { errors.push(e); }
+  }
+  if (!errors.length) throw aiErr('AI', 0, 'NO_KEY');
+  throw errors[errors.length - 1];
+}
+// Unified vision: Groq vision first (if key), Gemini fallback (if key)
+async function callVision(system, text, mime, data, maxTokens) {
+  const errors = [];
+  if (process.env.GROQ_API_KEY) {
+    try {
+      return await callGroq([
+        { role: 'system', content: system },
+        { role: 'user', content: [
+          { type: 'text', text },
+          { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + data } }
+        ] }
+      ], maxTokens, true);
+    } catch (e) { console.error('vision groq->gemini fallback', e.provider, e.status); errors.push(e); }
+  }
+  if (process.env.GEMINI_API_KEY) {
+    try { return await callGemini([{ text }, { inline_data: { mime_type: mime, data } }], system, maxTokens); }
+    catch (e) { errors.push(e); }
+  }
+  if (!errors.length) throw aiErr('AI', 0, 'NO_KEY');
+  throw errors[errors.length - 1];
+}
+function aiErrorReply(res, e, what) {
   if (e.code === 'NO_KEY') return sendJson(res, 503, { error: what + ' لسه بيجهز يا بشمهندس 🌱 خدمة الذكاء الاصطناعي المجانية مش متوصلة دلوقتي. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲' });
-  if (e.code === 'RATE' || e.status === 429) return sendJson(res, 429, { error: what + ' وصل لحد الاستخدام المجاني دلوقتي يا بشمهندس، جرّب كمان شوية 🌱' });
-  return sendJson(res, 502, { error: what + ' مش قادر يرد دلوقتي يا بشمهندس (خطأ ' + (e.status || 'اتصال') + ')، جرّب تاني كمان شوية 🌱' });
+  const hint = (e.provider ? e.provider + ' ' : '') + (e.status ? 'خطأ ' + e.status : 'مشكلة اتصال');
+  if (e.code === 'RATE' || e.status === 429) return sendJson(res, 429, { error: what + ' وصل لحد الاستخدام المجاني دلوقتي يا بشمهندس (' + hint + ')، جرّب كمان شوية 🌱' });
+  return sendJson(res, 502, { error: what + ' مش قادر يرد دلوقتي يا بشمهندس (' + hint + ')، جرّب تاني كمان شوية 🌱' });
 }
+const geminiErrorReply = aiErrorReply;
 
 // ---------- API ----------
 async function api(req, res, url) {
@@ -371,7 +435,7 @@ async function api(req, res, url) {
       me.photo = v;
     }
     if (b.notifPrefs && typeof b.notifPrefs === 'object') {
-      const cats = ['prayer','azkar','weather','agriculture','jobs','friends','reminders'];
+      const cats = ['prayer','azkar','weather','agriculture','jobs','friends','reminders','sound'];
       me.notifPrefs = Object.fromEntries(cats.map(k => [k, b.notifPrefs[k] !== false]));
     }
     if (b.adhan && typeof b.adhan === 'object') {
@@ -607,33 +671,12 @@ async function api(req, res, url) {
       'إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
       'اسم المستخدم الحالي: ' + me.name + '.';
     try {
-      let reply = null;
-      if (process.env.GEMINI_API_KEY) {
-        // multi-turn: fold history into one prompt part for the shared helper
-        const convo = history.map(m => (m.role === 'assistant' ? 'حوكا: ' : 'المستخدم: ') + m.text).join('\n');
-        reply = await callGemini([{ text: convo + '\nحوكا:' }], system, 1200);
-      } else if (process.env.GROQ_API_KEY) {
-        const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + process.env.GROQ_API_KEY },
-          body: JSON.stringify({
-            model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-            messages: [{ role: 'system', content: system }].concat(history.map(m => ({ role: m.role, content: m.text }))),
-            temperature: 0.7, max_tokens: 1200
-          })
-        });
-        if (r.status === 429) return sendJson(res, 429, { error: 'حوكا وصل لحد الاستخدام المجاني دلوقتي يا بشمهندس، جرّب كمان شوية 🌱' });
-        if (!r.ok) throw new Error('groq ' + r.status);
-        const d = await r.json();
-        reply = d.choices && d.choices[0] && d.choices[0].message.content.trim();
-      } else {
-        return geminiErrorReply(res, Object.assign(new Error('no-key'), { code: 'NO_KEY' }), 'حوكا');
-      }
+      const reply = await callAI(system, history, 1200);
       if (!reply) throw new Error('empty reply');
       return sendJson(res, 200, { reply });
     } catch (e) {
-      console.error('houka error', e.message);
-      return geminiErrorReply(res, e, 'حوكا');
+      console.error('houka error', e.provider || '', e.status || '', e.message);
+      return aiErrorReply(res, e, 'حوكا');
     }
   }
 
@@ -647,10 +690,13 @@ async function api(req, res, url) {
     }
     if (method === 'POST') {
       const b = await readBody(req);
-      const img = String(b.image || '');
-      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(img);
+      const img = String(b.image || '').replace(/\s/g, '');
+      const m = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(img);
       if (!m) return sendJson(res, 400, { error: 'صوّر المحصول أو اختار صورة واضحة الأول يا بشمهندس 📸' });
-      if (m[2].length > 2500000) return sendJson(res, 413, { error: 'الصورة كبيرة أوي، جرّب صورة أصغر' });
+      if (m[2].length < 1000) return sendJson(res, 400, { error: 'الصورة مش واضحة أو ناقصة، صوّر تاني صورة قريبة وواضحة 📸' });
+      if (m[2].length > 2500000) return sendJson(res, 413, { error: 'الصورة كبيرة أوي (أكتر من حوالي ٢ ميجا)، جرّب صورة أصغر' });
+      const magicMime = m[2].startsWith('/9j/') ? 'image/jpeg' : m[2].startsWith('iVBOR') ? 'image/png' : m[2].startsWith('UklGR') ? 'image/webp' : null;
+      if (!magicMime) return sendJson(res, 400, { error: 'صيغة الصورة مش مدعومة، جرّب صورة JPG أو PNG 📸' });
       const a = b.answers || {};
       const answers = {
         crop: String(a.crop || '').slice(0, 80), soil: String(a.soil || '').slice(0, 40),
@@ -669,16 +715,13 @@ async function api(req, res, url) {
         ' | انتشار الأعراض: ' + (answers.spread || 'مش مذكور') +
         (answers.notes ? ' | ملاحظات: ' + answers.notes : '');
       try {
-        const result = await callGemini([
-          { text: q },
-          { inline_data: { mime_type: m[1], data: m[2] } }
-        ], system, 1600);
+        const result = await callVision(system, q, magicMime, m[2], 1600);
         const item = { id: uid(), owner: me.id, created: Date.now(), answers, result };
         db.diagnoses.push(item); save();
         return sendJson(res, 200, { result, id: item.id });
       } catch (e) {
-        console.error('diagnose error', e.message);
-        return geminiErrorReply(res, e, 'تشخيص الصورة');
+        console.error('diagnose error', e.provider || '', e.status || '', e.message);
+        return aiErrorReply(res, e, 'تشخيص الصورة');
       }
     }
   }

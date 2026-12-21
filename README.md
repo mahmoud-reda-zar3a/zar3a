@@ -53,8 +53,10 @@ Render بقى بيطلب كارت حتى للخطة المجانية، فالن�
 5. دوس **Create Web Service** واستنى النشر، هيطلعلك رابط `https://….onrender.com`
    يفتح من أي متصفح، ومنه «إضافة إلى الشاشة الرئيسية» كتطبيق (PWA).
 
-## تفعيل حوكا AI مجانًا (Gemini)
-حوكا بيشتغل بمفتاح مجاني من جوجل، والمفتاح بيتحط في إعدادات الاستضافة بس — **ما تبعتوش في الشات أبدًا**:
+## تفعيل حوكا AI وتشخيص الصورة مجانًا (Groq أساسي + Gemini احتياطي)
+حوكا وتشخيص الصورة بيشتغلوا بـ **Groq** الأول لو `GROQ_API_KEY` موجود (شات `llama-3.3-70b-versatile`، رؤية `meta-llama/llama-4-scout-17b-16e-instruct`)، ولو فشل بيقعوا على **Gemini** (`gemini-2.5-flash-lite` ثم `gemini-2.0-flash-lite` ثم `gemini-2.5-flash`). المفاتيح بتتحط في إعدادات الاستضافة بس — **ما تبعتهاش في الشات أبدًا**. مفتاح Groq المجاني من [console.groq.com/keys](https://console.groq.com/keys) ويتحط باسم `GROQ_API_KEY` (اختياري `GROQ_MODEL`/`GROQ_VISION_MODEL`).
+
+مفتاح Gemini المجاني من جوجل:
 1. ادخل [Google AI Studio](https://aistudio.google.com/apikey) بحساب جوجل.
 2. دوس **Create API key** وانسخ المفتاح.
 3. في Vercel: المشروع → **Settings → Environment Variables** → **Add**
@@ -62,11 +64,9 @@ Render بقى بيطلب كارت حتى للخطة المجانية، فالن�
    - Key: `GEMINI_API_KEY`
    - Value: المفتاح اللي نسخته
 4. احفظ واعمل إعادة نشر (Redeploy) — وحوكا هيرد على طول.
-   (الموديل الافتراضي `gemini-2.0-flash`، تقدر تغيّره بمتغير `GEMINI_MODEL`.)
+   (الموديلات الافتراضية `gemini-2.5-flash-lite`/`gemini-2.0-flash-lite`/`gemini-2.5-flash`، تقدر تغيّر الأول بمتغير `GEMINI_MODEL`.)
 
-البديل المجاني التاني: [Groq](https://console.groq.com/keys) — اعمل مفتاح وحطه باسم
-`GROQ_API_KEY` (الموديل الافتراضي `llama-3.3-70b-versatile`، يتغير بـ`GROQ_MODEL`).
-لو المفتاحين موجودين، Gemini هو اللي بيشتغل. لو مفيش ولا مفتاح، حوكا بيقول بصراحة
+لو المفتاحين موجودين، Groq هو اللي بيشتغل الأول وGemini احتياطي عند الفشل. لو مفيش ولا مفتاح، حوكا بيقول بصراحة
 إنه لسه بيجهز — مفيش ردود وهمية. عند الوصول لحد الاستخدام المجاني (429) بيظهر
 رسالة عربية ودودة.
 
