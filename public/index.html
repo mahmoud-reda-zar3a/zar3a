@@ -8,14 +8,14 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='56';
+  var V='57';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=56(&|$)/.test(location.search)){
+      if(!/[?&]v=57(&|$)/.test(location.search)){
         var u=new URL(location.href); u.searchParams.set('v','56'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
@@ -24,7 +24,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=56">
+<link rel="manifest" href="/manifest.json?v=57">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -644,6 +644,37 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
 .call-overlay .ib-speaker{background:linear-gradient(145deg,#fffdf6,#f1ead6);color:#14532F;border-color:rgba(217,162,40,.75)}
 .call-overlay .ib-speaker.on{background:linear-gradient(145deg,#f6cf5f,var(--gold));color:#3a2c05;border-color:#14532F;box-shadow:0 0 0 3px rgba(217,162,40,.35),0 12px 26px rgba(20,83,47,.28)}
 .call-btn-wrap{min-width:64px}
+
+/* v57: أنيميشن فتح زرعة — برعم يطلع من تحت في النص ومية ترويه، ٣ ثواني ويختفي */
+#zar3a-opening{position:fixed;inset:0;z-index:180;pointer-events:none;overflow:hidden}
+#zar3a-opening .op-stage{position:absolute;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));width:190px;height:230px;transform:translateX(-50%)}
+#zar3a-opening .op-glow{position:absolute;left:50%;bottom:8px;width:150px;height:150px;border-radius:50%;transform:translateX(-50%);background:radial-gradient(circle,rgba(255,233,168,.72),rgba(217,162,40,.22) 48%,transparent 72%);opacity:0;animation:opGlow 3s ease-out both}
+#zar3a-opening .op-soil{position:absolute;left:50%;bottom:12px;width:104px;height:25px;transform:translateX(-50%) scaleX(.2);border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#8a5a2b,#5d3a17 72%);box-shadow:0 8px 18px rgba(93,58,23,.28);opacity:0;animation:opSoil 3s ease-out both}
+#zar3a-opening .op-sprout{position:absolute;left:50%;bottom:18px;width:104px;height:128px;transform-origin:50% 100%;filter:drop-shadow(0 10px 14px rgba(20,83,47,.25));animation:opSprout 3s cubic-bezier(.16,.84,.28,1) both}
+#zar3a-opening .op-can{position:absolute;right:-8px;bottom:128px;width:86px;height:76px;transform-origin:18% 82%;filter:drop-shadow(0 8px 12px rgba(21,101,192,.25));opacity:0;animation:opCan 3s ease-in-out both}
+#zar3a-opening .op-drop{position:absolute;width:9px;height:15px;border-radius:70% 70% 75% 75%/85% 85% 60% 60%;background:linear-gradient(180deg,#bfe6ff,#2f9be8);box-shadow:inset -2px -2px 3px rgba(21,101,192,.35);opacity:0;animation:opDrop .62s ease-in both}
+#zar3a-opening .d1{left:88px;bottom:158px;animation-delay:1.08s}
+#zar3a-opening .d2{left:101px;bottom:166px;animation-delay:1.22s}
+#zar3a-opening .d3{left:76px;bottom:164px;animation-delay:1.36s}
+#zar3a-opening .d4{left:94px;bottom:174px;animation-delay:1.52s}
+#zar3a-opening .d5{left:82px;bottom:176px;animation-delay:1.68s}
+#zar3a-opening .op-spark{position:absolute;width:7px;height:7px;border-radius:50%;background:#f6cf5f;box-shadow:0 0 12px 3px rgba(217,162,40,.65);opacity:0;animation:opSpark .8s ease-out both}
+#zar3a-opening .s1{left:38px;bottom:112px;animation-delay:1.9s}
+#zar3a-opening .s2{left:142px;bottom:132px;animation-delay:2.02s}
+#zar3a-opening .s3{left:124px;bottom:76px;animation-delay:2.14s}
+@keyframes opSprout{0%{opacity:0;transform:translate(-50%,190px) scale(.45)}12%{opacity:1}34%{opacity:1;transform:translate(-50%,0) scale(1.08)}43%{transform:translate(-50%,0) scale(.96) rotate(-2deg)}55%{transform:translate(-50%,0) scale(1.06) rotate(2deg)}72%{opacity:1;transform:translate(-50%,-8px) scale(1.12)}86%{opacity:1;transform:translate(-50%,-12px) scale(1.12)}100%{opacity:0;transform:translate(-50%,-34px) scale(1.05)}}
+@keyframes opCan{0%,24%{opacity:0;transform:translate(54px,-28px) rotate(8deg)}38%{opacity:1;transform:translate(0,0) rotate(-24deg)}68%{opacity:1;transform:translate(0,0) rotate(-29deg)}84%{opacity:1;transform:translate(8px,-8px) rotate(-8deg)}100%{opacity:0;transform:translate(58px,-42px) rotate(6deg)}}
+@keyframes opDrop{0%{opacity:0;transform:translateY(-8px) scale(.55)}18%{opacity:1}82%{opacity:1}100%{opacity:0;transform:translateY(58px) scale(1)}}
+@keyframes opSoil{0%,16%{opacity:0;transform:translateX(-50%) scaleX(.2)}34%,84%{opacity:1;transform:translateX(-50%) scaleX(1)}100%{opacity:0;transform:translateX(-50%) scaleX(.82)}}
+@keyframes opGlow{0%,18%{opacity:0;transform:translateX(-50%) scale(.55)}42%,80%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%) scale(1.18)}}
+@keyframes opSpark{0%{opacity:0;transform:translateY(8px) scale(.4)}35%{opacity:1}100%{opacity:0;transform:translateY(-24px) scale(1.25)}}
+@media(prefers-reduced-motion:reduce){
+ #zar3a-opening .op-sprout,#zar3a-opening .op-can,#zar3a-opening .op-drop,#zar3a-opening .op-spark,#zar3a-opening .op-glow,#zar3a-opening .op-soil{animation:opReduced .9s ease-out both!important}
+ #zar3a-opening .op-sprout{transform:translate(-50%,0) scale(1)}
+ #zar3a-opening .op-can{transform:rotate(-18deg)}
+ #zar3a-opening .op-drop,#zar3a-opening .op-spark{display:none}
+ @keyframes opReduced{0%{opacity:0}25%,75%{opacity:1}100%{opacity:0}}
+}
 </style>
 </head>
 <body>
@@ -653,6 +684,28 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
   <div class="sp-name">زرعة</div>
   <div class="sp-tag">معاك من أول ورقة لحد الحصاد</div>
   <div class="sp-dots"><i></i><i></i><i></i></div>
+</div>
+
+<!-- v57 أنيميشن الفتح: يظهر بعد السبلاش/التعريف فوق الرئيسية من غير ما يعطّل اللمس -->
+<div id="zar3a-opening" aria-hidden="true" hidden>
+  <div class="op-stage">
+    <div class="op-glow"></div><div class="op-soil"></div>
+    <svg class="op-sprout" viewBox="0 0 200 230" aria-hidden="true">
+      <path d="M98 112 C58 112 28 86 24 38 C40 33 60 39 76 52 C93 66 98 87 98 112Z" fill="#14532F"/>
+      <path d="M104 108 C110 76 132 52 172 44 C172 82 145 108 104 108Z" fill="#1d6b3f"/>
+      <path d="M88 98 h25 l-3 112 a10 10 0 0 1 -19 0 Z" fill="#14532F"/>
+    </svg>
+    <svg class="op-can" viewBox="0 0 120 105" aria-hidden="true">
+      <path d="M38 38 L8 58 L18 70 L43 58Z" fill="#2f9be8"/>
+      <path d="M42 30 h48 a10 10 0 0 1 10 10 v38 a12 12 0 0 1 -12 12 H44 a12 12 0 0 1 -12 -12 V40 a10 10 0 0 1 10-10Z" fill="#42a5f5"/>
+      <path d="M82 32c16-14 34-7 34 10 0 14-13 22-27 18" fill="none" stroke="#1565c0" stroke-width="8" stroke-linecap="round"/>
+      <path d="M45 30c5-13 31-13 36 0" fill="none" stroke="#1565c0" stroke-width="7" stroke-linecap="round"/>
+      <ellipse cx="13" cy="63" rx="9" ry="6" transform="rotate(34 13 63)" fill="#1565c0"/>
+      <path d="M48 55c7-7 18-7 25 0-7 7-18 7-25 0Z" fill="#e3f2fd" opacity=".9"/>
+    </svg>
+    <i class="op-drop d1"></i><i class="op-drop d2"></i><i class="op-drop d3"></i><i class="op-drop d4"></i><i class="op-drop d5"></i>
+    <i class="op-spark s1"></i><i class="op-spark s2"></i><i class="op-spark s3"></i>
+  </div>
 </div>
 <!-- v44 تعريف: ٣ شاشات أول مرة بس، وبعد تخطي/ابدأ مش هتظهر تاني -->
 <div id="zar3a-onboard" role="dialog" aria-modal="true" aria-label="تعريف بزرعة">
@@ -750,7 +803,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=56"></script>
-<script src="/app.js?v=56"></script>
+<script src="/data.js?v=57"></script>
+<script src="/app.js?v=57"></script>
 </body>
 </html>

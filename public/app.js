@@ -4556,7 +4556,7 @@ function runOnboarding() {
   const dots = [...document.querySelectorAll('#ob-dots i')];
   const nextBtn = document.getElementById('ob-next');
   let i = 0;
-  const finish = () => { obMarkSeen(); box.classList.add('hide'); setTimeout(() => box.remove(), 450); };
+  const finish = () => { obMarkSeen(); box.classList.add('hide'); setTimeout(() => { box.remove(); runOpeningAnimation(); }, 450); };
   const render = () => {
     const s = OB_SCREENS[i];
     body.innerHTML = `<div class="ob-ic ${s.cls}">${s.icon}</div><div class="ob-title">${s.title}</div><p class="ob-text">${s.text}</p>` +
@@ -4578,6 +4578,19 @@ function runOnboarding() {
   render();
   box.classList.add('show');
 }
+
+let __zar3aOpeningPlayed = false;
+function runOpeningAnimation() {
+  if (__zar3aOpeningPlayed) return;
+  __zar3aOpeningPlayed = true;
+  const box = document.getElementById('zar3a-opening');
+  if (!box) return;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box.hidden = false;
+  // إعادة تشغيل الأنيميشن من أوله كل فتح للتطبيق
+  box.querySelectorAll('.op-stage > *').forEach(el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
+  setTimeout(() => { box.hidden = true; }, reduced ? 950 : 3000);
+}
 async function zar3aIntro(loggedIn) {
   // السبلاش يقعد ثانية ونص على الأقل من لحظة فتح التطبيق، وبعدين يختفي لوحده
   const shownAt = window.__zar3aSplashShownAt || Date.now();
@@ -4588,11 +4601,12 @@ async function zar3aIntro(loggedIn) {
   if (splash) { splash.classList.add('hide'); setTimeout(() => splash.remove(), 500); }
   // التعريف أول مرة بس: المستخدم الجديد يشوفه قبل الرئيسية/الدخول،
   // واللي عنده حساب وداخل أصلًا ما نزعجوش — نعلّمه إنه شافه وخلاص
-  if (!obSeen()) {
-    if (loggedIn) { obMarkSeen(); document.getElementById('zar3a-onboard')?.remove(); }
-    else setTimeout(runOnboarding, 350);
+  if (!obSeen() && !loggedIn) {
+    setTimeout(runOnboarding, 350); // بعد ما يخلص التعريف يشتغل أنيميشن الفتح
   } else {
+    if (!obSeen()) obMarkSeen();
     document.getElementById('zar3a-onboard')?.remove();
+    setTimeout(runOpeningAnimation, 180); // الرئيسية/الدخول ظهرت: البرعم يطلع ويتروي
   }
 }
 
@@ -4607,7 +4621,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '56' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '57' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4619,7 +4633,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=56', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=57', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
