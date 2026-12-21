@@ -53,7 +53,7 @@ async function refreshBadge() {
     b.style.display = d.unread ? 'flex' : 'none';
   } catch (e) {}
 }
-setInterval(refreshBadge, 60000);
+setInterval(refreshBadge, 30000);
 $('#bell').onclick = () => SECTIONS.notifications();
 $('#head-account').onclick = () => SECTIONS.account();
 $('#home-notifs').onclick = () => SECTIONS.notifications();
@@ -77,6 +77,7 @@ setInterval(() => {
 
 // ---------- tiles ----------
 const TILES = [
+ ['diagnose','📸','صوّر المحصول','صوّر واحنا نقولك فيه إيه','#e8f5e9','#1d6b3f'],
  ['plans','🌱','معاك خطوة بخطوة','خطة زراعة يوم بيوم','#e7f4ea','#2e7d32'],
  ['guide','📖','دليل المحصول المصري','مواعيد وحصاد وإجراءات','#fff4d6','#b8860b'],
  ['fert','🧪','برنامج تسميدي','برنامج حسب عمر النبات','#e3f0ff','#1565c0'],
@@ -420,7 +421,8 @@ SECTIONS.deeni = function () {
       <div class="flex"><input id="pr-city" placeholder="المدينة، مثال: أبو حمص" value="أبو حمص" style="flex:2">
       <button class="btn small" id="pr-go">هات المواقيت</button>
       <button class="btn small gold" id="pr-gps">📍 موقعي</button></div>
-      <div id="pr-out" class="muted" style="margin-top:10px"></div>`;
+      <div id="pr-out" class="muted" style="margin-top:10px"></div><div id="ad-box"></div>`;
+    adhanUI($('#ad-box'));
     const names = { Fajr:'الفجر', Sunrise:'الشروق', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
     let timer = null;
     const show = (d, label) => {
@@ -450,7 +452,7 @@ SECTIONS.deeni = function () {
         const r = await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lon}&method=5`);
         const d = await r.json();
         if (!d.data || !d.data.timings) throw new Error('bad');
-        show(d, label);
+        show(d, label); adhanUI($('#ad-box'), lat, lon, label);
       } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'; }
     };
     $('#pr-go').onclick = async () => {
@@ -565,10 +567,40 @@ SECTIONS.pest = function () {
 
 // توظيف
 SECTIONS.jobs = function () {
+  let filter = 'all';
   section(`<div class="card"><h2>💼 توظيف</h2>
-    <p class="muted">روابط بحث حقيقية في مواقع التوظيف للمهندسين الزراعيين والعمال. التقديم بيتم على موقع المصدر نفسه، والتطبيق مش بيقدم باسمك. تجميع الإعلانات داخل زرعة وتحديثها اليومي بيجهز في النسخة الجاية.</p></div>` +
-    JOBS_LINKS.map(j => `<div class="card"><h2>${j.t}</h2><div class="muted">المصدر: ${j.s}</div>
-      <div style="height:10px"></div><a class="btn small" style="display:inline-block;text-decoration:none" href="${j.u}" target="_blank" rel="noopener">افتح الإعلانات وقدّم</a></div>`).join(''));
+    <p class="muted">كل كارت تحته نبذة وهل هو مناسب لحديثي التخرج ولا خبرة مطلوبة. الإعلانات الحية على موقع المصدر نفسه والتقديم هناك، والتطبيق مش بيقدم باسمك ولا بيخترع وظائف.</p>
+    <input id="j-q" placeholder="ابحث: بطاطس، استزراع سمكي، محطة تعبئة…" style="margin-top:8px">
+    <div style="margin-top:8px" id="j-filters">
+      <button class="fchip on" data-f="all">الكل</button>
+      <button class="fchip" data-f="fresh">🎓 حديثي التخرج</button>
+      <button class="fchip" data-f="engineer">مهندس</button>
+      <button class="fchip" data-f="worker">عامل/فني</button>
+    </div></div><div id="j-list"></div>`);
+  const render = () => {
+    const q = $('#j-q').value.trim();
+    const list = JOBS_CARDS.filter(j =>
+      (filter === 'all' || (filter === 'fresh' && j.fresh) || j.role === filter || j.role === 'both') &&
+      (!q || (j.t + j.org + j.place + j.summary + j.req).includes(q)));
+    $('#j-list').innerHTML = list.map(j => `<div class="card">
+      <h2>${esc(j.t)}</h2>
+      <div>${j.fresh ? '<span class="badge-fresh">🎓 مناسب لحديثي التخرج</span>' : '<span class="badge-exp">خبرة مفضلة/مطلوبة غالبًا</span>'}
+      <span class="chip">${j.role === 'worker' ? 'عامل/فني' : j.role === 'both' ? 'مهندس وعامل' : 'مهندس'}</span></div>
+      <div class="muted" style="margin-top:6px">🏢 ${esc(j.org)} • 📍 ${esc(j.place)} • 🗓️ ${esc(j.date)} • المصدر: ${esc(j.s)}</div>
+      <p style="margin-top:8px"><b>نبذة:</b> ${esc(j.summary)}</p>
+      <p class="muted"><b>المتطلبات:</b> ${esc(j.req)}</p>
+      <div class="flex" style="margin-top:10px">
+        <a class="btn small" style="text-decoration:none;text-align:center" href="${j.u}" target="_blank" rel="noopener">افتح الإعلانات وقدّم</a>
+        ${j.freshUrl ? `<a class="btn small gold" style="text-decoration:none;text-align:center" href="${j.freshUrl}" target="_blank" rel="noopener">🎓 بحث حديثي التخرج</a>` : ''}
+      </div></div>`).join('')
+      || '<div class="card muted">مفيش نتائج للفلتر ده، جرّب «الكل» أو كلمة بحث تانية.</div>';
+  };
+  document.querySelectorAll('#j-filters .fchip').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#j-filters .fchip').forEach(x => x.classList.remove('on'));
+    b.classList.add('on'); filter = b.dataset.f; render();
+  });
+  $('#j-q').oninput = render;
+  render();
 };
 
 // حوكا AI
@@ -668,14 +700,16 @@ SECTIONS.friends = async function () {
 // الإشعارات
 SECTIONS.notifications = async function () {
   section(`<div class="card"><h2>🔔 الإشعارات</h2>
-    <p class="muted">طقس بكرة، الصلاة، الأذكار، خططك وتقاريرك وتذكيراتك — بتتحدث كل ما تفتح التطبيق.</p>
+    <p class="muted">كل حاجة: الصلاة والأذكار والطقس والزراعة (ري وتسميد ورش وحصاد وزيارات) والوظائف والأصدقاء وتذكيراتك — بتتحدث كل ما تفتح التطبيق، وعددها على الجرس فوق. الإشعارات والتطبيق مقفول خالص بتيجي مع النسخة المثبتة APK.</p>
     <div style="height:8px"></div><button class="btn ghost small" id="nt-all">علّم الكل كمقروء ✓</button>
     <div id="nt-list"><p class="muted" style="margin-top:10px">بنجيب إشعاراتك…</p></div></div>
     <div class="card"><h2>⏰ تذكير جديد</h2>
     <label>فكرني بإيه؟</label><input id="rm-text" placeholder="مثال: ري البطاطس / رش المبيد">
     <label>إمتى؟</label><input id="rm-at" type="datetime-local">
     <div style="height:10px"></div><button class="btn" id="rm-add">ضيف التذكير</button>
-    <div class="err" id="rm-err"></div><div id="rm-list"></div></div>`);
+    <div class="err" id="rm-err"></div><div id="rm-list"></div></div>
+    <div class="card" id="np-box"></div>`);
+  notifPrefsUI($('#np-box'));
   const when = at => new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' }).format(new Date(at));
   const renderReminders = async () => {
     try {
@@ -756,7 +790,11 @@ SECTIONS.account = async function () {
       <p class="muted">كود ٦ أرقام ترجع بيه حسابك لو نسيت كلمة السر. ${ME.hasRecovery ? 'عندك كود متولد قبل كده؛ توليد كود جديد بيلغي القديم.' : 'لسه معملتش كود.'} احفظه في مكان أمان وما تبعتهوش لحد.</p>
       <div id="ac-rec-out" style="text-align:center;font-size:1.8rem;font-weight:900;color:var(--green);direction:ltr"></div>
       <div style="height:8px"></div><button class="btn gold" id="ac-rec-go">ولّد كود استعادة</button></div>
+    <div class="card" id="ac-np"></div>
+    <div class="card" id="ac-adhan"></div>
     <div class="card"><button class="btn ghost" id="ac-logout">تسجيل الخروج</button></div>`);
+  notifPrefsUI($('#ac-np'));
+  adhanUI($('#ac-adhan'));
   let photoData = ME.photo || '';
   $('#ac-file').onchange = () => {
     const f = $('#ac-file').files[0]; if (!f) return;
@@ -806,9 +844,193 @@ SECTIONS.account = async function () {
   $('#ac-logout').onclick = doLogout;
 };
 
+
+// صوّر المحصول — camera diagnosis
+SECTIONS.diagnose = async function () {
+  section(`<div class="card"><h2>📸 صوّر المحصول</h2>
+    <p class="muted">صوّر النبات أو الورقة المصابة صورة واضحة قريبة، وجاوب على الأسئلة، واحنا نقولك المحصول إيه والأعراض والتشخيص الأقرب والعلاج بالمادة الفعالة. التشخيص مبدئي من الصورة ولا يغني عن فحص ميداني.</p>
+    <div class="flex" style="margin-top:10px">
+      <label class="btn gold" style="text-align:center;margin:0">📷 صوّر بالكاميرا<input id="dg-cam" type="file" accept="image/*" capture="environment" hidden></label>
+      <label class="btn ghost" style="text-align:center;margin:0">🖼️ من المعرض<input id="dg-gal" type="file" accept="image/*" hidden></label>
+    </div>
+    <img id="dg-img" class="diag-img" style="display:none" alt="صورة المحصول">
+    <label>المحصول (لو عارفه)</label><input id="dg-crop" placeholder="مثال: بطاطس">
+    <label>نوع التربة</label>
+    <select id="dg-soil"><option value="">اختر…</option><option>رملية</option><option>طينية</option><option>طميية</option><option>مش عارف</option></select>
+    <label>طريقة الري وآخر رية</label>
+    <div class="flex"><select id="dg-irr"><option value="">طريقة الري…</option><option>غمر</option><option>تنقيط</option><option>رش</option><option>مطر</option></select>
+    <input id="dg-lastirr" placeholder="آخر رية: امبارح/من ٣ أيام"></div>
+    <label>عمر النبات / مرحلته</label><input id="dg-age" placeholder="مثال: ٤٥ يوم، مرحلة التزهير">
+    <label>آخر رش مبيد (إيه وامتى؟)</label><input id="dg-spray" placeholder="مثال: رشيت مانكوزيب من أسبوع / ما رشيتش">
+    <label>الأعراض منتشرة إزاي وبدأت امتى؟</label><input id="dg-spread" placeholder="مثال: بقع على الورق القديم من ٣ أيام وبتزيد">
+    <label>ملاحظات تانية</label><textarea id="dg-notes" rows="2"></textarea>
+    <div class="err" id="dg-err"></div>
+    <div style="height:12px"></div><button class="btn" id="dg-go">شخّص الصورة 🌱</button>
+    <div id="dg-out"></div></div>
+    <div id="dg-history"></div>`);
+  let imageData = '';
+  const onFile = f => {
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      imageData = c.toDataURL('image/jpeg', 0.82);
+      const el = $('#dg-img'); el.src = imageData; el.style.display = 'block';
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => alert('مش قادر أقرأ الصورة دي، جرّب صورة تانية');
+    img.src = URL.createObjectURL(f);
+  };
+  $('#dg-cam').onchange = e => onFile(e.target.files[0]);
+  $('#dg-gal').onchange = e => onFile(e.target.files[0]);
+  const renderHistory = async () => {
+    try {
+      const { items } = await api('/api/diagnose');
+      $('#dg-history').innerHTML = items.length ? '<div class="card"><h2>🗂️ تشخيصاتي اللي فاتت</h2></div>' + items.map(x =>
+        `<div class="card"><div class="muted">${new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}).format(new Date(x.created))}${x.answers && x.answers.crop ? ' • ' + esc(x.answers.crop) : ''}</div>
+         <p style="white-space:pre-wrap;line-height:1.8">${esc(x.result)}</p></div>`).join('') : '';
+    } catch (e) {}
+  };
+  $('#dg-go').onclick = async () => {
+    const err = $('#dg-err'); err.style.display = 'none';
+    if (!imageData) { err.textContent = 'صوّر المحصول أو اختار صورة الأول يا بشمهندس 📸'; err.style.display = 'block'; return; }
+    const btn = $('#dg-go'); btn.disabled = true; btn.textContent = 'بنحلّل الصورة… 🌱';
+    try {
+      const d = await api('/api/diagnose', { method: 'POST', body: { image: imageData, answers: {
+        crop: $('#dg-crop').value, soil: $('#dg-soil').value, irrigation: $('#dg-irr').value,
+        lastIrrigation: $('#dg-lastirr').value, age: $('#dg-age').value, lastSpray: $('#dg-spray').value,
+        spread: $('#dg-spread').value, notes: $('#dg-notes').value } } });
+      $('#dg-out').innerHTML = `<div class="card"><h2>🔍 نتيجة التشخيص المبدئي</h2>
+        <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
+        <p class="muted" style="margin-top:8px">⚠️ الجرعة من ملصق المنتج المسجل فقط، والتزم بفترة الأمان PHI والوقاية. اتحفظت في تشخيصاتك تحت.</p></div>`;
+      renderHistory();
+    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+    btn.disabled = false; btn.textContent = 'شخّص الصورة 🌱';
+  };
+  renderHistory();
+};
+
+// ---------- الأذان ----------
+const ADHAN_VOICES = [
+ ['alafasy','مشاري راشد العفاسي','https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Mishary_Al_Afasy_-_HQ_%28%D9%85%D8%B4%D8%A7%D8%B1%D9%8A_%D8%A7%D9%84%D8%B9%D9%81%D8%A7%D8%B3%D9%8A%29.mp3'],
+ ['minshawy','محمد صديق المنشاوي','https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Mohamed_Siddiq_El-Minshawi_-_Egypt_1_%28%D9%85%D8%AD%D9%85%D8%AF_%D8%B5%D8%AF%D9%8A%D9%82_%D8%A7%D9%84%D9%85%D9%86%D8%B4%D8%A7%D9%88%D9%8A_-_%D9%85%D8%B5%D8%B1%29.mp3'],
+ ['abdulbasit','عبد الباسط عبد الصمد','https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Abdulbasit_Abdusamad_1_-_Egypt_%28%D8%B9%D8%A8%D8%AF_%D8%A7%D9%84%D8%A8%D8%A7%D8%B3%D8%B7_%D8%B9%D8%A8%D8%AF_%D8%A7%D9%84%D8%B5%D9%85%D8%AF_-_%D9%85%D8%B5%D8%B1%29.mp3'],
+ ['qatami','ناصر القطامي','https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Nasser_Al_Qatami_-_HQ_%28%D9%86%D8%A7%D8%B5%D8%B1_%D8%A7%D9%84%D9%82%D8%B7%D8%A7%D9%85%D9%8A%29.mp3'],
+ ['alimulla','علي أحمد ملا','https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/Ali_Ibn_Ahmad_Mala_-_HQ_%28%D8%B9%D9%84%D9%8A_%D8%A8%D9%86_%D8%A3%D8%AD%D9%85%D8%AF_%D9%85%D9%84%D8%A7%29.mp3'],
+];
+const PRAYER_NAMES = { Fajr:'الفجر', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
+function adhanSettings() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('zr3a_adhan') || 'null'); } catch (e) {}
+  if (!s && ME && ME.adhan) s = ME.adhan;
+  if (!s) s = { voice:'alafasy', enabled:{Fajr:true,Dhuhr:true,Asr:true,Maghrib:true,Isha:true}, lat:31.106, lon:30.309, label:'أبو حمص' };
+  return s;
+}
+let adhanAudio = null, adhanTimes = null, adhanPlayed = {};
+async function loadAdhanTimes() {
+  const s = adhanSettings();
+  try {
+    const ts = Math.floor(Date.now()/1000);
+    const d = await (await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${s.lat}&longitude=${s.lon}&method=5`)).json();
+    if (d.data && d.data.timings) adhanTimes = d.data.timings;
+  } catch (e) {}
+}
+function playAdhan(voiceId) {
+  const v = ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0];
+  if (adhanAudio) { adhanAudio.pause(); }
+  adhanAudio = new Audio(v[2]);
+  return adhanAudio.play();
+}
+setInterval(() => {
+  if (!ME) return;
+  if (!adhanTimes) { loadAdhanTimes(); return; }
+  const s = adhanSettings();
+  const now = new Date();
+  const cur = now.getHours() * 60 + now.getMinutes();
+  for (const k of Object.keys(PRAYER_NAMES)) {
+    if (!s.enabled || !s.enabled[k]) continue;
+    const [h, m] = String(adhanTimes[k] || '').slice(0,5).split(':').map(Number);
+    const key = now.toDateString() + k;
+    if (h * 60 + m === cur && !adhanPlayed[key]) {
+      adhanPlayed[key] = true;
+      playAdhan(s.voice).catch(() => {});
+      if ('Notification' in window && Notification.permission === 'granted')
+        new Notification('🕌 حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || '') });
+    }
+  }
+}, 20000);
+function adhanUI(container, lat, lon, label) {
+  const s = adhanSettings();
+  if (typeof lat === 'number') { s.lat = lat; s.lon = lon; s.label = label || s.label; }
+  container.innerHTML = `<h2 style="margin-top:18px">🕌 تفعيل الأذان</h2>
+    <p class="muted">الأذان بيشتغل والتطبيق مفتوح على موبايلك. الأذان والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</p>
+    <label>صوت المؤذن</label>
+    <div class="flex"><select id="ad-voice" style="flex:2">${ADHAN_VOICES.map(v =>
+      `<option value="${v[0]}" ${s.voice === v[0] ? 'selected' : ''}>${v[1]}</option>`).join('')}</select>
+    <button class="btn small gold" id="ad-preview">▶️ اسمع</button>
+    <button class="btn small ghost" id="ad-stop">⏹️ وقف</button></div>
+    ${Object.keys(PRAYER_NAMES).map(k => `<div class="switch-row"><span>أذان ${PRAYER_NAMES[k]}</span>
+      <input type="checkbox" data-ad-prayer="${k}" ${s.enabled && s.enabled[k] ? 'checked' : ''}></div>`).join('')}
+    <div class="ok" id="ad-ok">اتحفظت إعدادات الأذان ✓</div>`;
+  const save = async () => {
+    s.voice = container.querySelector('#ad-voice').value;
+    s.enabled = {};
+    container.querySelectorAll('[data-ad-prayer]').forEach(c => s.enabled[c.dataset.adPrayer] = c.checked);
+    localStorage.setItem('zr3a_adhan', JSON.stringify(s));
+    if (ME) { ME.adhan = s; api('/api/profile', { method: 'POST', body: { adhan: s } }).catch(() => {}); }
+    loadAdhanTimes();
+    const ok = container.querySelector('#ad-ok'); ok.style.display = 'block';
+    setTimeout(() => ok.style.display = 'none', 2000);
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+  };
+  container.querySelector('#ad-voice').onchange = save;
+  container.querySelectorAll('[data-ad-prayer]').forEach(c => c.onchange = save);
+  container.querySelector('#ad-preview').onclick = () =>
+    playAdhan(container.querySelector('#ad-voice').value).catch(() => alert('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت وجرّب تاني'));
+  container.querySelector('#ad-stop').onclick = () => { if (adhanAudio) adhanAudio.pause(); };
+}
+
+// ---------- إعدادات الإشعارات ----------
+const NOTIF_CATS = [
+ ['prayer','🕌 الصلاة','هل صليت؟ وتذكير بوقت الصلاة'],
+ ['azkar','🌅 الأذكار','أذكار الصباح والمساء وسورة الكهف الجمعة'],
+ ['weather','🌤️ الطقس','طقس بكرة وتنبيهات الصقيع والحر والمطر والرياح'],
+ ['agriculture','🌱 الزراعة','ري وتسميد ورش وخطوات الخطة وزيارات التقارير والحصاد'],
+ ['jobs','💼 الوظائف','تنبيه يومي بأحدث وظائف المهندسين وحديثي التخرج'],
+ ['friends','👥 الأصدقاء','طلبات الصداقة والقلوب والرسائل'],
+ ['reminders','⏰ تذكيراتي','أي حاجة تطلب من حوكا يفكرك بيها أو تكتبها بنفسك'],
+];
+function notifPrefsUI(container) {
+  const prefs = (ME && ME.notifPrefs) || {};
+  container.innerHTML = `<h2 style="margin-top:18px">🔔 إعدادات الإشعارات</h2>
+    <p class="muted">الإشعارات بتوصلك جوه التطبيق وعددها بيظهر على الجرس. الإشعارات والتطبيق مقفول خالص بتيجي مع النسخة المثبتة APK.</p>` +
+    NOTIF_CATS.map(c => `<div class="switch-row"><span>${c[1]}<br><span class="muted">${c[2]}</span></span>
+      <input type="checkbox" data-np="${c[0]}" ${prefs[c[0]] !== false ? 'checked' : ''}></div>`).join('') +
+    '<div class="ok" id="np-ok">اتحفظت إعدادات الإشعارات ✓</div>';
+  container.querySelectorAll('[data-np]').forEach(c => c.onchange = async () => {
+    const next = {};
+    container.querySelectorAll('[data-np]').forEach(x => next[x.dataset.np] = x.checked);
+    if (ME) ME.notifPrefs = next;
+    try { await api('/api/profile', { method: 'POST', body: { notifPrefs: next } }); } catch (e) {}
+    const ok = container.querySelector('#np-ok'); ok.style.display = 'block';
+    setTimeout(() => ok.style.display = 'none', 2000);
+    refreshBadge();
+  });
+}
+
 // ---------- boot ----------
 (async () => {
   try { ME = (await api('/api/me')).user; enterApp(); }
   catch (e) { show('auth'); }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded) return; reloaded = true; location.reload();
+    });
+    navigator.serviceWorker.register('/sw.js?v=4').then(r => r.update()).catch(() => {});
+  }
+  loadAdhanTimes();
 })();

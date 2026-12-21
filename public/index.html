@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
-<link rel="manifest" href="/manifest.json">
+<link rel="manifest" href="/manifest.json?v=4">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,7 +42,7 @@ header.top .sub{font-size:.78rem;opacity:.85}
 .tile b{display:block;font-size:1rem;color:var(--ink)}
 .tile span{font-size:.76rem;color:var(--muted)}
 nav.bottom{position:fixed;bottom:0;left:0;right:0;background:var(--green);display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:20}
-nav.bottom button{background:none;border:0;color:#cfe3d4;font-size:.72rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 10px;border-radius:12px}
+nav.bottom button{background:none;border:0;color:#cfe3d4;font-size:.66rem;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 10px;border-radius:12px}
 nav.bottom button.on{color:#fff;background:rgba(217,162,40,.35)}
 nav.bottom .ni{font-size:1.25rem}
 .view{display:none}.view.on{display:block}
@@ -87,6 +87,13 @@ th{color:var(--green)}
 .stat-grid div{background:#eef4e9;border-radius:14px;padding:10px 4px}
 .stat-grid b{display:block;font-size:1.25rem;color:var(--green)}
 .stat-grid span{font-size:.75rem;color:var(--muted)}
+.badge-fresh{display:inline-block;background:#e7f4ea;color:var(--green);border:1px solid var(--green);border-radius:999px;padding:1px 10px;font-size:.78rem;font-weight:800}
+.badge-exp{display:inline-block;background:#fdf0e0;color:#9a5b00;border:1px solid #e0a458;border-radius:999px;padding:1px 10px;font-size:.78rem;font-weight:800}
+.fchip{background:#fff;border:1.5px solid var(--green);color:var(--green);border-radius:999px;padding:5px 14px;font-weight:800;margin:3px}
+.fchip.on{background:var(--green);color:#fff}
+.diag-img{width:100%;max-height:320px;object-fit:cover;border-radius:14px;display:block;margin-top:10px}
+.switch-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.switch-row input{width:24px;height:24px;accent-color:var(--green);flex:0 0 24px}
 @media print{nav.bottom,header.top,.back,.noprint{display:none!important}.wrap{padding-bottom:0}body{background:#fff}}
 </style>
 </head>
@@ -154,13 +161,14 @@ th{color:var(--green)}
 <nav class="bottom" id="bottomnav" style="display:none">
   <button data-go="home" class="on"><span class="ni">🏠</span>الرئيسية</button>
   <button data-go="plans"><span class="ni">🌱</span>خطوة بخطوة</button>
+  <button data-go="diagnose"><span class="ni">📸</span>صوّر المحصول</button>
   <button data-go="reports"><span class="ni">📋</span>التقارير</button>
   <button data-go="deeni"><span class="ni">🕌</span>ديني</button>
   <button data-go="houka"><span class="ni">🤖</span>حوكا AI</button>
   <button data-go="account"><span class="ni">👤</span>حسابي</button>
 </nav>
 
-<script src="/data.js"></script>
-<script src="/app.js"></script>
+<script src="/data.js?v=4"></script>
+<script src="/app.js?v=4"></script>
 </body>
 </html>
