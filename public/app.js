@@ -1572,7 +1572,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=12').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=13').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
