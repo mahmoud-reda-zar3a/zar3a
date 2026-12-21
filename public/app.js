@@ -1474,7 +1474,7 @@ SECTIONS.friends = async function (opts) {
           <button class="btn ghost small" id="ch-call-video" title="مكالمة فيديو">🎥</button>
         </span></div>
       <p class="muted">مكالمة صوت أو فيديو مباشرة 📞🎥 — بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة ويرد.</p>
-      <div id="ch-msgs"></div>
+      <div id="ch-msgs"></div><div id="ch-del-sheet"></div>
       <div id="ch-pending"></div>
       <div class="err" id="ch-err"></div>
       <div class="flex" style="margin-top:10px;align-items:center">
@@ -1488,7 +1488,7 @@ SECTIONS.friends = async function (opts) {
       <input type="file" id="ch-file-cam" accept="image/*" capture="environment" hidden>
       <input type="file" id="ch-file-img" accept="image/*" hidden>
       <input type="file" id="ch-file-vid" accept="video/*" hidden>
-      <p class="muted" style="margin-top:6px">الصورة لحد حوالي ١.٥ ميجا (بتتصغر لوحدها)، الفويس لحد ٣ ميجا، الفيديو لحد ٨ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف.</p>
+      <p class="muted" style="margin-top:6px">الصورة لحد حوالي ١.٥ ميجا (بتتصغر لوحدها)، الفويس لحد ٣ ميجا، الفيديو لحد ٨ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف، ودوس مطولًا على أي رسالة (أو 🗑️) عشان تحذفها لديك أو لدى الجميع.</p>
       </div>`;
     const err = msg => { const e = $('#ch-err'); if (e) { e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; } };
     const fmtTime = at => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
@@ -1499,16 +1499,21 @@ SECTIONS.friends = async function (opts) {
         : `<audio class="chat-audio" src="${esc(a.dataUrl)}" controls preload="metadata"></audio>`;
       const receipt = m.mine
         ? (m.seenAt ? ` • ✓✓ اتشافت ${fmtTime(m.seenAt)}` : ' • ✓ اتبعتت') : '';
-      return `<div class="msg ${m.mine ? 'me' : 'them'}">${att}${m.text ? `<div>${esc(m.text)}</div>` : ''}
+      if (m.deleted) return `<div class="msg ${m.mine ? 'me' : 'them'} deleted" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">
+        <div>🚫 <i>تم حذف هذه الرسالة</i></div>
+        <div class="msg-meta">${fmtTime(m.at)}
+          <button class="react-btn" data-del="${esc(m.id)}" title="حذف">🗑️</button></div></div>`;
+      return `<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${att}${m.text ? `<div>${esc(m.text)}</div>` : ''}
         <div class="msg-meta">${fmtTime(m.at)}${receipt}
           <button class="react-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف">❤️${m.loveCount ? ' ' + m.loveCount : ''}</button>
+          <button class="react-btn" data-del="${esc(m.id)}" title="حذف الرسالة">🗑️</button>
         </div></div>`;
     };
     const load = async force => {
       if (token !== chatToken || !$('#ch-msgs')) return;
       try {
         const d = await api('/api/chat/' + username);
-        const sig = d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0)).join('|');
+        const sig = d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0) + ':' + (m.deleted ? 1 : 0)).join('|');
         if (!force && sig === lastSig) return; // don't restart playing media
         const box = $('#ch-msgs');
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
@@ -1517,6 +1522,44 @@ SECTIONS.friends = async function (opts) {
         box.querySelectorAll('[data-react]').forEach(b => b.onclick = async () => {
           try { await api('/api/chat/react', { method: 'POST', body: { username, msgId: b.dataset.react } }); load(true); }
           catch (e) { err(e.message); }
+        });
+        const doDelete = async (msgId, mode) => {
+          const q = mode === 'everyone'
+            ? 'تحذف الرسالة لدى الجميع؟ هتختفي من عندك وعند صاحبك ويظهر مكانها «تم حذف هذه الرسالة».'
+            : 'تحذف الرسالة لديك بس؟ هتختفي من عندك وهتفضل موجودة عند صاحبك.';
+          if (!confirm(q)) return;
+          try { await api('/api/chat/delete', { method: 'POST', body: { username, msgId, mode } });
+            const sh = $('#ch-del-sheet'); if (sh) sh.innerHTML = ''; load(true); }
+          catch (e) { err(e.message); }
+        };
+        const showDelOptions = (msgId, mine) => {
+          const sh = $('#ch-del-sheet'); if (!sh) return;
+          sh.innerHTML = `<div class="del-sheet"><b>🗑️ حذف الرسالة</b>
+            <button class="btn ghost small" data-del-me>حذف لديّ</button>
+            ${mine ? '<button class="btn small" data-del-all>حذف لدى الجميع</button>' : ''}
+            <button class="btn ghost small" data-del-cancel>إلغاء</button></div>`;
+          sh.querySelector('[data-del-me]').onclick = () => doDelete(msgId, 'me');
+          const all = sh.querySelector('[data-del-all]');
+          if (all) all.onclick = () => doDelete(msgId, 'everyone');
+          sh.querySelector('[data-del-cancel]').onclick = () => { sh.innerHTML = ''; };
+          sh.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        };
+        box.querySelectorAll('[data-del]').forEach(b => b.onclick = e => {
+          e.stopPropagation();
+          const wrap = b.closest('[data-msg]');
+          showDelOptions(b.dataset.del, wrap && wrap.dataset.mine === '1');
+        });
+        box.querySelectorAll('[data-msg]').forEach(el => {
+          let pressTimer = null;
+          el.addEventListener('pointerdown', e => {
+            if (e.target.closest('button,video,audio')) return;
+            pressTimer = setTimeout(() => showDelOptions(el.dataset.msg, el.dataset.mine === '1'), 550);
+          });
+          ['pointerup','pointerleave','pointercancel'].forEach(ev =>
+            el.addEventListener(ev, () => { if (pressTimer) clearTimeout(pressTimer); }));
+          el.addEventListener('contextmenu', e => {
+            e.preventDefault(); showDelOptions(el.dataset.msg, el.dataset.mine === '1');
+          });
         });
         if (force || nearBottom) box.scrollTop = box.scrollHeight;
       } catch (e) { err(e.message); }
@@ -2236,7 +2279,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=23').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=24').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
