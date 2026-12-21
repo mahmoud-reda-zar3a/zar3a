@@ -694,11 +694,17 @@ SECTIONS.friends = async function () {
         `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span>
          ${u.since ? `<span class="muted">• أصدقاء من ${new Intl.DateTimeFormat('ar-EG').format(new Date(u.since))}</span>` : ''}</span>
          <span><button class="btn ghost small" data-heart="${esc(u.username)}" aria-label="ابعت قلب">❤️</button>
-         <button class="btn small" data-chat="${esc(u.username)}">💬 شات</button></span></div>`).join('')
+         <button class="btn small" data-chat="${esc(u.username)}">💬 شات</button>
+         <button class="btn ghost small" data-unfriend="${esc(u.username)}">إلغاء الصداقة</button></span></div>`).join('')
         || '<div class="muted">لسه معندكش أصدقاء، ابحث عن زمايلك فوق.</div>'}</div>`;
     document.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.acc, accept: true } }); renderList(); });
     document.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.rej, accept: false } }); renderList(); });
     document.querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat));
+    document.querySelectorAll('[data-unfriend]').forEach(b => b.onclick = async () => {
+      if (!confirm('متأكد إنك عايز تلغي صداقتك مع @' + b.dataset.unfriend + '؟ الشات بينكم هيتقفل.')) return;
+      try { await api('/api/friends/remove', { method: 'POST', body: { username: b.dataset.unfriend } }); $('#fr-chat').innerHTML = ''; renderList(); }
+      catch (e) { alert(e.message); }
+    });
     document.querySelectorAll('[data-heart]').forEach(b => b.onclick = async () => {
       try { await api('/api/friends/heart', { method: 'POST', body: { username: b.dataset.heart } }); b.textContent = '💖'; }
       catch (e) { alert(e.message); }
@@ -809,6 +815,8 @@ SECTIONS.account = async function () {
       <div><b>${counts.notes}</b><span>ملاحظة</span></div>
       <div><b>${counts.friends}</b><span>صديق</span></div>
     </div>
+    <div style="height:12px"></div><button class="btn gold" id="ac-friends" style="width:100%;font-size:1.15rem">👥 أصدقائي${counts.friends ? ' (' + counts.friends + ')' : ''}</button>
+    <p class="muted" style="margin-top:6px">شوف أصدقاءك واتكلم معاهم في الشات، وتقدر تلغي أي صداقة في أي وقت.</p>
     <label style="text-align:right">صورة البروفايل</label>
     <input id="ac-file" type="file" accept="image/*">
     <div class="flex" style="text-align:right"><div><label>الاسم</label><input id="ac-name" value="${esc(ME.name)}"></div>
@@ -831,6 +839,7 @@ SECTIONS.account = async function () {
     <div class="card" id="ac-np"></div>
     <div class="card" id="ac-adhan"></div>
     <div class="card"><button class="btn ghost" id="ac-logout">تسجيل الخروج</button></div>`);
+  $('#ac-friends').onclick = () => SECTIONS.friends();
   notifPrefsUI($('#ac-np'));
   adhanUI($('#ac-adhan'));
   let photoData = ME.photo || '';
@@ -1123,7 +1132,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=6').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=7').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
