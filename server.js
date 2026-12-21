@@ -275,10 +275,56 @@ async function sendPush(userId, notif) {
   return { sent, configured: true, devices: subs.length };
 }
 const pushNew = list => Promise.all((list || []).filter(Boolean).map(n => sendPush(n.user, n).catch(() => {})));
-async function fetchJson(url, ms = 4500) {
+async function fetchJson(url, ms = 4500, headers) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
-  try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  try { const r = await fetch(url, { signal: c.signal, headers: headers || undefined });
+    if (!r.ok) throw new Error(r.status); return await r.json(); }
   finally { clearTimeout(t); }
+}
+// اسم مكان الطقس: مدينة/منطقة + محافظة، ويتحفظ عند المستخدم عشان إشعار بكرة
+const cleanPlacePart = v => String(v || '').replace(/[📍🌤️]/g, '').replace(/\s+/g, ' ').trim();
+const isGenericPlace = v => !cleanPlacePart(v) ||
+  /^(موقعك الحالي|موقعي|الموقع الحالي|current location)$/i.test(cleanPlacePart(v));
+const normPlace = v => cleanPlacePart(v).replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+function formatPlace(parts) {
+  const out = [];
+  for (const part of parts || []) {
+    const v = cleanPlacePart(part);
+    if (!v || isGenericPlace(v)) continue;
+    const bare = normPlace(v).replace(/^محافظه\s+/, '');
+    if (out.some(x => normPlace(x).replace(/^محافظه\s+/, '') === bare)) continue;
+    out.push(v);
+  }
+  return out.slice(0, 3).join('، ');
+}
+async function reverseGeocodePlace(lat, lon) {
+  try {
+    const d = await fetchJson('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' +
+      encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lon) +
+      '&zoom=12&addressdetails=1&accept-language=ar', 4500,
+      { 'User-Agent': 'Zar3aApp/1.0 (agricultural weather location name)', 'Accept-Language': 'ar' });
+    const a = (d && d.address) || {};
+    return formatPlace([a.suburb || a.neighbourhood || a.village || a.town || a.city || a.municipality,
+      a.city || a.town || a.county || a.state_district, a.state]);
+  } catch (e) { return ''; }
+}
+async function resolveUserPlace(me, lat, lon, hasCoords) {
+  let place = cleanPlacePart(me.locLabel);
+  if (place === 'أبو حمص') place = 'أبو حمص، البحيرة';
+  if (hasCoords && (isGenericPlace(place) || !place.includes('،'))) {
+    const found = await reverseGeocodePlace(lat, lon);
+    if (found) {
+      if (isGenericPlace(place)) place = found;
+      else if (normPlace(found).includes(normPlace(place.split('،')[0]))) place = found;
+      else {
+        const gov = found.split('،').map(cleanPlacePart).filter(Boolean).pop();
+        if (gov && normPlace(gov) !== normPlace(place)) place = formatPlace([place, gov]);
+      }
+    }
+  }
+  if (isGenericPlace(place)) place = 'أبو حمص، البحيرة';
+  if (place && place !== me.locLabel) { me.locLabel = place; save(); }
+  return place;
 }
 const AZKAR_NEED = { morning: [1,1,1,3,3,100,10,1], evening: [1,1,3,3,3,100,7] };
 async function generateNotifications(me) {
@@ -289,8 +335,9 @@ async function generateNotifications(me) {
   const fresh = [];
   const title = userTitle(me);
   const add = (...a) => { const n = notify(me.id, ...a); if (n) { changed = true; fresh.push(n); } };
-  const lat = (typeof me.lat === 'number') ? me.lat : 31.106, lon = (typeof me.lon === 'number') ? me.lon : 30.309;
-  const place = me.locLabel || 'أبو حمص';
+  const hasCoords = typeof me.lat === 'number' && typeof me.lon === 'number';
+  const lat = hasCoords ? me.lat : 31.106, lon = hasCoords ? me.lon : 30.309;
+  const place = await resolveUserPlace(me, lat, lon, hasCoords);
   // weather tomorrow (once/day)
   if (on('weather') && !db.notifications.some(n => n.user === me.id && n.key === 'weather-' + today)) {
     try {
@@ -305,7 +352,7 @@ async function generateNotifications(me) {
         if (rain >= 5) tips.push('🌧️ مطر متوقع: أجّل الرش والتسميد الورقي.');
         if (wind >= 30) tips.push('💨 رياح قوية: أجّل رش المبيدات عشان الانجراف.');
         add('weather-' + today, '🌤️', 'طقس بكرة في ' + place,
-          `العظمى ${mx}° والصغرى ${mn}°${rain ? '، مطر ' + rain + ' مم' : ''}${wind ? '، رياح لحد ' + wind + ' كم/س' : ''}. ` +
+          `📍 موقعك: ${place}. العظمى ${mx}° والصغرى ${mn}°${rain ? '، مطر ' + rain + ' مم' : ''}${wind ? '، رياح لحد ' + wind + ' كم/س' : ''}. ` +
           (tips.join(' ') || 'الجو مناسب للعمليات الزراعية العادية ✅'), 'home');
       }
     } catch (e) { /* retry on next fetch */ }
@@ -421,10 +468,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '42' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '43' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '42' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '43' });
     res.end(data);
   });
 }
@@ -835,8 +882,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 42 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 42, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 43 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 43, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -925,11 +972,11 @@ async function api(req, res, url) {
         enabled: Object.fromEntries(prayers.map(k => [k, !!(b.adhan.enabled && b.adhan.enabled[k])])),
         lat: typeof b.adhan.lat === 'number' ? b.adhan.lat : (me.lat ?? 31.106),
         lon: typeof b.adhan.lon === 'number' ? b.adhan.lon : (me.lon ?? 30.309),
-        label: String(b.adhan.label || me.locLabel || 'أبو حمص').slice(0, 60)
+        label: String(b.adhan.label || me.locLabel || 'أبو حمص، البحيرة').slice(0, 100)
       };
     }
     if (typeof b.lat === 'number' && typeof b.lon === 'number' && Math.abs(b.lat) <= 90 && Math.abs(b.lon) <= 180) {
-      me.lat = b.lat; me.lon = b.lon; me.locLabel = String(b.locLabel || '').slice(0, 60);
+      me.lat = b.lat; me.lon = b.lon; me.locLabel = String(b.locLabel || '').slice(0, 100);
     }
     save();
     return sendJson(res, 200, { user: pubUser(me), counts: countsFor(me) });
