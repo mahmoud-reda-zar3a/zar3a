@@ -148,29 +148,91 @@ function notify(userId, key, icon, title, body, target) {
   return n;
 }
 // ---------- Web Push (notifications on the phone screen, app closed) ----------
-let webpush = null;
-try { webpush = require('web-push'); } catch (e) { /* dep missing locally */ }
-const vapidReady = () => !!(webpush && process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
-let vapidSet = false;
-function ensureVapid() {
-  if (!vapidReady()) return false;
-  if (!vapidSet) {
-    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'https://zar3a-beige.vercel.app',
-      process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
-    vapidSet = true;
+// Zero-dependency implementation: VAPID (RFC 8292) + payload encryption
+// aes128gcm (RFC 8291/8188) with Node crypto only — no npm web-push needed
+// (Vercel "Other" preset does not bundle node_modules reliably).
+const b64uDec = str => Buffer.from(String(str).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+const b64uEnc = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function vapidKeys() {
+  const pub = process.env.VAPID_PUBLIC_KEY, priv = process.env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) return null;
+  try {
+    const pubBuf = b64uDec(pub), privBuf = b64uDec(priv);
+    if (pubBuf.length !== 65 || pubBuf[0] !== 0x04 || privBuf.length !== 32) return null;
+    return { pub, pubBuf, privBuf };
+  } catch (e) { return null; }
+}
+const vapidReady = () => !!vapidKeys();
+let vapidSignKey = null;
+function vapidJwt(endpoint) {
+  const k = vapidKeys();
+  if (!vapidSignKey) {
+    vapidSignKey = crypto.createPrivateKey({ format: 'jwk', key: {
+      kty: 'EC', crv: 'P-256',
+      x: b64uEnc(k.pubBuf.subarray(1, 33)), y: b64uEnc(k.pubBuf.subarray(33, 65)),
+      d: b64uEnc(k.privBuf) } });
   }
-  return true;
+  const header = b64uEnc(Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const payload = b64uEnc(Buffer.from(JSON.stringify({
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: process.env.VAPID_SUBJECT || 'https://zar3a-beige.vercel.app' })));
+  const sig = crypto.sign('sha256', Buffer.from(header + '.' + payload),
+    { key: vapidSignKey, dsaEncoding: 'ieee-p1363' });
+  return header + '.' + payload + '.' + b64uEnc(sig);
+}
+const hkdfExtract = (salt, ikm) => crypto.createHmac('sha256', salt).update(ikm).digest();
+function hkdfExpand(prk, info, len) {
+  const out = []; let t = Buffer.alloc(0), n = 0, got = 0;
+  while (got < len) {
+    t = crypto.createHmac('sha256', prk).update(Buffer.concat([t, info, Buffer.from([++n])])).digest();
+    out.push(t); got += t.length;
+  }
+  return Buffer.concat(out).subarray(0, len);
+}
+// Encrypt payload for one subscription (RFC 8291): returns aes128gcm body.
+function encryptPushPayload(subscription, payloadStr) {
+  const uaPublic = b64uDec(subscription.keys.p256dh);   // 65-byte uncompressed point
+  const authSecret = b64uDec(subscription.keys.auth);   // 16 bytes
+  if (uaPublic.length !== 65 || uaPublic[0] !== 0x04) throw new Error('bad p256dh');
+  const ecdh = crypto.createECDH('prime256v1');
+  const asPublic = ecdh.generateKeys();                  // 65-byte uncompressed point
+  const shared = ecdh.computeSecret(uaPublic);
+  const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0', 'utf8'), uaPublic, asPublic]);
+  const ikm = hkdfExpand(hkdfExtract(authSecret, shared), keyInfo, 32);
+  const salt = crypto.randomBytes(16);
+  const prk = hkdfExtract(salt, ikm);
+  const cek = hkdfExpand(prk, Buffer.from('Content-Encoding: aes128gcm\0', 'utf8'), 16);
+  const nonce = hkdfExpand(prk, Buffer.from('Content-Encoding: nonce\0', 'utf8'), 12);
+  const plain = Buffer.concat([Buffer.from(payloadStr, 'utf8'), Buffer.from([0x02])]); // last-record delimiter
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const ct = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096, 0);
+  return Buffer.concat([salt, rs, Buffer.from([asPublic.length]), asPublic, ct]);
+}
+async function sendPushOne(subscription, payloadStr) {
+  const body = encryptPushPayload(subscription, payloadStr);
+  const r = await fetch(subscription.endpoint, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'vapid t=' + vapidJwt(subscription.endpoint) + ', k=' + vapidKeys().pub,
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
+      'TTL': '86400', 'Urgency': 'high' },
+    body });
+  if (!r.ok) { const e = new Error('push http ' + r.status); e.statusCode = r.status; throw e; }
+  return r.status;
 }
 // Send a push to every device the user subscribed; prune dead subscriptions.
 async function sendPush(userId, notif) {
-  if (!ensureVapid()) return { sent: 0, configured: false };
+  if (!vapidReady()) return { sent: 0, configured: false };
   const subs = db.pushSubs.filter(x => x.user === userId);
   let sent = 0, pruned = false;
   const payload = JSON.stringify({ title: (notif.icon ? notif.icon + ' ' : '') + notif.title,
     body: notif.body || '', target: notif.target || 'notifications', id: notif.id || '' });
   for (const sub of subs) {
     try {
-      await webpush.sendNotification(sub.subscription, payload, { TTL: 86400, urgency: 'high' });
+      await sendPushOne(sub.subscription, payload);
       sent++;
     } catch (e) {
       console.error('push failed', e.statusCode || e.message);
