@@ -15,7 +15,7 @@ const PUB = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
-let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null };
+let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], mediaStore: {}, secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
 
@@ -35,6 +35,12 @@ async function neonQuery(query, params) {
   if (!r.ok) throw new Error('neon http ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
   return r.json();
 }
+
+// Separate key/value rows for big chat media + upload chunks, so the main DB
+// JSON stays small and chunk uploads don't rewrite the whole database.
+async function storeGet(k){ if(usePg){ const d=await neonQuery("SELECT v FROM zar3a_store WHERE k=$1",[k]); const r=d.rows&&d.rows[0]; return r? (typeof r.v==='string'? JSON.parse(r.v): r.v): null; } return (db.mediaStore&&db.mediaStore[k])||null; }
+async function storeSet(k,v){ if(usePg){ await neonQuery("INSERT INTO zar3a_store(k,v) VALUES($1,$2::jsonb) ON CONFLICT(k) DO UPDATE SET v=EXCLUDED.v",[k,JSON.stringify(v)]); } else { if(!db.mediaStore)db.mediaStore={}; db.mediaStore[k]=v; } }
+async function storeDel(k){ try{ if(usePg) await neonQuery("DELETE FROM zar3a_store WHERE k=$1",[k]); else if(db.mediaStore) delete db.mediaStore[k]; }catch(e){} }
 
 let pendingSave = Promise.resolve();
 function save() {
@@ -58,7 +64,7 @@ async function loadDb() {
     await neonQuery('CREATE TABLE IF NOT EXISTS zar3a_store(k text PRIMARY KEY, v jsonb NOT NULL)');
     const d = await neonQuery("SELECT v FROM zar3a_store WHERE k = 'db'");
     const row = d.rows && d.rows[0];
-    if (row && row.v) db = Object.assign({ users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null },
+    if (row && row.v) db = Object.assign({ users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], mediaStore: {}, secret: null },
       typeof row.v === 'string' ? JSON.parse(row.v) : row.v);
   } else {
     try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) {}
@@ -1243,42 +1249,54 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!areFriends) return { error: [403, 'الشات للأصدقاء بس'] };
     return { other };
   };
-  const ATT_LIMITS = { image: 1.5e6, audio: 3e6, video: 8e6 };
+  const ATT_MAX = 500e6; // حد أمان عملي بس ضد الإساءة — الصور/الفيديو/الفويس مفتوحة لأي حجم لحد ٥٠٠ ميجا
+  const ATT_LIMITS = { image: ATT_MAX, audio: ATT_MAX, video: ATT_MAX };
   const ATT_LABEL = { image: 'الصورة', audio: 'الفويس', video: 'الفيديو' };
   const ATT_MIME = {
-    image: /^image\/(jpeg|jpg|png|webp|gif)$/,
+    image: /^image\/(jpeg|jpg|png|webp|gif|heic|heif|bmp)$/,
     audio: /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|x-m4a|aac|3gpp)$/,
-    video: /^video\/(mp4|webm|quicktime|3gpp|x-m4v)$/
+    video: /^video\/(mp4|webm|quicktime|3gpp|x-m4v|mpeg|x-matroska)$/
   };
   // validate {kind,dataUrl} -> {attachment} or {error:[code,msg]}
-  const validateAttachment = att => {
+  const validateAttachment = async att => {
     if (!att || typeof att !== 'object') return {};
     const kind = String(att.kind || '');
     if (!ATT_LIMITS[kind]) return { error: [400, 'نوع المرفق مش مدعوم، ابعت صورة أو فيديو أو فويس'] };
     let dataUrl = String(att.dataUrl || '');
-    if (!dataUrl && att.uploadId) { // chunked upload (big video/audio past serverless body limit)
+    if (!dataUrl && att.uploadId) { // chunked upload: assemble pieces (stored separately from main DB)
       const up = db.chatUploads.find(x => x.id === String(att.uploadId) && x.owner === me.id);
       if (!up || up.kind !== kind) return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
-      if (up.chunks.some(c => typeof c !== 'string') || up.chunks.length !== up.total)
+      if (up.chunks.some(c => !c) || up.chunks.length !== up.total)
         return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
-      dataUrl = up.chunks.join('');
+      const parts = [];
+      for (let i = 0; i < up.total; i++) {
+        const c = typeof up.chunks[i] === 'string' ? up.chunks[i] : await storeGet('up:' + up.id + ':' + i);
+        if (typeof c !== 'string') return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
+        parts.push(c);
+      }
+      dataUrl = parts.join('');
       db.chatUploads = db.chatUploads.filter(x => x !== up);
+      for (let i = 0; i < up.total; i++) await storeDel('up:' + up.id + ':' + i);
     }
-    const m = /^data:([^;,]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.replace(/\s/g, ''));
-    if (!m || !ATT_MIME[kind].test(m[1].toLowerCase()))
+    const comma = dataUrl.indexOf(',');
+    const head = comma > 0 ? dataUrl.slice(0, comma) : '';
+    const hm = /^data:([^;,]+)(?:;[^,]*)?;base64$/.exec(head);
+    const b64 = comma > 0 ? dataUrl.slice(comma + 1).replace(/\s/g, '') : '';
+    if (!hm || !ATT_MIME[kind].test(hm[1].toLowerCase()) || !b64 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 4096)))
       return { error: [400, 'صيغة ' + ATT_LABEL[kind] + ' مش مدعومة، جرّب ملف تاني'] };
-    const bytes = Math.floor(m[2].length * 3 / 4);
-    if (bytes > ATT_LIMITS[kind])
-      return { error: [413, ATT_LABEL[kind] + ' كبير أوي (الحد حوالي ' + (ATT_LIMITS[kind] / 1e6) + ' ميجا)، جرّب ملف أصغر أو أقصر'] };
+    const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+    const bytes = Math.floor(b64.length * 3 / 4) - pad;
+    if (bytes > ATT_MAX)
+      return { error: [413, ATT_LABEL[kind] + ' أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده'] };
     if (bytes < 100) return { error: [400, 'الملف ناقص أو فاضي، جرّب تاني'] };
-    return { attachment: { kind, dataUrl: 'data:' + m[1].toLowerCase() + ';base64,' + m[2],
+    return { attachment: { kind, mime: hm[1].toLowerCase(), dataUrl: 'data:' + hm[1].toLowerCase() + ';base64,' + b64,
       name: String(att.name || '').slice(0, 120), size: bytes } };
   };
   const pubMsg = m => m.deletedAll
     ? { id: m.id, mine: m.from === me.id, text: 'تم حذف هذه الرسالة', attachment: null,
         at: m.at, seenAt: m.seenAt || null, deleted: true, loveCount: 0, lovedByMe: false }
     : { id: m.id, mine: m.from === me.id, text: m.text || '',
-        attachment: m.attachment || null, at: m.at, seenAt: m.seenAt || null, deleted: false,
+        attachment: m.attachment ? { kind: m.attachment.kind, name: m.attachment.name || '', size: m.attachment.size || 0, url: '/api/chat/media/' + m.id } : null, at: m.at, seenAt: m.seenAt || null, deleted: false,
         loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id) };
 
   // chunked attachment upload: client splits dataUrl into <1MB pieces
@@ -1289,15 +1307,45 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!ATT_LIMITS[kind]) return sendJson(res, 400, { error: 'نوع المرفق مش مدعوم' });
     const total = Math.floor(Number(b.total)), index = Math.floor(Number(b.index));
     const chunk = String(b.chunk || '');
-    if (!(total >= 1 && total <= 24) || !(index >= 0 && index < total) || !chunk || chunk.length > 1.2e6)
+    if (!(total >= 1 && total <= 800) || !(index >= 0 && index < total) || !chunk || chunk.length > 1.2e6)
       return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
     db.chatUploads = db.chatUploads.filter(x => Date.now() - x.at < 3600e3); // prune stale
     let up = b.uploadId ? db.chatUploads.find(x => x.id === String(b.uploadId) && x.owner === me.id) : null;
     if (!up) { up = { id: uid(), owner: me.id, kind, total, chunks: new Array(total).fill(null), at: Date.now() };
       db.chatUploads.push(up); }
     if (up.kind !== kind || up.total !== total) return sendJson(res, 400, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
-    up.chunks[index] = chunk; up.at = Date.now(); save();
-    return sendJson(res, 200, { uploadId: up.id, received: up.chunks.filter(c => c !== null).length, total });
+    up.chars = (up.chars || 0) + chunk.length - (typeof up.chunks[index] === 'string' ? up.chunks[index].length : 0);
+    if (up.chars > 670e6) return sendJson(res, 413, { error: 'الملف أكبر من حد الأمان ٥٠٠ ميجا' });
+    if (usePg) { await storeSet('up:' + up.id + ':' + index, chunk); up.chunks[index] = true; }
+    else up.chunks[index] = chunk;
+    up.at = Date.now(); save();
+    return sendJson(res, 200, { uploadId: up.id, received: up.chunks.filter(Boolean).length, total });
+  }
+
+  // بث مرفق الشات (صورة/فيديو/فويس) للمشاركين بس، مع Range للفيديو
+  const mediaMatch = /^\/api\/chat\/media\/([a-z0-9]+)$/.exec(p);
+  if (mediaMatch && method === 'GET') {
+    if (needAuth()) return;
+    const msg = db.chats.find(m => m.id === mediaMatch[1] && (m.from === me.id || m.to === me.id));
+    if (!msg || !msg.attachment || msg.deletedAll || (msg.deletedFor || []).includes(me.id)) { res.writeHead(404); return res.end(); }
+    const dataUrl = msg.attachment.dataUrl || await storeGet('media:' + msg.id);
+    if (!dataUrl) { res.writeHead(404); return res.end(); }
+    const comma = dataUrl.indexOf(',');
+    const mime = (msg.attachment.mime || (/^data:([^;,]+)/.exec(dataUrl.slice(0, comma)) || [])[1] || 'application/octet-stream');
+    const buf = Buffer.from(dataUrl.slice(comma + 1), 'base64');
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (range && (range[1] || range[2])) {
+      let start = range[1] ? parseInt(range[1], 10) : 0;
+      let end = range[2] ? parseInt(range[2], 10) : buf.length - 1;
+      if (!range[1]) { start = Math.max(0, buf.length - parseInt(range[2], 10)); end = buf.length - 1; }
+      end = Math.min(end, buf.length - 1);
+      if (start > end || start >= buf.length) { res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length }); return res.end(); }
+      res.writeHead(206, { 'Content-Type': mime, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes',
+        'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.length, 'Cache-Control': 'private, max-age=86400' });
+      return res.end(buf.subarray(start, end + 1));
+    }
+    res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=86400' });
+    return res.end(buf);
   }
 
   // ❤️ love reaction toggle on a chat message
@@ -1329,7 +1377,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!Array.isArray(msg.deletedFor)) msg.deletedFor = [];
     if (b.mode === 'everyone') {
       if (msg.from !== me.id) return sendJson(res, 403, { error: 'الحذف لدى الجميع لصاحب الرسالة بس' });
-      msg.deletedAll = true; msg.text = ''; msg.attachment = null; msg.reactions = [];
+      msg.deletedAll = true; msg.text = ''; msg.attachment = null; msg.reactions = []; await storeDel('media:' + msg.id);
     } else if (b.mode === 'me') {
       if (!msg.deletedFor.includes(me.id)) msg.deletedFor.push(me.id);
     } else return sendJson(res, 400, { error: 'اختار حذف لديّ أو لدى الجميع' });
@@ -1432,11 +1480,15 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (method === 'POST') {
       const b = await readBody(req);
       const text = String(b.text || '').trim().slice(0, 2000);
-      const v = b.attachment ? validateAttachment(b.attachment) : {};
+      const v = b.attachment ? await validateAttachment(b.attachment) : {};
       if (v.error) return sendJson(res, v.error[0], { error: v.error[1] });
       if (!text && !v.attachment) return sendJson(res, 400, { error: 'اكتب رسالة أو ابعت صورة/فيديو/فويس' });
       const msg = { id: uid(), from: me.id, to: other.id, text,
-        attachment: v.attachment || null, reactions: [], seenAt: null, deletedFor: [], deletedAll: false, at: Date.now() };
+        attachment: null, reactions: [], seenAt: null, deletedFor: [], deletedAll: false, at: Date.now() };
+      if (v.attachment) { // الملف نفسه بره قاعدة البيانات الأساسية عشان ما يبطّأش كل حاجة
+        await storeSet('media:' + msg.id, v.attachment.dataUrl);
+        msg.attachment = { kind: v.attachment.kind, mime: v.attachment.mime, name: v.attachment.name, size: v.attachment.size };
+      }
       db.chats.push(msg);
       const label = v.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[v.attachment.kind] : '';
       await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
