@@ -576,10 +576,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '51' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '52' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '51' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '52' });
     res.end(data);
   });
 }
@@ -1239,6 +1239,117 @@ async function makeDesign48(prompt, owner, briefText) {
   return { ...file, title:b.title, generatedBy:'زرعة', brief:b };
 }
 
+
+// ---------- v52: حوكا يجمع الداتا بنفسه عبر المحادثة ويصمم بنفسه ----------
+// ذاكرة بريف متعددة الأدوار من تاريخ المحادثة: يجمع العنوان/الغرض/الألوان/
+// المقاس/السطر/الرقم من كل الرسايل، يستنتج افتراضات معقولة، ويسأل بس عن
+// الأساسي الناقص فعلًا. ممنوع يتهرب لـCanva أو يقول النظام هو اللي بيبعت.
+const DESIGN_NOUN52 = /(بوستر|تصميم|إعلان|اعلان|لوجو|هوية بصرية|غلاف|بانر|ستوري إعلاني|صورة إعلانية)/;
+const DESIGN_VERB52 = /(صمم|صمّم|اعمل|اعملي|جهز|جهّز|حضّر|حضر|ارسم|نفذ|نفّذ|طلّع|طلع)/;
+function isDesignRequest52(text){
+  const t=String(text||'');
+  if(/سي\s*في|سيرة ذاتية|\bcv\b/i.test(t)) return false;
+  if(DESIGN_VERB52.test(t) && DESIGN_NOUN52.test(t)) return true;
+  if(/(عايز|عاوز|محتاج|اعملّي|اعملي)\s+[^؟?\n]{0,25}(بوستر|إعلان|اعلان|تصميم|لوجو)/.test(t)) return true;
+  if(/^(بوستر|إعلان|اعلان|تصميم)\s+(لـ?|عن|مكتوب)/.test(t.trim())) return true;
+  return false;
+}
+function designContext52(history){
+  // آخر طلب تصميم فعلي + كل اللي اتقال بعده (إجابات/تعديلات)
+  let start=-1;
+  history.forEach((m,i)=>{ if(m.role==='user' && isDesignRequest52(m.text)) start=i; });
+  if(start<0){
+    // سياق تصميم من كلام حوكا نفسه (زي رده الغلط بتاع كانفا) + بيانات المستخدم
+    const aiIdx=history.map((m,i)=>m.role==='assistant' && /(إعلان|بوستر|تصميم|استوري|ستوري)/.test(m.text)?i:-1).filter(i=>i>=0).pop();
+    if(aiIdx===undefined) return null;
+    start=Math.max(0,aiIdx-2);
+  }
+  const userTexts=history.slice(start).filter(m=>m.role==='user').map(m=>m.text);
+  const allTexts=history.slice(start).map(m=>m.text);
+  return { start, userTexts, joined:userTexts.join('\n'), allJoined:allTexts.join('\n') };
+}
+function latestMatch52(text, pairs){
+  let best=null,bestAt=-1;
+  for(const [re,val] of pairs){ let m; const g=new RegExp(re.source,'g'); while((m=g.exec(text))){ if(m.index>=bestAt){bestAt=m.index;best=val;} } }
+  return best;
+}
+function cleanDesignTitle52(x){
+  return String(x||'')
+    .replace(/\s*(?:بمقاس|مقاسه|استوري|ستوري|story|باللون|لونه|ألوانه|الوانه|أحمر|احمر|أخضر|اخضر|أزرق|ازرق|أسود|اسود|وردي|بنفسجي|برتقالي|ذهبي|دهبي|كريمي|عروض|خصومات|للنشر|للطباعة).*$/i,'')
+    .replace(/[«»"“”]/g,'').replace(/\s+/g,' ').trim().slice(0,80);
+}
+function collectDesignBrief52(history){
+  const ctx=designContext52(history); if(!ctx) return null;
+  const t=ctx.joined, all=ctx.allJoined;
+  // العنوان: آخر تعديل صريح يكسب، وبعده مكتوب فيه، وبعده إعلان لـX
+  let title='';
+  const revTitle=[...t.matchAll(/(?:غير|غيّر|بدل|بدّل|خلي|خليها|خليه)\s+(?:النص|العنوان|الاسم)\s+(?:إلى|الى|لـ?|يبقى|يبقا)?\s*[:：]?\s*([^\n،,؛;]+)/g)].pop();
+  if(revTitle) title=cleanDesignTitle52(revTitle[1]);
+  if(!title){
+    const exact=[...t.matchAll(/(?:مكتوب\s+(?:فيه|فيها|عليه|عليها)|النص(?:\s+بالظبط)?|العنوان|اسم المحل|المحل اسمه|البراند)\s*[:：]?\s*([^\n،,؛;]+)/g)].pop();
+    if(exact) title=cleanDesignTitle52(exact[1]);
+  }
+  if(!title){
+    const forM=[...t.matchAll(/(?:إعلان|اعلان|بوستر|تصميم|لوجو|ستوري|استوري)\s+(?:لـ?|عن)\s*([^\n،,؛;]+)/g)].pop();
+    if(forM) title=cleanDesignTitle52(forM[1]);
+  }
+  if(!title){
+    const quoted=t.match(/[«"“]([^»"”]{2,80})[»"”]/); if(quoted) title=cleanDesignTitle52(quoted[1]);
+  }
+  if(!title && /الرضا للمحمول/.test(all)) title='الرضا للمحمول';
+  if(!title || /^(بوستر|تصميم|إعلان|اعلان|صورة|لوجو|حاجة|حاجه)$/.test(title)) title='';
+  // السطر الإضافي: صريح، أو خدمات اتذكرت، أو استنتاج معقول من نوع النشاط
+  let subtitle='';
+  const subM=[...t.matchAll(/(?:تحته|تحتها|سطر تاني|سطر ثاني|السطر|وصف(?:ه|ها)?|شعار(?:ه|ها)?)\s*[:：]?\s*([^\n،,؛;]+)/g)].pop();
+  if(subM && !/(شيل|احذف|من غير)/.test(subM[0])) subtitle=subM[1].trim().slice(0,100);
+  if(/(شيل|احذف)\s+(السطر|الوصف|الشعار)/.test(t)) subtitle='';
+  if(!subtitle){
+    const services=[];
+    for(const [re,label] of [[/صيانة/,'صيانة'],[/إكسسوارات|اكسسوارات/,'إكسسوارات'],[/خطوط/,'خطوط وشحن'],[/سوفت\s*وير/,'سوفت وير'],[/شاشات/,'شاشات'],[/بطاريات/,'بطاريات'],[/بيع وشراء|بيع\/شراء/,'بيع وشراء']])
+      if(re.test(t) && !services.includes(label)) services.push(label);
+    if(services.length) subtitle=(/عروض|خصم/.test(t)?'عروض خاصة على ':'')+services.join(' • ');
+  }
+  let inferredSub=false;
+  if(!subtitle && /(للمحمول|موبايل|هواتف|محل موبايلات)/.test(title+' '+t)){ subtitle='صيانة • إكسسوارات • خطوط وشحن'; inferredSub=true; }
+  if(!subtitle && title==='زرعة'){ subtitle='معاك من أول ورقة لحد الحصاد'; inferredSub=true; }
+  if(!subtitle && /عروض|خصومات/.test(t)){ subtitle='عروض خاصة لفترة محدودة'; inferredSub=true; }
+  // الألوان والمقاس: آخر ذكر يكسب (التعديلات)، والافتراضي هوية زرعة/بوست
+  const tNoOld=t.replace(/بدل\s+(?:اللون\s+)?(?:ال)?(?:أحمر|احمر|أخضر|اخضر|أزرق|ازرق|أسود|اسود|وردي|بنفسجي|برتقالي|ذهبي|دهبي|كريمي|أبيض|ابيض)/g,'')
+    .replace(/(?:مش عايز|مش عاوز|بلاش)\s+(?:اللون\s+)?(?:ال)?(?:أحمر|احمر|أخضر|اخضر|أزرق|ازرق|أسود|اسود|وردي|بنفسجي|برتقالي|ذهبي|دهبي|كريمي)/g,'');
+  const color=latestMatch52(tNoOld,DESIGN_COLORS49.map(([re,c])=>[re,c])) || DESIGN_COLORS49[0][1];
+  const size=latestMatch52(tNoOld,[
+    [/ستوري|استوري|story|حالة واتساب/i,{w:1080,h:1920,sizeName:'ستوري 9:16',word:'ستوري'}],
+    [/مربع|انستجرام|إنستجرام|instagram/i,{w:1080,h:1080,sizeName:'مربع 1:1',word:'مربع'}],
+    [/a4|طباعة|للطبع|ورقة/i,{w:1240,h:1754,sizeName:'A4 للطباعة',word:'A4 طباعة'}],
+    [/غلاف|بانر|عرضي|يوتيوب/i,{w:1600,h:900,sizeName:'غلاف عرضي',word:'غلاف'}],
+    [/بوست|منشور/i,{w:1080,h:1350,sizeName:'بوست 4:5',word:'بوست'}]
+  ]) || {w:1080,h:1350,sizeName:'بوست 4:5',word:'بوست'};
+  const contact=/(شيل|احذف)\s+(الرقم|التليفون)/.test(t)?'':((t.match(/01[0-9]{9}/g)||[]).pop()||'');
+  const purpose=/افتتاح/.test(t)?'افتتاح':/عيد/.test(t)?'مناسبة العيد':/رمضان/.test(t)?'رمضان كريم':
+    /(للمحمول|محل|متجر)/.test(title+' '+t)?'إعلان محل':/مزرعة|زراعة|محصول/.test(t)?'إعلان زراعي':'';
+  const askFirst=/(اسألني الأول|اسالني الاول|خد البريف|اجمع البيانات الأول)/.test(t);
+  // نص بريف موحد يمر على محرك التصميم المنظم الحالي
+  const briefText='صمم بوستر مكتوب فيه '+title+(subtitle?', تحته '+subtitle:'')+
+    ', باللون '+color.name+', مقاس '+size.word+(purpose?', الغرض '+purpose:'')+(contact?', '+contact:'');
+  return { title, subtitle, inferredSub, color, size, contact, purpose, askFirst,
+    enough: !!title && !askFirst, briefText, ctx };
+}
+function isDesignContinuation52(text, history){
+  const t=String(text||'');
+  if(!designContext52(history)) return false;
+  // إجابة على بريف / تعديل / مطالبة بالتنفيذ بنفسه / بيانات جديدة للتصميم
+  return /(صمم|نفذ|اعمله|اعملها|خلصه|بنفسك|بنفسه|جمع الداتا|اجمع البيانات|زي أي|زي اي)/.test(t) ||
+    /(غير|غيّر|عدل|عدّل|خليه|خليها|كبر|كبّر|صغر|ضيف|شيل|بدل|الألوان|الالوان|اللون|المقاس|العنوان|النص)/.test(t) ||
+    /(أحمر|احمر|أخضر|اخضر|أزرق|ازرق|أسود|اسود|وردي|بنفسجي|برتقالي|ذهبي|دهبي|كريمي|ستوري|استوري|مربع|بوست|عروض|صيانة|إكسسوارات|اكسسوارات|خطوط)/.test(t) ||
+    /01[0-9]{9}/.test(t);
+}
+function cleanHoukaReply52(reply){
+  let out=String(reply||'');
+  const bad=/(canva|كانفا|النظام هو اللي|النظام اللي بيبعت|مساعد نصي|مساعد كتابي|ما أقدرش أصمم|ماقدرش اصمم|لا أستطيع (?:تصميم|أن أصمم)|مش هقدر أصمم|تصميم صور مباشر|برنامج تصميم (?:سهل|خارجي)|تحطها على أي برنامج)/i;
+  out=out.split(/(?<=[.!؟\n])\s+/).filter(part=>!bad.test(part)).join(' ').replace(/\n{3,}/g,'\n\n').trim();
+  return out;
+}
+
 // v49: ريكورد المستخدم يوصل صوت، وحوكا يرد ريكورد صوت
 async function transcribeAudio49(audio) {
   if (process.env.ZAR3A_TRANSCRIBE_MOCK) return process.env.ZAR3A_TRANSCRIBE_MOCK;
@@ -1328,8 +1439,9 @@ async function makeVoice49(reply, owner) {
 }
 function cvField48(text, labels) {
   for (const label of labels) {
-    const re = new RegExp(label + '\\s*[:：-]\\s*([^\\n]+)', 'i');
-    const m = String(text || '').match(re);
+    const re = new RegExp(label + '\\s*[:：-]\\s*([^\\n]+)', 'gi');
+    const ms = [...String(text || '').matchAll(re)];
+    const m = ms[ms.length - 1]; // آخر تعديل من المستخدم يكسب
     if (m && m[1].trim()) return m[1].trim().slice(0,600);
   }
   return '';
@@ -1355,6 +1467,12 @@ function parseCv48(history, me) {
   if (!cv.education && /جامعة|بكالوريوس|خريج|كلية/.test(userText)) cv.education = (userText.match(/[^\n]*(?:جامعة|بكالوريوس|خريج|كلية)[^\n]*/) || [])[0] || '';
   if (!cv.experience && /خبرة|اشتغلت|عملت في|تدريب/.test(userText)) cv.experience = (userText.match(/[^\n]*(?:خبرة|اشتغلت|عملت في|تدريب)[^\n]*/) || [])[0] || '';
   if (!cv.skills && /مهارات|أجيد|اجيد|excel|word|powerpoint/i.test(userText)) cv.skills = (userText.match(/[^\n]*(?:مهارات|أجيد|اجيد|excel|word|powerpoint)[^\n]*/i) || [])[0] || '';
+  const addSkill = [...userText.matchAll(/(?:ضيف|أضف|زود)\s+(?:مهارة|مهارات)?\s*[:：]?\s*([^\n،,؛;]+)/g)].pop();
+  if (addSkill && !/سي\s*في|سيرة/.test(addSkill[1]))
+    cv.skills = [cv.skills, addSkill[1].trim()].filter(Boolean).join('؛ ');
+  if (!cv.summary && (cv.title || cv.education || cv.experience))
+    cv.summary = [cv.title, cv.education, cv.experience ? 'خبرة/تدريب: ' + cv.experience : '']
+      .filter(Boolean).join('. ').slice(0, 400);
   const missing = [];
   if (!cv.title) missing.push('الوظيفة المستهدفة');
   if (!cv.education) missing.push('التعليم (الجامعة/الكلية/سنة التخرج/التقدير)');
@@ -1491,8 +1609,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 51 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 51, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 52 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 52, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2568,46 +2686,46 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (lastMsg.role === 'user') {
       const txt48 = lastMsg.text;
       const prevAssistant48 = [...history].reverse().find(m => m.role === 'assistant');
+      const recentUser52 = history.filter(m=>m.role==='user').slice(-6).map(m=>m.text).join('\n');
+      const cvContext52 = /سي\s*في|سيرة ذاتية|سيره ذاتيه|\bcv\b|resume/i.test(recentUser52) ||
+        (prevAssistant48 && /(أصمم لك CV|اصمم لك CV|نصمم الـCV|معاينة الـCV)/.test(prevAssistant48.text));
       const cvIntent48 = /سي\s*في|سيرة ذاتية|سيره ذاتيه|\bcv\b|resume/i.test(txt48) ||
-        (prevAssistant48 && /عشان أصمم لك CV|عشان اصمم لك CV/.test(prevAssistant48.text));
+        (cvContext52 && /(تعليم|جامعة|كلية|خريج|خبرة|تدريب|مهارات|مهارة|لغات|شهادات|دورات|إيميل|ايميل|وظيفة|ضيف|غير|عدل|مشروع)/.test(txt48));
       if (cvIntent48) {
         const made = await makeCv48(history, me);
         if (made.needsInfo) {
           return houkaSend({ reply:
-            `تمام يا ${userTitle(me)}، نصمم الـCV سوا صح من غير ما أخترع أي معلومة 📄\n\n` +
-            `ابعتلي اللي عندك من دول في رسالة واحدة، واكتب «مش موجود» قدام اللي مش عندك:\n` +
-            `• الوظيفة المستهدفة:\n• التعليم: الجامعة والكلية وسنة التخرج والتقدير\n• الخبرة أو التدريبات: المكان والمدة وأهم اللي عملته (بأرقام لو تقدر)\n• مشروع التخرج أو أي مشاريع:\n• المهارات: فنية وبرامج كمبيوتر\n• اللغات ومستواها:\n• الشهادات والدورات:\n• الإيميل المهني والمحافظة:\n\n` +
-            `عشان أصمم لك CV مظبوط ومتوافق مع ATS: صفحة واحدة، كلمات مفتاحية من الوظيفة، إنجازات بأرقام، وترتيب من الأحدث للأقدم.`,
+            `تمام يا ${userTitle(me)}، أنا هجمع بياناتك وأصمم لك الـCV بنفسي هنا 📄\n\n` +
+            `ابعتلي الأساسي بس في رسالة واحدة: الوظيفة المستهدفة، التعليم (جامعة/كلية/سنة/تقدير)، الخبرة أو التدريبات، والمهارات. ` +
+            `وأي حاجة تانية عندك (مشاريع، لغات، شهادات، إيميل) زودها وأنا أرتبها. مش هخترع أي معلومة، وهراعى ATS وصفحة واحدة والإنجازات بأرقام.`,
             cv: { needsInfo:true, missing:made.missing } });
         }
         return houkaSend({ reply:
-          `صممت لك الـCV يا ${userTitle(me)} 📄✨ دي معاينة جاهزة، وتقدر تنزله Word أو تحفظه PDF من زرار الطباعة.\n` +
-          (made.missing.length ? `عشان يبقى أقوى، ابعتلي بعدين: ${made.missing.join('، ')}، وأنا أحدّثه على طول.\n` : '') +
-          `راجع الاسم والموبايل والإيميل كويس قبل ما تبعته لأي جهة.`,
+          `صممت لك الـCV بنفسي يا ${userTitle(me)} 📄✨ دي معاينة جاهزة، وتقدر تنزله Word أو تحفظه PDF من زرار الطباعة.\n` +
+          (made.missing.length ? `لو بعتلي ${made.missing.join('، ')} هحدّثه على طول من غير ما نبدأ من الأول.\n` : '') +
+          `راجع الاسم والموبايل والإيميل كويس قبل ما تبعته لأي جهة، وقولي أي تعديل وأنا أعمله.`,
           cv: made });
       }
-      const designIntent48 = /(صمم|اعمل|ارسم).{0,30}(صورة|بوستر|تصميم|لوجو|إعلان|اعلان)|بوستر|تصميم صورة/i.test(txt48);
-      const prevBriefAsk49 = prevAssistant48 && /قبل ما أصمم/.test(prevAssistant48.text);
-      if (designIntent48 || prevBriefAsk49) {
-        const origDesign49 = [...history].reverse().find(m => m.role === 'user' &&
-          /(صمم|اعمل|ارسم).{0,30}(صورة|بوستر|تصميم|لوجو|إعلان|اعلان)|بوستر/.test(m.text));
-        const briefText49 = prevBriefAsk49 && origDesign49 && origDesign49.text !== txt48
-          ? origDesign49.text + '\n' + txt48 : txt48;
-        const brief49 = designBrief49(briefText49);
-        if (!prevBriefAsk49 && !brief49.enough) {
+      const designIntent52 = isDesignRequest52(txt48) || isDesignContinuation52(txt48, history);
+      if (designIntent52) {
+        const brief52 = collectDesignBrief52(history);
+        if (!brief52 || !brief52.title) {
           return houkaSend({ reply:
-            `تمام يا ${userTitle(me)} 🎨 قبل ما أصمم، عايز أفهم البريف عشان يطلع منظم وشيك مش أي كلام:\n\n` +
-            `١) النص اللي يظهر بالظبط: «${brief49.title}» — صح كده ولا عايز تعديل؟\n` +
-            `٢) الغرض منه إيه؟ (إعلان محل، بوست سوشيال، مناسبة، تعليق في مكان…)\n` +
-            `٣) الألوان اللي تحبها؟ (أخضر وذهبي زي زرعة، أحمر، أزرق، أسود…)\n` +
-            `٤) المقاس؟ بوست 4:5، مربع، ستوري، ولا A4 للطباعة؟\n` +
-            `٥) فيه سطر إضافي أو رقم تليفون أو لوجو يتحط؟\n\n` +
-            `جاوبني في رسالة واحدة وأنا أصممه على طول. ولو عايزني أختار أنا، قول «صمم على طول».`,
-            designBrief:{ needsInfo:true, title:brief49.title } });
+            `تمام يا ${userTitle(me)} 🎨 أنا هصممه بنفسي هنا. قولي بس الاسم أو النص اللي يظهر على التصميم بالظبط، ` +
+            `ولو عندك غرض أو ألوان أو مقاس في دماغك قوله معاه، والباقي أنا أظبطه. مثال: «الرضا للمحمول، استوري أحمر».`,
+            designBrief:{ needsInfo:true, missing:['title'] } });
         }
-        const design = await makeDesign48(origDesign49 ? origDesign49.text : txt48, me.id, briefText49);
+        if (brief52.askFirst) {
+          return houkaSend({ reply:
+            `تمام يا ${userTitle(me)} 🎨 جمعت من كلامك: «${brief52.title}»${brief52.subtitle ? ' وتحته «' + brief52.subtitle + '»' : ''}، ` +
+            `ألوان ${brief52.color.name}، مقاس ${brief52.size.sizeName}. لو تمام قول «نفذ»، أو عدّل أي حاجة وأنا أصمم على طول.`,
+            designBrief:{ needsInfo:true, title:brief52.title } });
+        }
+        const design = await makeDesign48(brief52.briefText, me.id, brief52.briefText);
         return houkaSend({ reply:
-          `صممتها لك يا ${userTitle(me)} 🎨 «${design.title}» بألوان ${design.brief.colors.map(c=>c.name).join(' و') || 'أخضر وذهبي'} ومقاس ${design.brief.sizeName}. دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. لو عايز تعديل في الكلام أو الألوان أو المقاس قولي وأنا أظبطه.`,
+          `صممته لك بنفسي يا ${userTitle(me)} 🎨 «${brief52.title}»${brief52.subtitle ? ' وتحته «' + brief52.subtitle + '»' : ''}، ` +
+          `بألوان ${brief52.color.name} ومقاس ${brief52.size.sizeName}. دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. ` +
+          `لو عايز تعديل في الكلام أو الألوان أو المقاس أو تضيف رقم، قولي وأنا أعيد تصميمه على طول.`,
           design, images:[{ url:design.previewUrl, fullUrl:design.previewUrl, downloadUrl:design.downloadUrl,
             title:design.title, sourceUrl:'', sourceName:'حوكا AI', license:'', credit:'' }] });
       }
@@ -2634,13 +2752,14 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'لما تحيي المستخدم قوله «' + (me.role === 'interested' ? 'أهلاً يا ' + userTitle(me) : 'أهلاً يا هندسة') + '» وما تقولش «يا فنان». وخاطبه دايمًا بلقبه «يا ' + userTitle(me) + '» وبصيغة ' + (me.gender === 'female' ? 'المؤنث' : 'المذكر') + ' المناسبة. إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
       'افهم النية قبل التنفيذ: السؤال الافتراضي أو عن القدرة زي «لو قولتلك... هتعمل دا؟» أو «تقدر تعمل كذا؟» من غير تفاصيل كاملة، جاوب عليه كسؤال واشرح تقدر تعمل إيه واسأل عن التفاصيل، وما تعتبرهوش طلبًا فعليًا ولا تدّعي إنك نفذت حاجة. ما تخترعش تاريخ أو ساعة أو معلومة ناقصة؛ لو الطلب ناقص اسأل عن الناقص بس. ' +
       'إنت تقدر تتكلم صوت: المستخدم يقدر يبعت لك ريكورد وإنت بترد عليه بريكورد صوت، فممنوع تقول إنك مساعد كتابي أو ما تقدرش تتكلم بصوت. ' +
-      'لو طلب صورة، الصورة نفسها بتتبعت له في الشات من النظام، فممنوع تبعت رابط بحث جوجل أو رابط بحث صور بدل الصورة. ' +
+      'إنت بنفسك بتجمع البيانات عبر المحادثة وبتصمم البوستر والـCV والصورة هنا في الشات زي أي ذكاء اصطناعي ذكي: اسأل بس عن الأساسي الناقص فعلًا، واستنتج الباقي بافتراضات معقولة، ولما البيانات تكفي نفّذ على طول واعرض النتيجة، وعدّل لما يطلب. ممنوع تمامًا تقول إن النظام هو اللي بيبعت، أو إنك ما تقدرش تصمم، أو تحوّله على Canva/كانفا أو أي برنامج خارجي. لو طلب صورة، إنت بتدور وتبعت الصورة نفسها في الشات، وممنوع تبعت رابط بحث جوجل بدل الصورة. ' +
       'اسم المستخدم الحالي: ' + me.name + '، وصفته: ' + (roleLabel(me) || 'غير محددة بعد') + '.' +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
-      const reply = ensurePesticideSafety(await callAI(system, history, 1200), lastMsg.text)
+      const reply = cleanHoukaReply52(ensurePesticideSafety(await callAI(system, history, 1200), lastMsg.text)
         .replace(/\[[^\]]*\]\(https?:\/\/www\.google\.com\/search[^)]*\)/g,'')
-        .replace(/https?:\/\/www\.google\.com\/search\?\S*/g,'').trim();
+        .replace(/https?:\/\/www\.google\.com\/search\?\S*/g,'').trim()) ||
+        ('تمام يا ' + userTitle(me) + '، أنا معاك وأقدر أنفذ بنفسي هنا. قولي التفاصيل الأساسية لطلبك وأنا أكمله على طول.');
       if (!reply) throw new Error('empty reply');
       return houkaSend({ reply });
     } catch (e) {
