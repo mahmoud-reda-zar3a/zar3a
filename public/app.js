@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ME = null;
+let chatToken = 0, chatPollTimer = null;
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts,
@@ -40,7 +41,7 @@ $('#auth-go').onclick = async () => {
     ME = d.user; enterApp();
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
 };
-async function doLogout() { await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; show('auth'); }
+async function doLogout() { if (callState) await endCall(true); hideIncoming(); await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; show('auth'); }
 function paintAvatar() {
   $('#head-account').innerHTML = ME && ME.photo ? `<img src="${ME.photo}" alt="حسابي">` : '👤';
 }
@@ -99,7 +100,7 @@ $('#home-notifs').onclick = () => SECTIONS.notifications();
 function enterApp() {
   const h = new Date().getHours();
   $('#greet').textContent = (h < 12 ? 'صباح الخير' : 'مساء الخير') + ' يا بشمهندس ' + ME.name.split(' ')[0] + ' 🌱';
-  paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge();
+  paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling();
 }
 
 // clock + dates
@@ -675,6 +676,234 @@ SECTIONS.houka = function () {
   $('#h-in').onkeydown = e => { if (e.key === 'Enter') send(); };
 };
 
+// ---------- مكالمات صوت/فيديو مباشرة بين الأصدقاء (WebRTC) ----------
+// Signaling via /api/call/* polling. Rings while the app is open; if closed,
+// a push notification tells the friend to open زرعة to answer.
+let callState = null;      // {id, peer, peerName, video, pc, stream, pendingIce:[], localIce:[]}
+let incomingCall = null;   // {id, peer:{username,name}, video, offer}
+let callPollSince = 0, callPollTimer = null, ringTimer = null;
+const processedSignals = new Set();
+
+function callEls() {
+  let ov = document.getElementById('call-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'call-overlay'; ov.className = 'call-overlay'; ov.style.display = 'none';
+    ov.innerHTML = `<video id="call-remote" autoplay playsinline></video>
+      <div id="call-avatar">📞</div>
+      <video id="call-local" autoplay playsinline muted></video>
+      <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div></div>
+      <div class="call-controls">
+        <button class="btn ghost small" id="call-mute">🔇 كتم</button>
+        <button class="btn ghost small" id="call-cam">📷 الكاميرا</button>
+        <button class="btn small" id="call-end" style="background:#b3261e">📴 إنهاء</button>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#call-end').onclick = () => endCall(true);
+    ov.querySelector('#call-mute').onclick = e => {
+      if (!callState || !callState.stream) return;
+      const t = callState.stream.getAudioTracks()[0]; if (!t) return;
+      t.enabled = !t.enabled; e.target.textContent = t.enabled ? '🔇 كتم' : '🎤 شغّل الصوت';
+    };
+    ov.querySelector('#call-cam').onclick = e => {
+      if (!callState || !callState.stream) return;
+      const t = callState.stream.getVideoTracks()[0]; if (!t) return;
+      t.enabled = !t.enabled; e.target.textContent = t.enabled ? '📷 الكاميرا' : '🚫 الكاميرا مقفولة';
+    };
+  }
+  let bn = document.getElementById('call-incoming');
+  if (!bn) {
+    bn = document.createElement('div');
+    bn.id = 'call-incoming'; bn.className = 'call-incoming'; bn.style.display = 'none';
+    document.body.appendChild(bn);
+  }
+  return { ov, bn };
+}
+function setCallStatus(t) { const el = document.getElementById('call-status'); if (el) el.textContent = t; }
+function showCallUI(title, status, video) {
+  const { ov } = callEls();
+  ov.style.display = 'flex';
+  ov.querySelector('#call-title').textContent = title;
+  ov.querySelector('#call-status').textContent = status;
+  ov.querySelector('#call-avatar').style.display = video ? 'none' : 'flex';
+  ov.querySelector('#call-avatar').textContent = video ? '🎥' : '📞';
+  ov.querySelector('#call-local').style.display = video ? 'block' : 'none';
+  ov.querySelector('#call-cam').style.display = video ? '' : 'none';
+}
+function ringBeep() {
+  if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  unlockAudio().then(() => {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    [0, 0.35].forEach(off => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      const t = audioCtx.currentTime + off;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.2, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.3);
+    });
+  }).catch(() => {});
+}
+function stopRinging() { if (ringTimer) { clearInterval(ringTimer); ringTimer = null; } }
+function hideIncoming() { stopRinging(); incomingCall = null; const { bn } = callEls(); bn.style.display = 'none'; }
+function showIncoming(call) {
+  incomingCall = call;
+  const { bn } = callEls();
+  bn.innerHTML = `<div>${call.video ? '🎥 مكالمة فيديو' : '📞 مكالمة صوت'} من <b>${esc(call.peer ? call.peer.name : '')}</b>
+    <span class="muted">@${esc(call.peer ? call.peer.username : '')}</span></div>
+    <div class="flex" style="margin-top:8px">
+      <button class="btn small" id="call-accept">✅ رد</button>
+      <button class="btn small" id="call-reject" style="background:#b3261e">❌ ارفض</button>
+    </div>`;
+  bn.style.display = 'block';
+  bn.querySelector('#call-accept').onclick = acceptCall;
+  bn.querySelector('#call-reject').onclick = async () => {
+    const id = incomingCall && incomingCall.id; hideIncoming();
+    if (id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'reject' } }).catch(() => {});
+  };
+  stopRinging(); ringBeep(); ringTimer = setInterval(ringBeep, 2000);
+}
+async function getCallMedia(video) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    throw new Error('المتصفح ده مش بيدعم المكالمات، جرّب Chrome على الموبايل');
+  if (!confirm(video
+    ? 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما المتصفح يسألك 🎥'
+    : 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما المتصفح يسألك 🎤'))
+    throw new Error('المكالمة اتلغت');
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user' } : false });
+  } catch (e) {
+    throw new Error('مش قادر أوصل للمايك' + (video ? '/الكاميرا' : '') + '، اسمح بالإذن من إعدادات المتصفح وجرّب تاني');
+  }
+}
+function makePeer() {
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  pc.ontrack = e => {
+    const v = document.getElementById('call-remote');
+    if (v && e.streams[0]) v.srcObject = e.streams[0];
+  };
+  pc.onicecandidate = e => {
+    if (!e.candidate || !callState) return;
+    const cand = e.candidate.toJSON ? e.candidate.toJSON() : e.candidate;
+    if (callState.id) sendCallSignal('ice', cand); else callState.localIce.push(cand);
+  };
+  pc.onconnectionstatechange = () => {
+    if (!callState || callState.pc !== pc) return;
+    if (pc.connectionState === 'connected') setCallStatus('متصل ✅');
+    else if (pc.connectionState === 'connecting') setCallStatus('بيتصل…');
+    else if (pc.connectionState === 'failed') setCallStatus('الاتصال المباشر فشل، جرّب شبكة تانية أو اقفل واتصل تاني');
+    else if (pc.connectionState === 'disconnected') setCallStatus('الاتصال بيقطع…');
+  };
+  return pc;
+}
+async function sendCallSignal(type, data) {
+  if (!callState || !callState.id) return;
+  try { await api('/api/call/signal', { method: 'POST', body: { callId: callState.id, type, data } }); } catch (e) {}
+}
+async function flushIce() {
+  if (!callState) return;
+  for (const c of callState.localIce.splice(0)) await sendCallSignal('ice', c);
+  if (callState.pc && callState.pc.remoteDescription) {
+    for (const c of callState.pendingIce.splice(0)) {
+      try { await callState.pc.addIceCandidate(c); } catch (e) {}
+    }
+  }
+}
+function cleanupCall(statusMsg) {
+  if (callState) {
+    try { callState.pc && callState.pc.close(); } catch (e) {}
+    if (callState.stream) callState.stream.getTracks().forEach(t => t.stop());
+    callState = null;
+  }
+  const { ov } = callEls();
+  const remote = ov.querySelector('#call-remote'), local = ov.querySelector('#call-local');
+  if (remote) remote.srcObject = null;
+  if (local) local.srcObject = null;
+  if (statusMsg) { setCallStatus(statusMsg); setTimeout(() => { if (!callState) ov.style.display = 'none'; }, 1600); }
+  else ov.style.display = 'none';
+}
+async function endCall(notifyPeer) {
+  const id = callState && callState.id;
+  cleanupCall('المكالمة خلصت');
+  if (notifyPeer && id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'end' } }).catch(() => {});
+}
+async function startCall(username, video, peerName) {
+  if (callState) { alert('في مكالمة شغالة أصلًا'); return; }
+  let stream;
+  try { stream = await getCallMedia(video); } catch (e) { if (e.message !== 'المكالمة اتلغت') alert(e.message); return; }
+  callState = { id: null, peer: username, peerName: peerName || username, video, pc: null, stream, pendingIce: [], localIce: [] };
+  showCallUI((video ? '🎥 ' : '📞 ') + callState.peerName, 'بيرن… (المكالمة بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة)', video);
+  document.getElementById('call-local').srcObject = stream;
+  try {
+    callState.pc = makePeer();
+    stream.getTracks().forEach(t => callState.pc.addTrack(t, stream));
+    const offer = await callState.pc.createOffer();
+    await callState.pc.setLocalDescription(offer);
+    const d = await api('/api/call/start', { method: 'POST', body: { username, video, offer: { type: 'offer', sdp: offer.sdp } } });
+    if (!callState) return; // user ended while starting
+    callState.id = d.callId;
+    await flushIce();
+  } catch (e) { cleanupCall(); alert(e.message || 'المكالمة ما بدأتش، جرّب تاني'); }
+}
+async function acceptCall() {
+  if (!incomingCall || callState) return;
+  const call = incomingCall; hideIncoming();
+  let stream;
+  try { stream = await getCallMedia(call.video); }
+  catch (e) {
+    if (e.message !== 'المكالمة اتلغت') alert(e.message);
+    api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject' } }).catch(() => {});
+    return;
+  }
+  callState = { id: call.id, peer: call.peer && call.peer.username, peerName: call.peer ? call.peer.name : '', video: call.video, pc: null, stream, pendingIce: [], localIce: [] };
+  showCallUI((call.video ? '🎥 ' : '📞 ') + callState.peerName, 'بيتصل…', call.video);
+  document.getElementById('call-local').srcObject = stream;
+  try {
+    callState.pc = makePeer();
+    stream.getTracks().forEach(t => callState.pc.addTrack(t, stream));
+    await callState.pc.setRemoteDescription(call.offer);
+    const answer = await callState.pc.createAnswer();
+    await callState.pc.setLocalDescription(answer);
+    await sendCallSignal('answer', { type: 'answer', sdp: answer.sdp });
+    await flushIce();
+  } catch (e) { cleanupCall(); alert('مش قادر أرد على المكالمة، جرّب تاني'); }
+}
+async function handleCallSignal(call, sig) {
+  if (processedSignals.has(sig.id)) return;
+  processedSignals.add(sig.id);
+  if (!callState || callState.id !== call.id) return;
+  if (sig.type === 'answer' && sig.data) {
+    try { await callState.pc.setRemoteDescription(sig.data); setCallStatus('بيتصل…'); await flushIce(); } catch (e) {}
+  } else if (sig.type === 'ice' && sig.data) {
+    if (callState.pc && callState.pc.remoteDescription) {
+      try { await callState.pc.addIceCandidate(sig.data); } catch (e) {}
+    } else callState.pendingIce.push(sig.data);
+  } else if (sig.type === 'reject') cleanupCall('المكالمة اترفضت');
+  else if (sig.type === 'end') cleanupCall('المكالمة خلصت');
+}
+async function pollCalls() {
+  if (!ME) return;
+  try {
+    const d = await api('/api/call/poll?since=' + callPollSince);
+    callPollSince = Math.max(0, (d.serverTime || Date.now()) - 1000); // overlap, deduped by signal id
+    for (const call of d.calls || []) {
+      if (call.incoming && call.status === 'ringing' && !callState &&
+          (!incomingCall || incomingCall.id !== call.id)) showIncoming(call);
+      if (incomingCall && incomingCall.id === call.id && call.status !== 'ringing') hideIncoming();
+      for (const sig of call.signals || []) await handleCallSignal(call, sig);
+      if (callState && callState.id === call.id && ['rejected', 'ended', 'missed'].includes(call.status))
+        cleanupCall(call.status === 'rejected' ? 'المكالمة اترفضت' : call.status === 'missed' ? 'مفيش رد' : 'المكالمة خلصت');
+    }
+  } catch (e) {}
+}
+function startCallPolling() {
+  if (callPollTimer) return;
+  pollCalls();
+  callPollTimer = setInterval(pollCalls, 2500);
+}
+
+
 // الأصدقاء
 SECTIONS.friends = async function () {
   section(`<div class="card"><h2>👥 الأصدقاء</h2>
@@ -694,12 +923,12 @@ SECTIONS.friends = async function () {
         `<div class="surah"><span>${esc(u.name)} <span class="muted">@${esc(u.username)}</span>
          ${u.since ? `<span class="muted">• أصدقاء من ${new Intl.DateTimeFormat('ar-EG').format(new Date(u.since))}</span>` : ''}</span>
          <span><button class="btn ghost small" data-heart="${esc(u.username)}" aria-label="ابعت قلب">❤️</button>
-         <button class="btn small" data-chat="${esc(u.username)}">💬 شات</button>
+         <button class="btn small" data-chat="${esc(u.username)}" data-chat-name="${esc(u.name)}">💬 شات</button>
          <button class="btn ghost small" data-unfriend="${esc(u.username)}">إلغاء الصداقة</button></span></div>`).join('')
         || '<div class="muted">لسه معندكش أصدقاء، ابحث عن زمايلك فوق.</div>'}</div>`;
     document.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.acc, accept: true } }); renderList(); });
     document.querySelectorAll('[data-rej]').forEach(b => b.onclick = async () => { await api('/api/friends/respond', { method: 'POST', body: { username: b.dataset.rej, accept: false } }); renderList(); });
-    document.querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat));
+    document.querySelectorAll('[data-chat]').forEach(b => b.onclick = () => openChat(b.dataset.chat, b.dataset.chatName));
     document.querySelectorAll('[data-unfriend]').forEach(b => b.onclick = async () => {
       if (!confirm('متأكد إنك عايز تلغي صداقتك مع @' + b.dataset.unfriend + '؟ الشات بينكم هيتقفل.')) return;
       try { await api('/api/friends/remove', { method: 'POST', body: { username: b.dataset.unfriend } }); $('#fr-chat').innerHTML = ''; renderList(); }
@@ -710,21 +939,195 @@ SECTIONS.friends = async function () {
       catch (e) { alert(e.message); }
     });
   };
-  async function openChat(username) {
-    $('#fr-chat').innerHTML = `<div class="card"><h2>💬 @${esc(username)}</h2><div id="ch-msgs"></div>
-      <div class="flex" style="margin-top:10px"><input id="ch-in" placeholder="اكتب رسالة…" style="flex:3">
-      <button class="btn small" id="ch-send">ابعت</button></div></div>`;
-    const load = async () => {
-      const d = await api('/api/chat/' + username);
-      $('#ch-msgs').innerHTML = d.messages.map(m => `<div class="msg ${m.mine ? 'me' : 'them'}">${esc(m.text)}</div>`).join('')
-        || '<div class="muted">ابدأ الكلام 👋</div>';
+  async function openChat(username, peerName) {
+    const token = ++chatToken;
+    if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
+    let pendingAtt = null;   // {kind, dataUrl, name, size}
+    let lastSig = '';
+    let recorder = null, recChunks = [], recTimer = null, recSecs = 0;
+    $('#fr-chat').innerHTML = `<div class="card">
+      <div class="chat-head"><h2 style="margin:0">💬 ${esc(peerName || '')} <span class="muted">@${esc(username)}</span></h2>
+        <span class="chat-tools">
+          <button class="btn ghost small" id="ch-call-audio" title="مكالمة صوت">📞</button>
+          <button class="btn ghost small" id="ch-call-video" title="مكالمة فيديو">🎥</button>
+        </span></div>
+      <p class="muted">مكالمة صوت أو فيديو مباشرة 📞🎥 — بترن والتطبيق مفتوح، ولو مقفول هيوصله إشعار يفتح زرعة ويرد.</p>
+      <div id="ch-msgs"></div>
+      <div id="ch-pending"></div>
+      <div class="err" id="ch-err"></div>
+      <div class="flex" style="margin-top:10px;align-items:center">
+        <button class="btn ghost small" id="ch-cam" title="صوّر بالكاميرا">📷</button>
+        <button class="btn ghost small" id="ch-img" title="ابعت صورة">🖼️</button>
+        <button class="btn ghost small" id="ch-vid" title="ابعت فيديو">🎥</button>
+        <button class="btn ghost small" id="ch-mic" title="فويس">🎤</button>
+        <input id="ch-in" placeholder="اكتب رسالة…" style="flex:3">
+        <button class="btn small" id="ch-send">ابعت</button>
+      </div>
+      <input type="file" id="ch-file-cam" accept="image/*" capture="environment" hidden>
+      <input type="file" id="ch-file-img" accept="image/*" hidden>
+      <input type="file" id="ch-file-vid" accept="video/*" hidden>
+      <p class="muted" style="margin-top:6px">الصورة لحد حوالي ١.٥ ميجا (بتتصغر لوحدها)، الفويس لحد ٣ ميجا، الفيديو لحد ٨ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف.</p>
+      </div>`;
+    const err = msg => { const e = $('#ch-err'); if (e) { e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; } };
+    const fmtTime = at => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+    const msgHtml = m => {
+      const a = m.attachment;
+      const att = !a ? '' : a.kind === 'image' ? `<img class="chat-img" src="${esc(a.dataUrl)}" alt="صورة">`
+        : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.dataUrl)}" controls preload="metadata" playsinline></video>`
+        : `<audio class="chat-audio" src="${esc(a.dataUrl)}" controls preload="metadata"></audio>`;
+      const receipt = m.mine
+        ? (m.seenAt ? ` • ✓✓ اتشافت ${fmtTime(m.seenAt)}` : ' • ✓ اتبعتت') : '';
+      return `<div class="msg ${m.mine ? 'me' : 'them'}">${att}${m.text ? `<div>${esc(m.text)}</div>` : ''}
+        <div class="msg-meta">${fmtTime(m.at)}${receipt}
+          <button class="react-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف">❤️${m.loveCount ? ' ' + m.loveCount : ''}</button>
+        </div></div>`;
     };
-    $('#ch-send').onclick = async () => {
-      const t = $('#ch-in').value.trim(); if (!t) return;
-      await api('/api/chat/' + username, { method: 'POST', body: { text: t } });
-      $('#ch-in').value = ''; load();
+    const load = async force => {
+      if (token !== chatToken || !$('#ch-msgs')) return;
+      try {
+        const d = await api('/api/chat/' + username);
+        const sig = d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0)).join('|');
+        if (!force && sig === lastSig) return; // don't restart playing media
+        const box = $('#ch-msgs');
+        const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+        lastSig = sig;
+        box.innerHTML = d.messages.map(msgHtml).join('') || '<div class="muted">ابدأ الكلام 👋</div>';
+        box.querySelectorAll('[data-react]').forEach(b => b.onclick = async () => {
+          try { await api('/api/chat/react', { method: 'POST', body: { username, msgId: b.dataset.react } }); load(true); }
+          catch (e) { err(e.message); }
+        });
+        if (force || nearBottom) box.scrollTop = box.scrollHeight;
+      } catch (e) { err(e.message); }
     };
-    load();
+    const showPending = () => {
+      const box = $('#ch-pending'); if (!box) return;
+      if (!pendingAtt) { box.innerHTML = ''; return; }
+      const a = pendingAtt;
+      const prev = a.kind === 'image' ? `<img class="chat-img" src="${esc(a.dataUrl)}" alt="صورة هتتبعت">`
+        : a.kind === 'video' ? `<video class="chat-video" src="${esc(a.dataUrl)}" controls preload="metadata" playsinline></video>`
+        : `<audio class="chat-audio" src="${esc(a.dataUrl)}" controls></audio>`;
+      box.innerHTML = `<div class="pending-att">${prev}
+        <div class="muted">${({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[a.kind]} جاهز يتبعت — اكتب كلمة معاه لو عايز ودوس «ابعت»</div>
+        <button class="btn ghost small" id="ch-pending-del">شيل المرفق</button></div>`;
+      $('#ch-pending-del').onclick = () => { pendingAtt = null; showPending(); };
+    };
+    const fileToDataUrl = file => new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result); r.onerror = () => reject(new Error('مش قادر أقرا الملف'));
+      r.readAsDataURL(file);
+    });
+    const resizeImage = async file => {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url;
+        });
+        let scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+        let quality = 0.82, dataUrl = '';
+        for (let tries = 0; tries < 6; tries++) {
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          dataUrl = c.toDataURL('image/jpeg', quality);
+          if (dataUrl.length * 3 / 4 <= 1.45e6) break;
+          scale *= 0.75; quality = Math.max(0.5, quality - 0.1);
+        }
+        return dataUrl;
+      } finally { URL.revokeObjectURL(url); }
+    };
+    const pickFile = async (file, kind) => {
+      if (!file) return;
+      err('');
+      try {
+        if (kind === 'video' && file.size > 8e6) throw new Error('الفيديو كبير أوي (الحد حوالي ٨ ميجا)، جرّب فيديو أقصر');
+        const dataUrl = kind === 'image' ? await resizeImage(file) : await fileToDataUrl(file);
+        const bytes = Math.floor(dataUrl.length * 3 / 4);
+        const limit = { image: 1.5e6, audio: 3e6, video: 8e6 }[kind];
+        if (bytes > limit) throw new Error('الملف كبير أوي، جرّب ملف أصغر');
+        pendingAtt = { kind, dataUrl, name: file.name || '', size: bytes };
+        showPending();
+      } catch (e) { err(e.message || 'مش قادر أجهز الملف'); }
+    };
+    $('#ch-cam').onclick = () => $('#ch-file-cam').click();
+    $('#ch-img').onclick = () => $('#ch-file-img').click();
+    $('#ch-vid').onclick = () => $('#ch-file-vid').click();
+    $('#ch-file-cam').onchange = e => pickFile(e.target.files[0], 'image');
+    $('#ch-file-img').onchange = e => pickFile(e.target.files[0], 'image');
+    $('#ch-file-vid').onchange = e => pickFile(e.target.files[0], 'video');
+    // voice note recording
+    $('#ch-mic').onclick = async () => {
+      if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+      if (!navigator.mediaDevices || !window.MediaRecorder) { err('المتصفح ده مش بيدعم تسجيل الفويس، جرّب Chrome'); return; }
+      if (!confirm('هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما المتصفح يسألك')) return;
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (e) { err('مش قادر أوصل للمايك، اسمح بالإذن من إعدادات المتصفح وجرّب تاني'); return; }
+      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+        .find(t => MediaRecorder.isTypeSupported(t)) || '';
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      recChunks = []; recSecs = 0;
+      recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+      recorder.onstop = async () => {
+        clearInterval(recTimer);
+        stream.getTracks().forEach(t => t.stop());
+        const mic = $('#ch-mic'); if (mic) mic.textContent = '🎤';
+        const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size > 3e6) { err('الفويس كبير أوي (الحد حوالي ٣ ميجا)، سجّل فويس أقصر'); return; }
+        if (blob.size < 500) { err('الفويس قصير أوي، سجّل تاني'); return; }
+        try {
+          pendingAtt = { kind: 'audio', dataUrl: await fileToDataUrl(blob), name: 'voice', size: blob.size };
+          showPending();
+        } catch (e) { err(e.message); }
+      };
+      recorder.start();
+      $('#ch-mic').textContent = '⏹️ 0:00';
+      recTimer = setInterval(() => {
+        recSecs++;
+        const mic = $('#ch-mic');
+        if (mic) mic.textContent = '⏹️ ' + Math.floor(recSecs / 60) + ':' + String(recSecs % 60).padStart(2, '0');
+        if (recSecs >= 180 && recorder && recorder.state === 'recording') recorder.stop();
+      }, 1000);
+    };
+    const send = async () => {
+      const t = $('#ch-in').value.trim();
+      if (!t && !pendingAtt) return;
+      const btn = $('#ch-send'); btn.disabled = true; err('');
+      try {
+        let attachment = null;
+        if (pendingAtt) {
+          attachment = { kind: pendingAtt.kind, name: pendingAtt.name };
+          if (pendingAtt.dataUrl.length > 2e6) {
+            // chunked upload so big videos pass the serverless request-size limit
+            const size = 900000, total = Math.ceil(pendingAtt.dataUrl.length / size);
+            let uploadId = null;
+            for (let i = 0; i < total; i++) {
+              btn.textContent = 'بيتبعت ' + Math.round((i + 1) / total * 100) + '%';
+              const d = await api('/api/chat/upload-chunk', { method: 'POST', body: {
+                kind: pendingAtt.kind, uploadId, index: i, total,
+                chunk: pendingAtt.dataUrl.slice(i * size, (i + 1) * size) } });
+              uploadId = d.uploadId;
+            }
+            attachment.uploadId = uploadId;
+          } else attachment.dataUrl = pendingAtt.dataUrl;
+        }
+        await api('/api/chat/' + username, { method: 'POST', body: { text: t, attachment } });
+        $('#ch-in').value = ''; pendingAtt = null; showPending();
+        await load(true);
+      } catch (e) { err(e.message); }
+      btn.disabled = false; btn.textContent = 'ابعت';
+    };
+    $('#ch-send').onclick = send;
+    $('#ch-in').onkeydown = e => { if (e.key === 'Enter') send(); };
+    $('#ch-call-audio').onclick = () => startCall(username, false, peerName);
+    $('#ch-call-video').onclick = () => startCall(username, true, peerName);
+    load(true);
+    chatPollTimer = setInterval(() => {
+      if (token !== chatToken || !document.getElementById('ch-msgs')) {
+        clearInterval(chatPollTimer); chatPollTimer = null; return;
+      }
+      load(false);
+    }, 3000);
     $('#fr-chat').scrollIntoView({ behavior: 'smooth' });
   }
   $('#fr-go').onclick = async () => {
@@ -1132,7 +1535,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=7').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=8').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
