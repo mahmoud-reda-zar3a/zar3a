@@ -15,7 +15,7 @@ const PUB = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE ||
   (process.env.VERCEL ? '/tmp/zar3a-data.json' : path.join(__dirname, 'data.json'));
 
-let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null };
+let db = { users: [], plans: [], reports: [], notes: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
 
@@ -76,7 +76,9 @@ function init() {
     } else {
       try { db = Object.assign(db, JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (e) { /* fresh */ }
     }
-    for (const k of ['users','plans','reports','notes','friends','chats','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
+    for (const k of ['users','plans','reports','notes','friends','chats','calls','chatUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
+    // migrate old chat messages: id / reactions / seenAt
+    for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; }
     if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
     if (!db.secret) { db.secret = crypto.randomBytes(32).toString('hex'); await save(); }
   })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
@@ -352,7 +354,7 @@ function sendJson(res, code, obj) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > 4e6) { reject(new Error('too big')); req.destroy(); } else chunks.push(c); });
+    req.on('data', c => { size += c.length; if (size > 12e6) { reject(new Error('too big')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {}); } catch (e) { resolve({}); } });
     req.on('error', reject);
   });
@@ -822,27 +824,185 @@ async function api(req, res, url) {
     save();
     return sendJson(res, 200, { ok: true });
   }
+  // ----- friend chat helpers -----
+  const friendOther = username => {
+    const other = db.users.find(u => u.username === String(username || '').toLowerCase());
+    if (!other) return { error: [404, 'اليوزر مش موجود'] };
+    const areFriends = db.friends.some(f => f.status === 'accepted' &&
+      ((f.a === me.id && f.b === other.id) || (f.a === other.id && f.b === me.id)));
+    if (!areFriends) return { error: [403, 'الشات للأصدقاء بس'] };
+    return { other };
+  };
+  const ATT_LIMITS = { image: 1.5e6, audio: 3e6, video: 8e6 };
+  const ATT_LABEL = { image: 'الصورة', audio: 'الفويس', video: 'الفيديو' };
+  const ATT_MIME = {
+    image: /^image\/(jpeg|jpg|png|webp|gif)$/,
+    audio: /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|x-m4a|aac|3gpp)$/,
+    video: /^video\/(mp4|webm|quicktime|3gpp|x-m4v)$/
+  };
+  // validate {kind,dataUrl} -> {attachment} or {error:[code,msg]}
+  const validateAttachment = att => {
+    if (!att || typeof att !== 'object') return {};
+    const kind = String(att.kind || '');
+    if (!ATT_LIMITS[kind]) return { error: [400, 'نوع المرفق مش مدعوم، ابعت صورة أو فيديو أو فويس'] };
+    let dataUrl = String(att.dataUrl || '');
+    if (!dataUrl && att.uploadId) { // chunked upload (big video/audio past serverless body limit)
+      const up = db.chatUploads.find(x => x.id === String(att.uploadId) && x.owner === me.id);
+      if (!up || up.kind !== kind) return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
+      if (up.chunks.some(c => typeof c !== 'string') || up.chunks.length !== up.total)
+        return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
+      dataUrl = up.chunks.join('');
+      db.chatUploads = db.chatUploads.filter(x => x !== up);
+    }
+    const m = /^data:([^;,]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.replace(/\s/g, ''));
+    if (!m || !ATT_MIME[kind].test(m[1].toLowerCase()))
+      return { error: [400, 'صيغة ' + ATT_LABEL[kind] + ' مش مدعومة، جرّب ملف تاني'] };
+    const bytes = Math.floor(m[2].length * 3 / 4);
+    if (bytes > ATT_LIMITS[kind])
+      return { error: [413, ATT_LABEL[kind] + ' كبير أوي (الحد حوالي ' + (ATT_LIMITS[kind] / 1e6) + ' ميجا)، جرّب ملف أصغر أو أقصر'] };
+    if (bytes < 100) return { error: [400, 'الملف ناقص أو فاضي، جرّب تاني'] };
+    return { attachment: { kind, dataUrl: 'data:' + m[1].toLowerCase() + ';base64,' + m[2],
+      name: String(att.name || '').slice(0, 120), size: bytes } };
+  };
+  const pubMsg = m => ({ id: m.id, mine: m.from === me.id, text: m.text || '',
+    attachment: m.attachment || null, at: m.at, seenAt: m.seenAt || null,
+    loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id) });
+
+  // chunked attachment upload: client splits dataUrl into <1MB pieces
+  if (p === '/api/chat/upload-chunk' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const kind = String(b.kind || '');
+    if (!ATT_LIMITS[kind]) return sendJson(res, 400, { error: 'نوع المرفق مش مدعوم' });
+    const total = Math.floor(Number(b.total)), index = Math.floor(Number(b.index));
+    const chunk = String(b.chunk || '');
+    if (!(total >= 1 && total <= 24) || !(index >= 0 && index < total) || !chunk || chunk.length > 1.2e6)
+      return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
+    db.chatUploads = db.chatUploads.filter(x => Date.now() - x.at < 3600e3); // prune stale
+    let up = b.uploadId ? db.chatUploads.find(x => x.id === String(b.uploadId) && x.owner === me.id) : null;
+    if (!up) { up = { id: uid(), owner: me.id, kind, total, chunks: new Array(total).fill(null), at: Date.now() };
+      db.chatUploads.push(up); }
+    if (up.kind !== kind || up.total !== total) return sendJson(res, 400, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
+    up.chunks[index] = chunk; up.at = Date.now(); save();
+    return sendJson(res, 200, { uploadId: up.id, received: up.chunks.filter(c => c !== null).length, total });
+  }
+
+  // ❤️ love reaction toggle on a chat message
+  if (p === '/api/chat/react' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const { other, error } = friendOther(b.username);
+    if (error) return sendJson(res, error[0], { error: error[1] });
+    const msg = db.chats.find(m => m.id === String(b.msgId || '') &&
+      ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)));
+    if (!msg) return sendJson(res, 404, { error: 'الرسالة مش موجودة' });
+    if (!Array.isArray(msg.reactions)) msg.reactions = [];
+    const i = msg.reactions.indexOf(me.id);
+    if (i >= 0) msg.reactions.splice(i, 1); else msg.reactions.push(me.id);
+    save();
+    return sendJson(res, 200, { ok: true, loveCount: msg.reactions.length, lovedByMe: i < 0 });
+  }
+
+  // ----- live voice/video calls (WebRTC signaling via DB polling) -----
+  const pruneCalls = () => {
+    let changed = false;
+    for (const c of db.calls) {
+      if (c.status === 'ringing' && Date.now() - c.created > 60e3) { c.status = 'missed'; c.updatedAt = Date.now(); changed = true; }
+    }
+    const before = db.calls.length;
+    db.calls = db.calls.filter(c => Date.now() - c.updatedAt < 10 * 60e3);
+    if (db.calls.length !== before) changed = true;
+    if (changed) save();
+  };
+  if (p === '/api/call/start' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const { other, error } = friendOther(b.username);
+    if (error) return sendJson(res, error[0], { error: error[1] });
+    if (!b.offer || typeof b.offer !== 'object' || !b.offer.sdp)
+      return sendJson(res, 400, { error: 'المكالمة ما بدأتش، جرّب تاني' });
+    pruneCalls();
+    // one ringing/active call per pair: replace stale ringing from me
+    db.calls = db.calls.filter(c => !(c.from === me.id && c.to === other.id && c.status === 'ringing'));
+    const call = { id: uid(), from: me.id, to: other.id, video: !!b.video,
+      offer: { type: 'offer', sdp: String(b.offer.sdp).slice(0, 60000) },
+      status: 'ringing', created: Date.now(), updatedAt: Date.now(), signals: [] };
+    db.calls.push(call);
+    await pushNew([notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
+      (call.video ? 'مكالمة فيديو' : 'مكالمة صوت') + ' من ' + me.name,
+      'افتح زرعة وادخل الأصدقاء عشان ترد على المكالمة 📲', 'friends')]);
+    save();
+    return sendJson(res, 201, { callId: call.id });
+  }
+  if (p === '/api/call/signal' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const call = db.calls.find(c => c.id === String(b.callId || '') && (c.from === me.id || c.to === me.id));
+    if (!call) return sendJson(res, 404, { error: 'المكالمة مش موجودة أو خلصت' });
+    const type = String(b.type || '');
+    if (!['answer', 'ice', 'end', 'reject'].includes(type))
+      return sendJson(res, 400, { error: 'إشارة مكالمة مش معروفة' });
+    if (type === 'answer') {
+      if (call.to !== me.id || !b.data || !b.data.sdp) return sendJson(res, 400, { error: 'الرد على المكالمة مش سليم' });
+      call.status = 'active';
+    }
+    if (type === 'reject') call.status = 'rejected';
+    if (type === 'end') call.status = 'ended';
+    const sig = { id: uid(), from: me.id, type,
+      data: type === 'answer' ? { type: 'answer', sdp: String(b.data.sdp).slice(0, 60000) }
+        : type === 'ice' ? (b.data && typeof b.data === 'object' ? b.data : null) : null,
+      at: Date.now() };
+    call.signals.push(sig);
+    if (call.signals.length > 200) call.signals = call.signals.slice(-200);
+    call.updatedAt = Date.now(); save();
+    return sendJson(res, 200, { ok: true, status: call.status });
+  }
+  if (p === '/api/call/poll' && method === 'GET') {
+    if (needAuth()) return;
+    pruneCalls();
+    const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
+    const calls = db.calls
+      .filter(c => (c.from === me.id || c.to === me.id) &&
+        (['ringing', 'active'].includes(c.status) || c.updatedAt > since))
+      .map(c => {
+        const peer = db.users.find(u => u.id === (c.from === me.id ? c.to : c.from));
+        return { id: c.id, incoming: c.to === me.id, video: c.video, status: c.status,
+          peer: peer ? { username: peer.username, name: peer.name, photo: peer.photo || '' } : null,
+          offer: (c.to === me.id && c.status === 'ringing') ? c.offer : null,
+          created: c.created, updatedAt: c.updatedAt,
+          signals: c.signals.filter(sg => sg.from !== me.id && sg.at > since)
+            .map(sg => ({ id: sg.id, type: sg.type, data: sg.data, at: sg.at })) };
+      });
+    return sendJson(res, 200, { calls, serverTime: Date.now() });
+  }
+
   const chatMatch = /^\/api\/chat\/([a-z0-9_.]+)$/.exec(p);
   if (chatMatch) {
     if (needAuth()) return;
-    const other = db.users.find(u => u.username === chatMatch[1]);
-    if (!other) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
-    const areFriends = db.friends.some(f => f.status === 'accepted' &&
-      ((f.a === me.id && f.b === other.id) || (f.a === other.id && f.b === me.id)));
-    if (!areFriends) return sendJson(res, 403, { error: 'الشات للأصدقاء بس' });
+    const { other, error } = friendOther(chatMatch[1]);
+    if (error) return sendJson(res, error[0], { error: error[1] });
     if (method === 'GET') {
+      let changed = false;
       const msgs = db.chats.filter(m => (m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id))
-        .sort((a, b) => a.at - b.at).map(m => ({ mine: m.from === me.id, text: m.text, at: m.at }));
-      return sendJson(res, 200, { messages: msgs });
+        .sort((a, b) => a.at - b.at);
+      for (const m of msgs) if (m.to === me.id && !m.seenAt) { m.seenAt = Date.now(); changed = true; }
+      if (changed) save();
+      return sendJson(res, 200, { messages: msgs.map(pubMsg) });
     }
     if (method === 'POST') {
       const b = await readBody(req);
       const text = String(b.text || '').trim().slice(0, 2000);
-      if (!text) return sendJson(res, 400, { error: 'اكتب رسالة' });
-      db.chats.push({ from: me.id, to: other.id, text, at: Date.now() });
-      await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name, text.slice(0, 120), 'friends')]);
+      const v = b.attachment ? validateAttachment(b.attachment) : {};
+      if (v.error) return sendJson(res, v.error[0], { error: v.error[1] });
+      if (!text && !v.attachment) return sendJson(res, 400, { error: 'اكتب رسالة أو ابعت صورة/فيديو/فويس' });
+      const msg = { id: uid(), from: me.id, to: other.id, text,
+        attachment: v.attachment || null, reactions: [], seenAt: null, at: Date.now() };
+      db.chats.push(msg);
+      const label = v.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس' })[v.attachment.kind] : '';
+      await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
+        (label ? label + (text ? ' — ' : '') : '') + text.slice(0, 120) || label, 'friends')]);
       save();
-      return sendJson(res, 201, { ok: true });
+      return sendJson(res, 201, { ok: true, message: pubMsg(msg) });
     }
   }
 
