@@ -285,7 +285,7 @@ function playChime(kind) {
   if (!notifSoundOn()) return;
   unlockAudio().then(() => {
     if (!audioCtx || audioCtx.state !== 'running') return;
-    const notes = kind === 'prayer' ? [[659.25, 0], [523.25, 0.35], [659.25, 0.7]] : [[880, 0], [1174.66, 0.18]];
+    const notes = kind === 'prayer' ? [[659.25, 0], [523.25, 0.35], [659.25, 0.7]] : kind === 'plan' ? [[783.99, 0], [987.77, 0.16], [1318.51, 0.32]] : [[880, 0], [1174.66, 0.18]];
     const t0 = audioCtx.currentTime + 0.02;
     for (const [freq, off] of notes) {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -296,7 +296,7 @@ function playChime(kind) {
       o.connect(g).connect(audioCtx.destination);
       o.start(t0 + off); o.stop(t0 + off + 0.5);
     }
-    if (navigator.vibrate) navigator.vibrate(kind === 'prayer' ? [120, 80, 120] : [80, 50, 80]);
+    if (navigator.vibrate) navigator.vibrate(kind === 'plan' ? [160, 70, 160, 70, 220] : kind === 'prayer' ? [120, 80, 120] : [80, 50, 80]);
   }).catch(() => {});
 }
 async function refreshBadge() {
@@ -308,8 +308,9 @@ async function refreshBadge() {
     b.style.display = d.unread ? 'flex' : 'none';
     if (lastUnread !== null && d.unread > lastUnread) {
       const fresh = (d.items || []).filter(n => !n.read).slice(0, d.unread - lastUnread);
+      const plan = fresh.some(n => n.meta && n.meta.kind === 'plan-step');
       const prayer = fresh.some(n => /صلاة|صليت|أذان|الكهف/.test((n.title || '') + (n.body || '')));
-      playChime(prayer ? 'prayer' : 'notif');
+      playChime(plan ? 'plan' : prayer ? 'prayer' : 'notif');
     }
     lastUnread = d.unread;
   } catch (e) {}
@@ -456,8 +457,9 @@ function genSteps(crop, start, irrigation) {
 const SECTIONS = {};
 
 // معاك خطوة بخطوة
-SECTIONS.plans = async function (prefillCrop) {
+SECTIONS.plans = async function (prefillCrop, focus) {
   section(`<div class="card"><h2>🌱 معاك خطوة بخطوة</h2>
+    <p class="muted">🔔 هنفكرك بصوت قبل كل خطوة بيوم «بكرة عندك كذا» وصباح يومها — تقدر تغيّر المعاد أو تقفلها من إعدادات الإشعارات.</p>
     <div id="p-img"></div>
     <label>هتزرع إيه؟</label><select id="p-crop">${cropOptions(prefillCrop)}</select>
     <div class="flex"><div><label>المساحة (فدان)</label><input id="p-area" type="number" step="0.25" value="1"></div>
@@ -475,7 +477,7 @@ SECTIONS.plans = async function (prefillCrop) {
       const done = pl.steps.filter(s => s.done).length;
       return `<div class="card">${cropImg(cropByName(pl.crop), true)}<h2>${esc(pl.crop)} — ${esc(pl.area)} فدان</h2>
       <div class="muted">تربة ${esc(pl.soil)} • ري ${esc(pl.irrigation)} • بدء ${fmtDate(pl.start)} • أنجزت ${done}/${pl.steps.length}</div>
-      ${pl.steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
+      ${pl.steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''} ${focus && focus.planId === pl.id && +focus.stepIndex === i ? 'focus-step' : ''}" id="step-${pl.id}-${i}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
         <div class="st"><b>${fmtDate(s.date)}</b><br>${esc(s.text)}</div></div>`).join('')}
       <div style="height:10px"></div><button class="btn ghost small" data-del="${pl.id}">حذف الخطة</button></div>`;
     }).join('') || '<div class="card muted">لسه معملتش خطط، اعمل أول خطة فوق 🌱</div>';
@@ -500,7 +502,11 @@ SECTIONS.plans = async function (prefillCrop) {
       render();
     } catch (e) { const x = $('#p-err'); x.textContent = e.message; x.style.display = 'block'; }
   };
-  render();
+  await render();
+  if (focus && focus.planId) {
+    const el = document.getElementById(`step-${focus.planId}-${focus.stepIndex}`);
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  }
 };
 
 // دليل المحصول
@@ -2007,17 +2013,34 @@ SECTIONS.notifications = async function () {
   const render = async () => {
     try {
       const d = await api('/api/notifications');
-      $('#nt-list').innerHTML = d.items.map(n =>
-        `<button class="notif ${n.read ? '' : 'unread'}" data-nt="${n.id}" data-target="${esc(n.target || 'home')}">
+      const byId = Object.fromEntries(d.items.map(n => [n.id, n]));
+      $('#nt-list').innerHTML = d.items.map(n => {
+        const isPlan = n.meta && n.meta.kind === 'plan-step';
+        return `<div class="notif ${n.read ? '' : 'unread'}">
            <span class="ic">${esc(n.icon || '🔔')}</span>
-           <span><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
-           <br><span class="when">${when(n.at)}</span></span></button>`).join('')
+           <span style="flex:1"><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
+           <br><span class="when">${when(n.at)}</span>
+           <span class="notif-actions">
+             <button class="btn ghost small" data-nt="${n.id}">${isPlan ? '🌱 افتح الخطوة' : 'افتح'}</button>
+             ${isPlan ? `<button class="btn small" data-ntdone="${n.id}">✅ تم، خلصتها</button>` : ''}
+           </span></span></div>`;
+      }).join('')
         || '<p class="muted" style="margin-top:10px">مفيش إشعارات لسه 🌱</p>';
       document.querySelectorAll('[data-nt]').forEach(b => b.onclick = async () => {
+        const n = byId[b.dataset.nt] || {};
         await api('/api/notifications/read', { method: 'POST', body: { id: b.dataset.nt } }).catch(() => {});
         refreshBadge();
-        const t = b.dataset.target;
+        if (n.meta && n.meta.kind === 'plan-step') return SECTIONS.plans(null, n.meta);
+        const t = n.target || 'home';
         if (t === 'home' || !SECTIONS[t]) show('home'); else SECTIONS[t]();
+      });
+      document.querySelectorAll('[data-ntdone]').forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api('/api/notifications/action', { method: 'POST', body: { id: b.dataset.ntdone, action: 'done' } });
+          b.textContent = '✅ اتعلّمت تم';
+          refreshBadge(); render();
+        } catch (e) { b.disabled = false; alert(e.message); }
       });
       refreshBadge();
     } catch (e) { $('#nt-list').innerHTML = `<p class="muted" style="margin-top:10px">${esc(e.message)}</p>`; }
@@ -2529,7 +2552,9 @@ async function enableScreenPush(statusEl) {
   } catch (e) { say('مش قادر أفعّل إشعارات الشاشة دلوقتي، اتأكد من النت واسمح بالإشعارات وجرّب تاني.'); return false; }
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
-  const t = e.data && e.data.type === 'zar3a-open' && e.data.target;
+  if (!e.data || e.data.type !== 'zar3a-open') return;
+  const t = e.data.target;
+  if (e.data.meta && e.data.meta.kind === 'plan-step') return SECTIONS.plans(null, e.data.meta);
   if (t && SECTIONS[t]) SECTIONS[t]();
 });
 
@@ -2552,6 +2577,15 @@ function notifPrefsUI(container) {
     `<div class="switch-row"><span>🔊 صوت الإشعارات<br><span class="muted">صوت مسموع واهتزاز لما يوصلك إشعار جديد والتطبيق مفتوح، ونغمة أهدى للصلاة. وإشعارات الشاشة تحت بتوصلك والتطبيق مقفول بعد ما تفعّلها وتسمح بالإشعارات.</span></span>
       <input type="checkbox" data-np="sound" ${prefs.sound !== false ? 'checked' : ''}></div>
      <button class="btn ghost small" id="np-test" style="margin-top:8px">🔊 جرّب صوت الإشعار</button>
+     <div class="switch-row" style="margin-top:10px"><span>🌱 تذكيرات «معاك خطوة بخطوة»<br><span class="muted">إشعار بصوت قبل كل خطوة بيوم: «بكرة عندك كذا»، ودوس عليه يفتح الخطوة وتقدر تعلّمها تم.</span></span>
+      <input type="checkbox" data-np="planReminders" ${prefs.planReminders !== false ? 'checked' : ''}></div>
+     <div class="flex" style="align-items:end;margin:6px 0">
+       <div><label>معاد تنبيه قبلها بيوم</label><input type="time" id="np-plan-time" value="${esc(prefs.planReminderTime || '19:00')}"></div>
+       <div><label>معاد تذكير الصبح</label><input type="time" id="np-plan-morning-time" value="${esc(prefs.planMorningTime || '07:00')}"></div>
+     </div>
+     <div class="switch-row"><span>🌅 تذكير صباح يوم الخطوة كمان<br><span class="muted">«النهاردة عندك كذا» في المعاد اللي فوق.</span></span>
+      <input type="checkbox" data-np="planMorning" ${prefs.planMorning !== false ? 'checked' : ''}></div>
+     <p class="muted">على التطبيق المثبّت الإشعار بيوصلك بصوت الموبايل حتى والتطبيق مقفول (الفحص كل ربع ساعة تقريبًا).</p>
      <div class="switch-row" style="margin-top:10px"><span>📲 إشعارات الشاشة<br><span class="muted">تظهر من فوق على شاشة الموبايل حتى والتطبيق مقفول (صلاة وأذكار وطقس وزراعة وتذكيراتك). محتاجة تسمح بالإشعارات، وتثبيت زرعة على الشاشة الرئيسية بيساعد على أندرويد.</span></span></div>
      <button class="btn small" id="np-push" style="margin-top:6px">📲 فعّل إشعارات الشاشة</button>
      <p class="muted" id="np-push-status" style="margin-top:6px"></p>` +
@@ -2565,8 +2599,10 @@ function notifPrefsUI(container) {
     else if (st.subscribed && st.permission === 'granted') { pushBtn.textContent = '📲 إشعارات الشاشة مفعّلة ✓ (ابعت تجريبي)'; }
   }).catch(() => {});
   pushBtn.onclick = async () => { pushBtn.disabled = true; await enableScreenPush(pushStatus); pushBtn.disabled = false; };
-  container.querySelectorAll('[data-np]').forEach(c => c.onchange = async () => {
-    const next = { salawat: salawatEnabled(), salawatMinutes: salawatMinutes() };
+  const savePrefs = async () => {
+    const next = { salawat: salawatEnabled(), salawatMinutes: salawatMinutes(),
+      planReminderTime: (container.querySelector('#np-plan-time') || {}).value || '19:00',
+      planMorningTime: (container.querySelector('#np-plan-morning-time') || {}).value || '07:00' };
     container.querySelectorAll('[data-np]').forEach(x => next[x.dataset.np] = x.checked);
     if (ME) ME.notifPrefs = next;
     try { localStorage.setItem('zr3a_notif_sound', next.sound === false ? '0' : '1'); } catch (e) {}
@@ -2574,19 +2610,24 @@ function notifPrefsUI(container) {
     const ok = container.querySelector('#np-ok'); ok.style.display = 'block';
     setTimeout(() => ok.style.display = 'none', 2000);
     refreshBadge();
-  });
+  };
+  container.querySelectorAll('[data-np]').forEach(c => c.onchange = savePrefs);
+  container.querySelectorAll('#np-plan-time,#np-plan-morning-time').forEach(c => c.onchange = savePrefs);
 }
 
 // ---------- boot ----------
 (async () => {
-  try { ME = (await api('/api/me')).user; enterApp(); }
-  catch (e) { show('auth'); }
+  try { ME = (await api('/api/me')).user; enterApp();
+    const q = new URLSearchParams(location.search);
+    if (q.get('open') === 'plans' && q.get('plan')) SECTIONS.plans(null, { planId: q.get('plan'), stepIndex: +q.get('step') || 0 });
+    else if (q.get('open') && SECTIONS[q.get('open')]) SECTIONS[q.get('open')]();
+  } catch (e) { show('auth'); }
   if ('serviceWorker' in navigator) {
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=32').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=33').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();

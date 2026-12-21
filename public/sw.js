@@ -1,6 +1,6 @@
 // زرعة service worker v15: network-first for HTML/JS so updates reach phones immediately.
-const CACHE = 'zar3a-v32';
-const SHELL = ['/', '/index.html', '/app.js?v=32', '/data.js?v=32', '/manifest.json?v=32', '/icon.svg', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'zar3a-v33';
+const SHELL = ['/', '/index.html', '/app.js?v=33', '/data.js?v=33', '/manifest.json?v=33', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });
@@ -36,16 +36,20 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png',
     dir: 'rtl', lang: 'ar', vibrate: [200, 100, 200],
-    data: { target: d.target || 'notifications', url: '/' }
+    data: { target: d.target || 'notifications', meta: d.meta || null, url: '/' }
   }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const target = (e.notification.data && e.notification.data.target) || 'notifications';
+  const data = e.notification.data || {};
+  const target = data.target || 'notifications';
+  const meta = data.meta || null;
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     for (const c of list) {
-      if ('focus' in c) { c.postMessage({ type: 'zar3a-open', target }); return c.focus(); }
+      if ('focus' in c) { c.postMessage({ type: 'zar3a-open', target, meta }); return c.focus(); }
     }
-    return clients.openWindow('/?open=' + encodeURIComponent(target));
+    let url = '/?open=' + encodeURIComponent(target);
+    if (meta && meta.kind === 'plan-step') url += '&plan=' + encodeURIComponent(meta.planId) + '&step=' + encodeURIComponent(meta.stepIndex);
+    return clients.openWindow(url);
   }));
 });
