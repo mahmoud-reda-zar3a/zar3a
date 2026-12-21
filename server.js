@@ -576,10 +576,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '53' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '54' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '53' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '54' });
     res.end(data);
   });
 }
@@ -1148,9 +1148,49 @@ const DESIGN_COLORS49 = [
   [/برتقالي/, { bg:'#9A3412', bg2:'#431407', fg:'#FFF7ED', accent:'#FDBA74', name:'برتقالي' }],
   [/ذهبي|دهبي|أصفر|اصفر/, { bg:'#713F12', bg2:'#422006', fg:'#FEFCE8', accent:'#EAB308', name:'ذهبي' }]
 ];
+// v54: أساسيات التصميم — عنوان حقيقي، غرض، جمهور، نوع، مفهوم، تباين وتسلسل بصري.
+// كلام عابر زي مكان/موافقة («أبو حمص البحيرة. مظبوط اشتغل») مش عنوان أبدًا.
+function isStrayDesignTitle54(title) {
+  const t = String(title || '').replace(/[«»"“”.,،؛:]/g,' ').replace(/\s+/g,' ').trim();
+  if (!t) return true;
+  if (/^(مظبوط|تمام|اشتغل|نفذ|نفّذ|كمل|كمّل|اعمل|صمم|حاضر|ماشي|اوكي|أوكي|يلا|ابدأ|ابدا)(\s+(مظبوط|تمام|اشتغل|نفذ|كمل|اعمل|صمم|يلا))*$/.test(t)) return true;
+  const places = '(أبو ?حمص|ابو ?حمص|البحيرة|القاهرة|الجيزة|الإسكندرية|اسكندرية|المنصورة|طنطا|أسيوط|اسيوط|سوهاج|قنا|الأقصر|اسوان|أسوان|الفيوم|بني سويف|المنيا|الشرقية|الدقهلية|الغربية|المنوفية|القليوبية|كفر الشيخ|دمياط|بورسعيد|الإسماعيلية|السويس|مصر)';
+  if (new RegExp('^' + places + '(\s+' + places + ')*$').test(t)) return true;
+  if (new RegExp('^' + places + '\\s+(مظبوط|تمام|اشتغل|نفذ|كمل)$').test(t)) return true;
+  if (/^(بوستر|تصميم|إعلان|اعلان|صورة|لوجو|حاجة|حاجه|المحل|البراند)$/.test(t)) return true;
+  return false;
+}
+function designType54(text) {
+  const t = String(text || '');
+  if (/(للمحمول|محل موبايل|موبايلات|هواتف|صيانة موبايل|إكسسوارات موبايل)/.test(t)) return { key:'mobile', label:'إعلان محل موبايلات', icon:'phone', cta:'اتصل بينا دلوقتي' };
+  if (/(زرعة|زراعة|مزرعة|محصول|سماد|مبيد|ري حديث|بذور|شتلات)/.test(t)) return { key:'agri', label:'تصميم زراعي', icon:'leaf', cta:'كلمنا واعرف التفاصيل' };
+  if (/(افتتاح|حفلة|مؤتمر|ورشة|دورة|كورس|محاضرة|مناسبة|عيد|رمضان|فرح|زفاف)/.test(t)) return { key:'event', label:'تصميم مناسبة/فعالية', icon:'star', cta:'احجز مكانك' };
+  if (/(مدرسة|جامعة|تعليم|طلاب|طالب|مذاكرة|امتحان)/.test(t)) return { key:'education', label:'تصميم تعليمي', icon:'book', cta:'ابدأ التعلم دلوقتي' };
+  if (/(مطعم|كافيه|قهوة|أكل|اكل|وجبات|حلويات|مخبز)/.test(t)) return { key:'food', label:'إعلان أكل/كافيه', icon:'cup', cta:'اطلب دلوقتي' };
+  if (/(صالون|تجميل|ميكب|شعر|بشرة|عطور)/.test(t)) return { key:'beauty', label:'تصميم تجميل', icon:'spark', cta:'احجزي معادك' };
+  if (/(محل|متجر|بيع|خصم|عروض|منتج)/.test(t)) return { key:'shop', label:'إعلان تجاري', icon:'tag', cta:'الحق العرض' };
+  return { key:'general', label:'تصميم عام', icon:'monogram', cta:'تواصل معانا' };
+}
+function designAudience54(text) {
+  const t = String(text || '');
+  const m = t.match(/(?:للجمهور|الجمهور|موجه(?:ة)?\s+لـ?|لـ)(الفلاحين|المزارعين|المهندسين الزراعيين|الشباب|الطلاب|الأهالي|الاهالي|أصحاب المحلات|اصحاب المحلات|الستات|البنات|الأطفال|الاطفال|عملاء المحل|أهل المنطقة|اهل المنطقة)/);
+  return m ? m[1] : '';
+}
+function designConcepts54(brief) {
+  const type = brief.type || designType54((brief.title||'') + ' ' + (brief.subtitle||''));
+  return [
+    { n:1, name:'البطل الواضح', layout:'عنوان ضخم في النص، أيقونة صغيرة فوق، سطر خدمات، وزر تواصل تحت',
+      why:'أقوى تسلسل بصري: العين تشوف الاسم الأول وبعده الفايدة وبعده التواصل', palette:'لون أساسي غامق + لمسة ذهبية/فاتحة بتباين عالي' },
+    { n:2, name:'جانبي عصري', layout:'محاذاة يمين، شريط لوني جانبي، العنوان والخدمات في قائمة مرتبة',
+      why:'مناسب لو فيه خدمات/نقط كتير وعايز قراءة سريعة من غير زحمة', palette:'لون البراند + أبيض مكسور ومساحات فاضية مريحة' },
+    { n:3, name:'بسيط فاتح', layout:'خلفية أوف وايت، برواز رفيع، عنوان غامق ومساحة تنفس كبيرة',
+      why:'شكل راقي وهادي، ممتاز للطباعة والبراندات اللي عايزة ثقة وبساطة', palette:'أوف وايت + أخضر/لون البراند + لمسة واحدة بس' }
+  ].map(c => ({ ...c, typeLabel:type.label, cta:type.cta }));
+}
 function designBrief49(text) {
   const t = String(text || '');
-  const title = designText48(t);
+  let title = designText48(t);
+  if (isStrayDesignTitle54(title)) title = '';
   const sub = (t.match(/(?:تحته|تحتها|سطر تاني|سطر ثاني|وصف(?:ه|ها)?|شعار(?:ه|ها)?)\s*[:：]?\s*([^\n،,؛;]+)/) || [])[1] || '';
   const contact = (t.match(/01[0-9]{9}/) || [])[0] || '';
   const colors = DESIGN_COLORS49.filter(([re]) => re.test(t)).map(([,c]) => c);
@@ -1160,45 +1200,79 @@ function designBrief49(text) {
   else if (/a4|طباعة|للطبع|ورقة/i.test(t)) { w = 1240; h = 1754; sizeName = 'A4 للطباعة'; }
   else if (/غلاف|بانر|عرضي|يوتيوب/i.test(t)) { w = 1600; h = 900; sizeName = 'غلاف عرضي'; }
   const purpose = (t.match(/(?:الغرض|عشان|لأجل|لاجل|هيتعلق|هيتنشر|للنشر|للمحل|للمزرعة|للمدرسة|للجامعة|للعيد|لرمضان|لافتتاح|لإعلان|لاعلان)\s*[:：]?\s*([^\n،,؛;]{0,60})/) || [])[1] || '';
+  const audience = designAudience54(t);
+  const conceptM = t.match(/مفهوم\s*([123١٢٣])/);
+  const concept = conceptM ? Number(conceptM[1].replace(/[١٢٣]/g,d=>'١٢٣'.indexOf(d)+1)) : 0;
+  const type = designType54(title + ' ' + sub + ' ' + purpose + ' ' + t);
   const style = /رسمي|كلاسيك/.test(t) ? 'رسمي' : /مرح|شبابي|عصري|مودرن/.test(t) ? 'عصري' : /بسيط|هادي|مينيمال/.test(t) ? 'بسيط' : '';
   const skip = /على طول|علي طول|من غير أسئلة|من غير اسئلة|اختار انت|اختار إنت|براحتك|زي ما تحب/.test(t);
   const enough = skip || (colors.length > 0 && (purpose || style || sub || contact || /ستوري|مربع|a4|طباعة|غلاف|بانر/i.test(t)));
   return { title, subtitle: sub.trim().slice(0,120), contact, colors, w, h, sizeName,
-    purpose: purpose.trim().slice(0,80), style, skip, enough };
+    purpose: purpose.trim().slice(0,80), audience, concept, type, style, skip, enough };
+}
+function designIcon54(icon, pal, accent, W) {
+  const s = Math.round(W * 0.052), sw = Math.max(7, Math.round(W * 0.011));
+  if (icon === 'phone') return `<path d="M${-s} ${-s} C${-s} ${Math.round(s*0.45)} ${Math.round(s*0.45)} ${s} ${s} ${s} L${Math.round(s*0.72)} ${Math.round(s*0.42)} L${Math.round(s*0.18)} ${Math.round(s*0.18)} C${-Math.round(s*0.12)} ${-Math.round(s*0.12)} ${-Math.round(s*0.42)} ${-Math.round(s*0.72)} ${-s} ${-s}Z" fill="none" stroke="${pal.bg}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  if (icon === 'leaf') return `<path d="M0 ${s} C0 ${Math.round(s*0.2)} 0 ${-Math.round(s*0.3)} 0 ${-Math.round(s*0.72)}" stroke="${pal.bg}" stroke-width="${sw}" stroke-linecap="round" fill="none"/><path d="M0 ${-Math.round(s*0.45)} C${-Math.round(s*0.75)} ${-Math.round(s*0.45)} ${-s} ${-Math.round(s*0.85)} ${-Math.round(s*1.05)} ${-Math.round(s*1.25)} C${-Math.round(s*0.3)} ${-Math.round(s*1.2)} 0 ${-Math.round(s*0.9)} 0 ${-Math.round(s*0.45)}Z" fill="${pal.bg}"/><path d="M2 ${-Math.round(s*0.55)} C${Math.round(s*0.62)} ${-Math.round(s*0.55)} ${Math.round(s*0.9)} ${-Math.round(s*0.85)} ${Math.round(s*0.98)} ${-Math.round(s*1.18)} C${Math.round(s*0.35)} ${-Math.round(s*1.14)} ${Math.round(s*0.05)} ${-Math.round(s*0.88)} 2 ${-Math.round(s*0.55)}Z" fill="${accent}"/>`;
+  if (icon === 'book') return `<path d="M${-s} ${-Math.round(s*0.75)} C${-Math.round(s*0.35)} ${-Math.round(s*1.05)} 0 ${-Math.round(s*0.8)} 0 ${-Math.round(s*0.45)} C0 ${-Math.round(s*0.8)} ${Math.round(s*0.35)} ${-Math.round(s*1.05)} ${s} ${-Math.round(s*0.75)} L${s} ${Math.round(s*0.85)} C${Math.round(s*0.35)} ${Math.round(s*0.55)} 0 ${Math.round(s*0.8)} 0 ${Math.round(s*1.05)} C0 ${Math.round(s*0.8)} ${-Math.round(s*0.35)} ${Math.round(s*0.55)} ${-s} ${Math.round(s*0.85)}Z" fill="none" stroke="${pal.bg}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  if (icon === 'cup') return `<path d="M${-s} ${-Math.round(s*0.65)} L${s} ${-Math.round(s*0.65)} L${Math.round(s*0.75)} ${s} L${-Math.round(s*0.75)} ${s}Z" fill="none" stroke="${pal.bg}" stroke-width="${sw}" stroke-linejoin="round"/><path d="M${s} ${-Math.round(s*0.35)} C${Math.round(s*1.45)} ${-Math.round(s*0.3)} ${Math.round(s*1.35)} ${Math.round(s*0.45)} ${Math.round(s*0.82)} ${Math.round(s*0.45)}" fill="none" stroke="${accent}" stroke-width="${sw}" stroke-linecap="round"/>`;
+  if (icon === 'tag') return `<path d="M${-s} ${-Math.round(s*0.35)} L${-Math.round(s*0.35)} ${-s} L${s} ${-s} L${s} ${Math.round(s*0.35)} L${Math.round(s*0.35)} ${s}Z" fill="none" stroke="${pal.bg}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="${Math.round(s*0.55)}" cy="${-Math.round(s*0.55)}" r="${Math.round(s*0.16)}" fill="${accent}"/>`;
+  // star / spark / monogram fallback: simple 4-point spark (no stray logo)
+  return `<path d="M0 ${-s} L${Math.round(s*0.28)} ${-Math.round(s*0.28)} L${s} 0 L${Math.round(s*0.28)} ${Math.round(s*0.28)} L0 ${s} L${-Math.round(s*0.28)} ${Math.round(s*0.28)} L${-s} 0 L${-Math.round(s*0.28)} ${-Math.round(s*0.28)}Z" fill="${accent}"/>`;
 }
 function designSvg48(prompt, briefText) {
   const b = designBrief49(briefText || prompt);
-  const pal = b.colors[0] || DESIGN_COLORS49[0][1];
-  const accent = (b.colors[1] && b.colors[1].accent) || pal.accent;
+  const concept = b.concept || 1;
+  let pal = b.colors[0] || DESIGN_COLORS49[0][1];
+  let accent = (b.colors[1] && b.colors[1].accent) || pal.accent;
+  if (concept === 3) { // light minimal: off-white bg, dark ink, one accent — high contrast
+    pal = { bg:'#F7F3EA', bg2:'#EFE6D2', fg: pal.bg === '#F7F3EA' ? '#14532F' : pal.bg, accent, name: pal.name };
+  }
   const W = b.w, H = b.h, cx = W / 2;
-  const lines = wrapLines48(b.title, W > H ? 24 : 16).slice(0,3);
-  const fs = lines.some(l => l.length > 14) || lines.length > 2 ? Math.round(W*0.062) : Math.round(W*0.078);
-  const lh = Math.round(fs * 1.35);
-  const titleY = Math.round(H * 0.46) - Math.round((lines.length - 1) * lh / 2);
-  const tspans = lines.map((l,i)=>`<tspan x="${cx}" dy="${i?lh:0}">${xmlEsc48(l)}</tspan>`).join('');
+  const margin = Math.round(W * 0.075);
+  const type = b.type || designType54(b.title + ' ' + b.subtitle);
+  const eyebrow = [b.purpose, b.audience ? 'لـ' + b.audience : '', type.label].filter(Boolean)[0] || type.label;
+  const lines = wrapLines48(b.title, W > H ? 24 : 15).slice(0,3);
+  const longest = Math.max(...lines.map(l => l.length), 1);
+  const fs = Math.round(W * (longest > 16 || lines.length > 2 ? 0.058 : longest > 11 ? 0.07 : 0.084));
+  const lh = Math.round(fs * 1.32);
   const subLines = b.subtitle ? wrapLines48(b.subtitle, 30).slice(0,2) : [];
-  const subY = titleY + lines.length * lh + Math.round(H*0.045);
-  const chip = b.purpose || b.style;
+  const benefits = String(b.subtitle || '').split(/[•·|]/).map(x=>x.trim()).filter(x=>x.length>1 && x.length<28).slice(0,4);
+  const showBenefits = benefits.length >= 2;
+  const cta = b.contact ? type.cta : '';
+  const alignRight = concept === 2;
+  const tx = alignRight ? W - margin - Math.round(W*0.045) : cx;
+  const anchor = alignRight ? 'end' : 'middle';
+  const titleY = Math.round(H * (H > W * 1.4 ? 0.42 : 0.44)) - Math.round((lines.length - 1) * lh / 2);
+  const tspans = lines.map((l,i)=>`<tspan x="${tx}" dy="${i?lh:0}">${xmlEsc48(l)}</tspan>`).join('');
+  const subY = titleY + lines.length * lh + Math.round(H*0.035);
+  const iconY = Math.round(H * 0.185);
+  const iconX = alignRight ? W - margin - Math.round(W*0.085) : cx;
+  const benefitY = Math.round(H * 0.68);
+  const benefitSvg = showBenefits ? benefits.map((x,i)=>{
+      const bw = Math.min(Math.round(W*0.42), 90 + x.length * Math.round(W*0.021));
+      const bx = alignRight ? W - margin - Math.round(W*0.045) - bw : cx - bw/2;
+      const by = benefitY + i * Math.round(H*0.052);
+      return `<g><rect x="${bx}" y="${by}" width="${bw}" height="${Math.round(H*0.04)}" rx="${Math.round(H*0.02)}" fill="${pal.fg}" opacity=".14"/><circle cx="${bx+bw-Math.round(W*0.035)}" cy="${by+Math.round(H*0.02)}" r="${Math.round(W*0.011)}" fill="${accent}"/><text x="${bx+bw-Math.round(W*0.065)}" y="${by+Math.round(H*0.027)}" text-anchor="end" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${Math.round(W*0.03)}" font-weight="700" fill="${pal.fg}">${xmlEsc48(x)}</text></g>`;
+    }).join('') : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${pal.bg}"/><stop offset="1" stop-color="${pal.bg2}"/></linearGradient></defs>
 <rect width="${W}" height="${H}" fill="url(#g)"/>
-<circle cx="${W*0.92}" cy="${H*0.06}" r="${W*0.34}" fill="${accent}" opacity=".14"/>
-<circle cx="${W*0.04}" cy="${H*0.96}" r="${W*0.30}" fill="${accent}" opacity=".12"/>
-<rect x="44" y="44" width="${W-88}" height="${H-88}" rx="36" fill="none" stroke="${accent}" stroke-width="3" opacity=".85"/>
-<rect x="62" y="62" width="${W-124}" height="${H-124}" rx="28" fill="none" stroke="${pal.fg}" stroke-width="1.5" opacity=".35"/>
-<g transform="translate(${cx},${Math.round(H*0.20)})">
-<circle r="${Math.round(W*0.085)}" fill="${pal.fg}"/>
-<circle r="${Math.round(W*0.085)}" fill="none" stroke="${accent}" stroke-width="6"/>
-<path d="M0 ${Math.round(W*0.052)} C0 ${Math.round(W*0.01)} 0 ${-Math.round(W*0.02)} 0 ${-Math.round(W*0.042)}" stroke="${pal.bg}" stroke-width="${Math.round(W*0.016)}" stroke-linecap="round" fill="none"/>
-<path d="M0 ${-Math.round(W*0.03)} C${-Math.round(W*0.045)} ${-Math.round(W*0.03)} ${-Math.round(W*0.062)} ${-Math.round(W*0.055)} ${-Math.round(W*0.066)} ${-Math.round(W*0.085)} C${-Math.round(W*0.02)} ${-Math.round(W*0.082)} ${-Math.round(W*0.002)} ${-Math.round(W*0.062)} 0 ${-Math.round(W*0.03)}Z" fill="${pal.bg}"/>
-<path d="M2 ${-Math.round(W*0.036)} C${Math.round(W*0.038)} ${-Math.round(W*0.036)} ${Math.round(W*0.058)} ${-Math.round(W*0.056)} ${Math.round(W*0.062)} ${-Math.round(W*0.08)} C${Math.round(W*0.022)} ${-Math.round(W*0.078)} ${Math.round(W*0.004)} ${-Math.round(W*0.06)} 2 ${-Math.round(W*0.036)}Z" fill="${accent}"/>
+${concept === 2 ? `<rect x="${W-Math.round(W*0.028)}" y="0" width="${Math.round(W*0.028)}" height="${H}" fill="${accent}"/><circle cx="${W*0.08}" cy="${H*0.08}" r="${W*0.24}" fill="${accent}" opacity=".13"/>` : `<circle cx="${W*0.94}" cy="${H*0.05}" r="${W*0.30}" fill="${accent}" opacity=".13"/><circle cx="${W*0.03}" cy="${H*0.97}" r="${W*0.26}" fill="${accent}" opacity=".11"/>`}
+<rect x="${margin}" y="${margin}" width="${W-margin*2}" height="${H-margin*2}" rx="34" fill="none" stroke="${accent}" stroke-width="3" opacity=".9"/>
+<rect x="${margin+18}" y="${margin+18}" width="${W-(margin+18)*2}" height="${H-(margin+18)*2}" rx="26" fill="none" stroke="${pal.fg}" stroke-width="1.5" opacity=".32"/>
+<g transform="translate(${iconX},${iconY})">
+<circle r="${Math.round(W*0.082)}" fill="${concept===3 ? pal.fg : pal.fg}"/>
+<circle r="${Math.round(W*0.082)}" fill="none" stroke="${accent}" stroke-width="6"/>
+${designIcon54(type.icon, concept===3 ? { bg:'#F7F3EA' } : pal, accent, W)}
 </g>
-<text x="${cx}" y="${titleY}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${fs}" font-weight="900" fill="${pal.fg}">${tspans}</text>
-<rect x="${cx-110}" y="${titleY + (lines.length-1)*lh + Math.round(fs*0.55)}" width="220" height="9" rx="4.5" fill="${accent}"/>
-${subLines.length ? `<text x="${cx}" y="${subY}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${Math.round(W*0.034)}" font-weight="600" fill="${pal.fg}" opacity=".92">${subLines.map((l,i)=>`<tspan x="${cx}" dy="${i?Math.round(W*0.05):0}">${xmlEsc48(l)}</tspan>`).join('')}</text>` : ''}
-${chip ? `<g><rect x="${cx-190}" y="${Math.round(H*0.80)}" width="380" height="64" rx="32" fill="${accent}"/><text x="${cx}" y="${Math.round(H*0.80)+43}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="32" font-weight="800" fill="${pal.bg2}">${xmlEsc48(chip.slice(0,34))}</text></g>` : ''}
-${b.contact ? `<text x="${cx}" y="${H-120}" text-anchor="middle" font-family="Tahoma, Arial, sans-serif" font-size="40" font-weight="800" fill="${pal.fg}">📞 ${xmlEsc48(b.contact)}</text>` : ''}
-<text x="${cx}" y="${H-72}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="28" fill="${pal.fg}" opacity=".75">زرعة 🌱 من تطوير مهندس محمود رضا</text>
+<text x="${tx}" y="${Math.round(H*0.315)}" text-anchor="${anchor}" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${Math.round(W*0.03)}" font-weight="800" letter-spacing="1" fill="${accent}">${xmlEsc48(eyebrow.slice(0,44))}</text>
+<text x="${tx}" y="${titleY}" text-anchor="${anchor}" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${fs}" font-weight="900" fill="${pal.fg}">${tspans}</text>
+<rect x="${alignRight ? tx-220 : cx-110}" y="${titleY + (lines.length-1)*lh + Math.round(fs*0.52)}" width="220" height="9" rx="4.5" fill="${accent}"/>
+${subLines.length && !showBenefits ? `<text x="${tx}" y="${subY}" text-anchor="${anchor}" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="${Math.round(W*0.036)}" font-weight="600" fill="${pal.fg}" opacity=".94">${subLines.map((l,i)=>`<tspan x="${tx}" dy="${i?Math.round(W*0.052):0}">${xmlEsc48(l)}</tspan>`).join('')}</text>` : ''}
+${benefitSvg}
+${cta ? `<g><rect x="${alignRight ? tx-420 : cx-210}" y="${Math.round(H*0.845)}" width="420" height="72" rx="36" fill="${accent}"/><text x="${alignRight ? tx-210 : cx}" y="${Math.round(H*0.845)+48}" text-anchor="middle" direction="rtl" font-family="Tahoma, Arial, sans-serif" font-size="34" font-weight="900" fill="${concept===3 ? '#F7F3EA' : pal.bg2}">${xmlEsc48(cta)}</text></g>` : ''}
+${b.contact ? `<text x="${tx}" y="${H-Math.round(H*0.055)}" text-anchor="${anchor}" font-family="Tahoma, Arial, sans-serif" font-size="${Math.round(W*0.042)}" font-weight="900" letter-spacing="2" fill="${pal.fg}">${xmlEsc48(b.contact)}</text>` : ''}
 </svg>`;
 }
 async function tryAiImage48(prompt, briefText) {
@@ -1209,8 +1283,8 @@ async function tryAiImage48(prompt, briefText) {
   if (b.title && /[\u0600-\u06FF]/.test(b.title) && process.env.ZAR3A_AI_IMAGE_EXACT_TEXT !== '1') return null;
   const model = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
   const brief = `Polished organized poster, size ${b.sizeName}, purpose: ${b.purpose || 'general'}, style: ${b.style || 'clean modern'}, ` +
-    `colors: ${b.colors.map(c=>c.name).join(', ') || 'deep green, gold, cream'}, exact title text: "${b.title}", subtitle: "${b.subtitle}", ` +
-    'clear hierarchy, generous margins, no extra text, no watermark.';
+    `audience: ${b.audience || 'general'}, concept: ${b.concept || 1}, type: ${(b.type||{}).label || 'general'}, colors: ${b.colors.map(c=>c.name).join(', ') || 'deep green, gold, cream'}, exact title text: "${b.title}", subtitle: "${b.subtitle}", ` +
+    'Design fundamentals: one clear focal point, strong hierarchy (eyebrow, huge title, subtitle, benefits, CTA), high contrast, consistent alignment, generous white space, balanced typography, harmonious color theory, purpose and audience first, no extra text, no watermark, no stray phrases.';
   try {
     const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
       method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key },
@@ -1291,13 +1365,16 @@ function collectDesignBrief52(history){
   }
   if(!title){
     const forM=[...t.matchAll(/(?:إعلان|اعلان|بوستر|تصميم|لوجو|ستوري|استوري)\s+(?:لـ?|عن)\s*([^\n،,؛;]+)/g)].pop();
-    if(forM) title=cleanDesignTitle52(forM[1]);
+    if(forM) { title=cleanDesignTitle52(forM[1]);
+      // «إعلان للرضا» = ل + الرضا؛ ما نطلعش العنوان «لرضا»
+      if(/^ل[\u0600-\u06FF]{3,}/.test(title) && !/^للم/.test(title)) title='ا'+title; }
   }
   if(!title){
     const quoted=t.match(/[«"“]([^»"”]{2,80})[»"”]/); if(quoted) title=cleanDesignTitle52(quoted[1]);
   }
   if(!title && /الرضا للمحمول/.test(all)) title='الرضا للمحمول';
-  if(!title || /^(بوستر|تصميم|إعلان|اعلان|صورة|لوجو|حاجة|حاجه)$/.test(title)) title='';
+  const strayTitle54 = (title && isStrayDesignTitle54(title)) ? title : ((t.match(/(?:أبو ?حمص|ابو ?حمص)(?:\s+البحيرة)?[^\n]{0,20}?(?:مظبوط|تمام|اشتغل)/) || [])[0] || '');
+  if(!title || isStrayDesignTitle54(title)) title='';
   // السطر الإضافي: صريح، أو خدمات اتذكرت، أو استنتاج معقول من نوع النشاط
   let subtitle='';
   const subM=[...t.matchAll(/(?:تحته|تحتها|سطر تاني|سطر ثاني|السطر|وصف(?:ه|ها)?|شعار(?:ه|ها)?)\s*[:：]?\s*([^\n،,؛;]+)/g)].pop();
@@ -1325,14 +1402,33 @@ function collectDesignBrief52(history){
     [/بوست|منشور/i,{w:1080,h:1350,sizeName:'بوست 4:5',word:'بوست'}]
   ]) || {w:1080,h:1350,sizeName:'بوست 4:5',word:'بوست'};
   const contact=/(شيل|احذف)\s+(الرقم|التليفون)/.test(t)?'':((t.match(/01[0-9]{9}/g)||[]).pop()||'');
+  const audience=designAudience54(t) || designAudience54(all);
+  const type=designType54(title+' '+subtitle+' '+t);
+  // اختيار مفهوم من اقتراحات حوكا أو أمر تنفيذ صريح
+  let concept=0;
+  const conceptM=[...t.matchAll(/(?:مفهوم|اختيار|رقم)?\s*([123١٢٣])(?:\s|$|،|,)/g)].pop();
+  const assistantOfferedConcepts=/مفهوم\s*1|البطل الواضح|جانبي عصري|بسيط فاتح/.test(all);
+  if(assistantOfferedConcepts && /(^|\s)(1|١|الأول|الاول)(\s|$|،|,)/.test(ctx.userTexts[ctx.userTexts.length-1]||'')) concept=1;
+  else if(assistantOfferedConcepts && /(^|\s)(2|٢|الثاني|التاني)(\s|$|،|,)/.test(ctx.userTexts[ctx.userTexts.length-1]||'')) concept=2;
+  else if(assistantOfferedConcepts && /(^|\s)(3|٣|الثالث|التالت)(\s|$|،|,)/.test(ctx.userTexts[ctx.userTexts.length-1]||'')) concept=3;
+  else if(/مفهوم\s*[123١٢٣]/.test(t) && conceptM) concept=Number(conceptM[1].replace(/[١٢٣]/g,d=>'١٢٣'.indexOf(d)+1));
+  const executeNow=/(نفذ|نفّذ|صمم على طول|اعمله على طول|على طول|من غير أسئلة|من غير اسئلة|اختار انت|اختار إنت|براحتك)/.test(ctx.userTexts[ctx.userTexts.length-1]||'');
+  if(!concept && executeNow && assistantOfferedConcepts) concept=1;
   const purpose=/افتتاح/.test(t)?'افتتاح':/عيد/.test(t)?'مناسبة العيد':/رمضان/.test(t)?'رمضان كريم':
     /(للمحمول|محل|متجر)/.test(title+' '+t)?'إعلان محل':/مزرعة|زراعة|محصول/.test(t)?'إعلان زراعي':'';
   const askFirst=/(اسألني الأول|اسالني الاول|خد البريف|اجمع البيانات الأول)/.test(t);
   // نص بريف موحد يمر على محرك التصميم المنظم الحالي
   const briefText='صمم بوستر مكتوب فيه '+title+(subtitle?', تحته '+subtitle:'')+
-    ', باللون '+color.name+', مقاس '+size.word+(purpose?', الغرض '+purpose:'')+(contact?', '+contact:'');
-  return { title, subtitle, inferredSub, color, size, contact, purpose, askFirst,
-    enough: !!title && !askFirst, briefText, ctx };
+    ', باللون '+color.name+', مقاس '+size.word+(purpose?', الغرض '+purpose:'')+
+    (audience?', للجمهور '+audience:'')+(concept?', مفهوم '+concept:'')+(contact?', '+contact:'');
+  // اكتمال البريف: عنوان + عنصرين على الأقل من (غرض/جمهور/لون صريح/مقاس صريح/سطر/رقم)
+  const explicitColor=DESIGN_COLORS49.some(([re])=>re.test(tNoOld));
+  const explicitSize=/(ستوري|استوري|مربع|بوست(?!ر)|منشور|a4|طباعة|غلاف|بانر)/i.test(t);
+  const completeness=[purpose,audience,explicitColor?'c':'',explicitSize?'s':'',(subtitle&&!inferredSub)?subtitle:'',contact].filter(Boolean).length;
+  const needsConcept = !!title && !concept && !executeNow && completeness < 2;
+  return { title, subtitle, inferredSub, color, size, contact, purpose, audience, type, concept,
+    strayTitle: strayTitle54, completeness, needsConcept, executeNow, askFirst,
+    enough: !!title && !askFirst && !needsConcept, briefText, ctx };
 }
 function isDesignContinuation52(text, history){
   const t=String(text||'');
@@ -1340,7 +1436,8 @@ function isDesignContinuation52(text, history){
   // إجابة على بريف / تعديل / مطالبة بالتنفيذ بنفسه / بيانات جديدة للتصميم
   return /(صمم|نفذ|اعمله|اعملها|خلصه|بنفسك|بنفسه|جمع الداتا|اجمع البيانات|زي أي|زي اي)/.test(t) ||
     /(غير|غيّر|عدل|عدّل|خليه|خليها|كبر|كبّر|صغر|ضيف|شيل|بدل|الألوان|الالوان|اللون|المقاس|العنوان|النص)/.test(t) ||
-    /(أحمر|احمر|أخضر|اخضر|أزرق|ازرق|أسود|اسود|وردي|بنفسجي|برتقالي|ذهبي|دهبي|كريمي|ستوري|استوري|مربع|بوست|عروض|صيانة|إكسسوارات|اكسسوارات|خطوط)/.test(t) ||
+    /(أحمر|احمر|أخضر|اخضر|أزرق|ازرق|أسود|اسود|وردي|بنفسجي|برتقالي|ذهبي|دهبي|كريمي|ستوري|استوري|مربع|بوست|عروض|صيانة|إكسسوارات|اكسسوارات|خطوط|مفهوم|الأول|الاول|الثاني|التاني|الثالث|التالت|الجمهور|للفلاحين|للشباب|للطلاب|للأهالي)/.test(t) ||
+    /^[123١٢٣]$/.test(t.trim()) ||
     /01[0-9]{9}/.test(t);
 }
 function cleanHoukaReply52(reply){
@@ -1442,87 +1539,301 @@ function cvField48(text, labels) {
     const re = new RegExp(label + '\\s*[:：-]\\s*([^\\n]+)', 'gi');
     const ms = [...String(text || '').matchAll(re)];
     const m = ms[ms.length - 1]; // آخر تعديل من المستخدم يكسب
-    if (m && m[1].trim()) return m[1].trim().slice(0,600);
+    if (m && m[1].trim()) return m[1].trim().slice(0,900);
   }
   return '';
 }
-function parseCv48(history, me) {
-  const userText = history.filter(m=>m.role==='user').map(m=>m.text).join('\n');
-  const email = (userText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i) || [])[0] || '';
-  const mobile = (userText.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/01[0-9]{9}/) || [])[0] || me.mobile || '';
-  const cv = {
-    name: cvField48(userText,['الاسم الكامل','الاسم','name']) || me.name || '',
-    title: cvField48(userText,['الوظيفة المستهدفة','المسمى الوظيفي','المسمى','الهدف الوظيفي','title']) || me.specialisation || roleLabel(me) || '',
-    email, mobile,
-    location: cvField48(userText,['العنوان','المحافظة','مكان الإقامة','location']) || me.governorate || '',
-    summary: cvField48(userText,['نبذة','ملخص','summary']) || me.bio || '',
-    education: cvField48(userText,['التعليم','المؤهل','الجامعة','education']),
-    experience: cvField48(userText,['الخبرة','خبراتي','الشغل السابق','experience']),
-    projects: cvField48(userText,['المشاريع','مشروع التخرج','projects']),
-    skills: cvField48(userText,['المهارات','مهاراتي','skills']),
-    languages: cvField48(userText,['اللغات','languages']),
-    certificates: cvField48(userText,['الشهادات','الدورات','certificates','courses'])
-  };
-  // free-form hints without inventing facts
-  if (!cv.education && /جامعة|بكالوريوس|خريج|كلية/.test(userText)) cv.education = (userText.match(/[^\n]*(?:جامعة|بكالوريوس|خريج|كلية)[^\n]*/) || [])[0] || '';
-  if (!cv.experience && /خبرة|اشتغلت|عملت في|تدريب/.test(userText)) cv.experience = (userText.match(/[^\n]*(?:خبرة|اشتغلت|عملت في|تدريب)[^\n]*/) || [])[0] || '';
-  if (!cv.skills && /مهارات|أجيد|اجيد|excel|word|powerpoint/i.test(userText)) cv.skills = (userText.match(/[^\n]*(?:مهارات|أجيد|اجيد|excel|word|powerpoint)[^\n]*/i) || [])[0] || '';
-  const addSkill = [...userText.matchAll(/(?:ضيف|أضف|زود)\s+(?:مهارة|مهارات)?\s*[:：]?\s*([^\n،,؛;]+)/g)].pop();
-  if (addSkill && !/سي\s*في|سيرة/.test(addSkill[1]))
-    cv.skills = [cv.skills, addSkill[1].trim()].filter(Boolean).join('؛ ');
-  if (!cv.summary && (cv.title || cv.education || cv.experience))
-    cv.summary = [cv.title, cv.education, cv.experience ? 'خبرة/تدريب: ' + cv.experience : '']
-      .filter(Boolean).join('. ').slice(0, 400);
-  const missing = [];
-  if (!cv.title) missing.push('الوظيفة المستهدفة');
-  if (!cv.education) missing.push('التعليم (الجامعة/الكلية/سنة التخرج/التقدير)');
-  if (!cv.experience) missing.push('الخبرة أو التدريبات');
-  if (!cv.skills) missing.push('المهارات');
-  if (!cv.languages) missing.push('اللغات ومستواها');
-  if (!cv.email) missing.push('الإيميل المهني');
-  return { cv, missing, userText };
+// ---------- v54: CV ATS بمقابلة موجّهة خطوة بخطوة قبل أي إنشاء ----------
+// حوكا يشرح الأول الـCV الصحيح بيتكتب فيه إيه، يسأل عن كل العوامل واحد واحد،
+// يقترح كلمات مفتاحية وإنجازات بأرقام، يراجع النواقص، وبعد تأكيد المستخدم بس
+// يولّد A4 ATS صفحة واحدة PDF/Word. ممنوع اختراع أي معلومة.
+const CV_STAGES54 = [
+  { key:'title', label:'الوظيفة المستهدفة',
+    explain:'الـATS بيقارن الـCV بإعلان الوظيفة، فالمسمى والكلمات المفتاحية لازم يطابقوا الوظيفة اللي هتقدم عليها بالظبط.',
+    ask:'إيه الوظيفة أو المسمى اللي هتقدم عليه؟ ولو معاك إعلان الوظيفة أو أهم كلماته ابعته معاه.',
+    example:'مثال: «مهندس إنتاج زراعي» أو «مهندس جودة تعبئة وتغليف».' },
+  { key:'contact', label:'الاسم وبيانات التواصل',
+    explain:'الـATS بيقرأ الاسم والموبايل والإيميل والمحافظة من أول الـCV، فلازم يكونوا نص واضح من غير صور أو أيقونات.',
+    ask:'أكد لي الاسم الكامل والموبايل والإيميل المهني والمحافظة، ولينك LinkedIn لو عندك.',
+    example:'اكتبهم في سطر أو كل واحد في سطر، وأنا أرتبهم.' },
+  { key:'education', label:'التعليم',
+    explain:'التعليم بيتكتب: الدرجة/الكلية/الجامعة/سنة التخرج، والتقدير أو الترتيب لو بيقويك، ومواد/تخصص مرتبط بالوظيفة لو موجود.',
+    ask:'تعليمك إيه بالظبط؟ الجامعة والكلية وسنة التخرج والتقدير أو الترتيب لو حابب يظهر.',
+    example:'مثال: «بكالوريوس علوم زراعية، جامعة الأزهر، 2025، جيد جدًا».' },
+  { key:'experience', label:'الخبرة والتدريب',
+    explain:'الخبرة الصح مش مهام بس؛ كل نقطة تبدأ بفعل قوي وتقول عملت إيه ونتيجته برقم لو أمكن. التدريب والمشغل العملي بيتحسب لحديث التخرج.',
+    ask:'اشتغلت أو اتدربت فين؟ المسمى/المكان/المدة، وأهم ٢–٤ حاجات عملتها هناك.',
+    example:'مثال: «تدريب إنتاج نباتي شهرين: متابعة ري وتسميد لمساحة كذا، وتقارير يومية». لو مفيش خبرة قول «تخطي».' },
+  { key:'projects', label:'المشاريع',
+    explain:'المشروع القوي بيفرق جدًا لحديث التخرج: اسمه، دورك، الأدوات/الطريقة، والنتيجة أو التقدير.',
+    ask:'عندك مشروع تخرج أو مشروع عملي؟ اسمه ودورك فيه ونتيجته أو تقديره.',
+    example:'مثال: «مشروع أكوابونيك، تقدير ممتاز، مسؤول عن تصميم النظام ومتابعة جودة المياه». لو مفيش قول «تخطي».' },
+  { key:'skills', label:'المهارات والكلمات المفتاحية',
+    explain:'قسم المهارات هو وقود الـATS: مهارات فنية وأدوات وبرامج بنفس ألفاظ إعلان الوظيفة، بس اللي تعرفه فعلًا فقط.',
+    ask:'إيه مهاراتك الفنية والأدوات والبرامج اللي بتستخدمها فعلًا؟',
+    example:'مثال للزراعة: «إنتاج نباتي، ري وتسميد، مكافحة آفات، Excel، تقارير يومية، GLOBALG.A.P لو درستها فعلًا».' },
+  { key:'languages', label:'اللغات',
+    explain:'اللغة بتتكتب بمستوى واضح (مبتدئ/متوسط/جيد/طليق) مش كلمة «إنجليزي» وخلاص.',
+    ask:'لغاتك ومستوى كل لغة إيه؟',
+    example:'مثال: «العربية: لغة أم، الإنجليزية: متوسطة قراءة وكتابة».' },
+  { key:'certificates', label:'الشهادات والدورات',
+    explain:'الشهادة بتتكتب باسمها والجهة والسنة، وترتيبها بالأقرب للوظيفة الأول. الدورة اللي ما خلصتهاش ما تتكتبش كشهادة.',
+    ask:'عندك شهادات أو دورات خلصتها؟ الاسم والجهة والسنة.',
+    example:'مثال: «PMP أساسيات إدارة مشروعات — إدراك». لو مفيش قول «تخطي».' },
+  { key:'achievements', label:'الإنجازات والنبذة',
+    explain:'النبذة الصح ٢–٣ سطور: إنت مين، أقوى خبرة/مشروع، وهدفك. والإنجاز برقم أقوى من صفة عامة زي «مجتهد».',
+    ask:'إيه أقوى إنجاز أو رقم يميزك؟ ولو عندك نبذة جاهزة ابعتها، أو سيب صياغتها عليا من بياناتك بس.',
+    example:'مثال: «الثاني على القسم» أو «مشروع بتقدير ممتاز» أو «رفعت كفاءة كذا بنسبة كذا» لو الرقم حقيقي.' }
+];
+function cvNorm54(x){ return String(x||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
+function cvCleanAnswer54(x){
+  return String(x||'')
+    .replace(/^(تمام|ماشي|حاضر|أيوه|ايوه|اه|آه)[،,\s]+/,'')
+    .replace(/\s+/g,' ').trim().slice(0,900);
 }
-function cvSection48(title, body) {
-  if (!body) return '';
-  const items = String(body).split(/\s*[؛;]\s*|\n+/).map(x=>x.trim()).filter(Boolean);
-  const inner = items.length > 1 ? '<ul>' + items.map(x=>`<li>${htmlEsc48(x)}</li>`).join('') + '</ul>' : `<p>${htmlEsc48(body)}</p>`;
+function parseCv54(history, me) {
+  const userMsgs = history.filter(m=>m.role==='user').map(m=>m.text);
+  const userText = userMsgs.join('\n');
+  const norm = cvNorm54(userText);
+  const email = (norm.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i) || [])[0] || '';
+  const mobile = (norm.match(/01[0-9]{9}/) || [])[0] || '';
+  const linkedin = (norm.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/[^\s،,]+/i) || [])[0] || '';
+  const cv = {
+    name: cvField48(userText,['الاسم الكامل','الاسم','name']) ||
+      ((userText.match(/(?:اسمي|أنا اسمي|انا اسمي)\s+([^\n،,؛;]+)/) || [])[1] || '').trim(),
+    title: cvField48(userText,['الوظيفة المستهدفة','المسمى الوظيفي','المسمى','الهدف الوظيفي','title','target job']),
+    email, mobile, linkedin,
+    location: cvField48(userText,['العنوان','المحافظة','مكان الإقامة','مكان الاقامة','location']),
+    summary: cvField48(userText,['نبذة مهنية','نبذة','ملخص مهني','ملخص','summary']),
+    education: cvField48(userText,['التعليم','المؤهل','الجامعة','education']),
+    experience: cvField48(userText,['الخبرة العملية','الخبرة والتدريب','الخبرة','خبراتي','الشغل السابق','التدريب','experience']),
+    projects: cvField48(userText,['المشاريع','مشروع التخرج','المشروع','projects']),
+    skills: cvField48(userText,['المهارات الفنية','المهارات','مهاراتي','skills']),
+    languages: cvField48(userText,['اللغات','languages']),
+    certificates: cvField48(userText,['الشهادات والدورات','الشهادات','الدورات','certificates','courses']),
+    achievements: cvField48(userText,['الإنجازات','الانجازات','أقوى إنجاز','اقوى انجاز','achievements']),
+    keywords: cvField48(userText,['الكلمات المفتاحية','كلمات الإعلان','كلمات الاعلان','keywords'])
+  };
+  // تلميحات حرة من كلام المستخدم نفسه فقط — من غير اختراع
+  const lineWith = re => (userMsgs.find(x=>re.test(x)) || '').trim();
+  if (!cv.title) {
+    const m = userText.match(/(?:عايز أشتغل|عاوز اشتغل|هدفي أشتغل|هقدم على|أتقدم لوظيفة|اتقدم لوظيفة|وظيفة)\s+(?:كـ?|في\s+)?([^\n،,؛;]{3,70})/);
+    if (m && !/سي\s*في|سيرة/.test(m[1])) cv.title = m[1].trim();
+  }
+  if (!cv.education) { const l=lineWith(/جامعة|بكالوريوس|ليسانس|كلية|معهد|خريج/); if(l && !/اعمل|سي\s*في/.test(l)) cv.education=l.slice(0,500); }
+  if (!cv.experience) { const l=lineWith(/خبرة|اشتغلت|عملت في|تدريب|متدرب/); if(l && !/اعمل|سي\s*في/.test(l)) cv.experience=l.slice(0,700); }
+  if (!cv.projects) { const l=lineWith(/مشروع تخرج|مشروعي|مشروع\s/); if(l && !/اعمل|سي\s*في/.test(l)) cv.projects=l.slice(0,600); }
+  if (!cv.skills) { const l=lineWith(/مهارات|أجيد|اجيد|excel|word|powerpoint|globalg/i); if(l && !/اعمل|سي\s*في/.test(l)) cv.skills=l.replace(/^.*?(مهاراتي|مهارات)\s*[:：-]?\s*/,'').slice(0,600); }
+  if (!cv.languages) { const l=lineWith(/إنجليزي|انجليزي|english|عربي.*لغة|لغة أم/i); if(l && /(متوسط|جيد|طليق|مبتدئ|لغة أم|قراءة|كتابة)/.test(l)) cv.languages=l.slice(0,300); }
+  if (!cv.certificates) { const l=lineWith(/شهادة|دورة|كورس|pmp|globalg/i); if(l && !/اعمل|سي\s*في|مهارات/.test(l)) cv.certificates=l.slice(0,500); }
+  const addSkill = [...userText.matchAll(/(?:ضيف|أضف|زود)\s+(?:مهارة|مهارات)?\s*[:：]?\s*([^\n،,؛;]+)/g)].pop();
+  if (addSkill && !/سي\s*في|سيرة/.test(addSkill[1]) && !(cv.skills||'').includes(addSkill[1].trim()))
+    cv.skills = [cv.skills, addSkill[1].trim()].filter(Boolean).join('؛ ');
+  // إجابات خطوات المقابلة: أول رسالة بعد سؤال الخطوة هي إجابتها
+  const skipped = new Set();
+  let pendingStage = null;
+  for (const m of history) {
+    if (m.role === 'assistant') {
+      const sm = m.text.match(/الخطوة\s*[0-9٠-٩]+\s*من\s*9\s*[—-]\s*([^\n]+)/);
+      if (sm) {
+        const st = CV_STAGES54.find(x=>sm[1].includes(x.label));
+        pendingStage = st ? st.key : null;
+      }
+      continue;
+    }
+    if (!pendingStage) continue;
+    const ans = cvCleanAnswer54(m.text);
+    if (/^(تخطي|مش عندي|مفيش|لا يوجد|لأ|لا|مش موجود|سيبها|سيبه)$/.test(ans) || /^(تخطي|مش عندي|مفيش|لا يوجد)\b/.test(ans)) {
+      skipped.add(pendingStage);
+    } else if (/اعمل على طول|نفذ على طول|من غير أسئلة|من غير اسئلة/.test(ans)) {
+      // أمر تنفيذ مش إجابة محتوى
+    } else if (pendingStage === 'contact') {
+      if (/^(صح|تمام|أيوه|ايوه|اه|آه|مظبوط|زي ما هو|زي ماهو)/.test(ans)) {
+        cv.name = cv.name || me.name || ''; cv.mobile = cv.mobile || me.mobile || '';
+        cv.location = cv.location || me.governorate || '';
+        cv.contactConfirmed = true;
+      } else if (ans.length > 2) {
+        cv.name = cv.name || me.name || '';
+        cv.mobile = cv.mobile || me.mobile || '';
+        cv.location = cv.location || (/(البحيرة|القاهرة|الجيزة|الإسكندرية|المنصورة|طنطا|أسيوط|سوهاج|قنا|الفيوم|المنيا|الشرقية|الدقهلية|الغربية|المنوفية|القليوبية|كفر الشيخ|دمياط|بورسعيد|الإسماعيلية|السويس)/.test(ans) ? ans : me.governorate || '');
+        if (email || mobile || linkedin) cv.contactConfirmed = true;
+      }
+    } else if (pendingStage === 'achievements') {
+      if (!cv.achievements && !/سيب صياغتها|اكتبها انت|اكتبها إنت|صيغها/.test(ans)) cv.achievements = ans;
+      if (/سيب صياغتها|اكتبها انت|اكتبها إنت|صيغها/.test(ans)) cv.summaryByHouka = true;
+    } else if (!cv[pendingStage] && ans.length > 1 && !/اعملّي سي|اعملي سي|اعمل سي/.test(ans)) {
+      cv[pendingStage] = ans;
+    } else if (cv[pendingStage] && ans.length > 8 && !cv[pendingStage].includes(ans.slice(0,30)) &&
+               !/^(صح|تمام|أيوه|ايوه)$/.test(ans)) {
+      // إضافة لاحقة لنفس الخطوة تتجمع بدل ما تضيع
+      if (['experience','projects','skills','certificates','achievements'].includes(pendingStage))
+        cv[pendingStage] = cv[pendingStage] + '؛ ' + ans;
+    }
+    pendingStage = null;
+  }
+  const filled = {
+    title: !!cv.title,
+    contact: !!(cv.name && (cv.mobile || cv.email) && (cv.contactConfirmed || (email && mobile))),
+    education: !!cv.education, experience: !!cv.experience, projects: !!cv.projects,
+    skills: !!cv.skills, languages: !!cv.languages, certificates: !!cv.certificates,
+    achievements: !!(cv.achievements || cv.summary || cv.summaryByHouka)
+  };
+  const missingStages = CV_STAGES54.filter(st=>!filled[st.key] && !skipped.has(st.key));
+  const missing = missingStages.map(st=>st.label);
+  const requiredMissing = ['title','contact','skills'].filter(k=>!filled[k] && !skipped.has(k));
+  if (!cv.education && !cv.experience) requiredMissing.push('educationOrExperience');
+  return { cv, missing, missingStages, skipped:[...skipped], filled, requiredMissing, userText };
+}
+function cvKeywordIdeas54(cv) {
+  const t = (cv.title + ' ' + cv.skills + ' ' + cv.education).toLowerCase();
+  const ideas = [];
+  if (/زراع|إنتاج نباتي|محاصيل|ري|تسميد/.test(t)) ideas.push('إنتاج نباتي', 'ري وتسميد', 'مكافحة آفات وأمراض', 'تقارير ميدانية يومية', 'جودة محصول');
+  if (/سمك|استزراع|أكوابونيك|اكوابونيك/.test(t)) ideas.push('استزراع سمكي', 'جودة مياه', 'أكوابونيك', 'تغذية أسماك');
+  if (/جودة|تعبئة|فرز|packing|quality/.test(t)) ideas.push('مراقبة جودة', 'فرز وتعبئة', 'سلامة غذاء', 'تقارير إنتاج', 'نسبة هالك');
+  if (/مبيعات|خدمة عملاء|sales/.test(t)) ideas.push('خدمة عملاء', 'مبيعات', 'تحقيق أهداف', 'حل مشكلات العملاء');
+  if (/excel|إكسيل|اكسيل/.test(t)) ideas.push('Microsoft Excel', 'تحليل بيانات بسيط', 'تقارير يومية');
+  return [...new Set(ideas)].filter(x=>!(cv.skills||'').includes(x)).slice(0,6);
+}
+function cvGaps54(parsed) {
+  const { cv, filled, skipped } = parsed, gaps = [];
+  if (!cv.email) gaps.push('الإيميل المهني مش موجود — الـATS والشركات بيحتاجوه، زوده لو عندك.');
+  if (!filled.languages && !skipped.includes('languages')) gaps.push('اللغات ومستواها لسه ناقصة.');
+  if (!filled.certificates && !skipped.includes('certificates')) gaps.push('مفيش شهادات/دورات مذكورة — لو خلصت أي دورة مرتبطة زودها باسمها وجهتها وسنتها.');
+  if (!filled.projects && !skipped.includes('projects')) gaps.push('مفيش مشاريع مذكورة — مشروع التخرج بيقوي حديث التخرج جدًا لو موجود.');
+  if (cv.experience && !/[0-9٠-٩]/.test(cv.experience)) gaps.push('الخبرة من غير أرقام — لو فيه مساحة/مدة/كمية/نسبة حقيقية زودها، الرقم بيقوي النقطة.');
+  if (cv.skills && cv.skills.split(/[،,؛;]/).filter(Boolean).length < 4) gaps.push('المهارات قليلة — زود أدوات ومهارات فنية حقيقية بنفس ألفاظ إعلان الوظيفة.');
+  if (!cv.achievements) gaps.push('مفيش إنجاز مميز مذكور — تقدير/ترتيب/نتيجة مشروع/رقم حقيقي يفرق.');
+  return gaps;
+}
+function cvSummary54(cv) {
+  if (cv.summary) return cv.summary.slice(0,520);
+  const parts = [];
+  if (cv.title) parts.push(cv.title);
+  if (cv.education) parts.push(cv.education.replace(/\s+/g,' ').slice(0,150));
+  if (cv.projects) parts.push('مشروع: ' + cv.projects.replace(/\s+/g,' ').slice(0,130));
+  else if (cv.experience) parts.push('خبرة/تدريب: ' + cv.experience.replace(/\s+/g,' ').slice(0,130));
+  if (cv.skills) parts.push('مهارات: ' + cv.skills.split(/[،,؛;]/).map(x=>x.trim()).filter(Boolean).slice(0,5).join('، '));
+  return parts.join('. ').slice(0,520);
+}
+function cvItems54(body, maxItems, maxLen) {
+  return String(body || '').split(/\n+|\s*[؛;]\s*/).map(x=>x.replace(/^[-•*]\s*/,'').trim())
+    .filter(Boolean).slice(0, maxItems).map(x=>x.slice(0, maxLen));
+}
+function cvSection54(title, body, maxItems) {
+  const items = cvItems54(body, maxItems || 6, 220);
+  if (!items.length) return '';
+  const inner = items.length > 1
+    ? '<ul>' + items.map(x=>`<li>${htmlEsc48(x)}</li>`).join('') + '</ul>'
+    : `<p>${htmlEsc48(items[0])}</p>`;
   return `<section><h2>${htmlEsc48(title)}</h2>${inner}</section>`;
 }
 function buildCvHtml48(cv, forPrint) {
-  const contact = [cv.mobile, cv.email, cv.location].filter(Boolean).map(htmlEsc48).join(' &nbsp;•&nbsp; ');
+  // ATS: عمود واحد، عناوين قياسية، نص قابل للقراءة الآلية، من غير جداول/أيقونات/صور
+  const summary = cvSummary54(cv);
+  const contact = [cv.mobile, cv.email, cv.location, cv.linkedin].filter(Boolean).map(htmlEsc48).join(' | ');
+  const totalChars = [summary,cv.skills,cv.experience,cv.education,cv.projects,cv.certificates,cv.languages,cv.achievements]
+    .join('').length;
+  const density = totalChars > 2600 ? 'tight' : totalChars > 1700 ? 'compact' : 'normal';
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CV — ${htmlEsc48(cv.name)}</title><style>
-@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;background:#e9e2cf;font-family:Tahoma,Arial,sans-serif;color:#22301f;line-height:1.75}
+<title>CV - ${htmlEsc48(cv.name)}</title><style>
+@page{size:A4;margin:13mm 14mm}*{box-sizing:border-box}
+body{margin:0;background:#e9e2cf;font-family:Arial,Tahoma,sans-serif;color:#1c2a1e}
 .bar{position:sticky;top:0;background:#14532F;padding:10px;text-align:center;z-index:5}.bar button{background:#D9A228;border:0;border-radius:10px;padding:10px 20px;font-weight:900;font-size:1rem;cursor:pointer}
-.page{width:210mm;min-height:297mm;margin:14px auto;background:#fff;padding:18mm 16mm;box-shadow:0 4px 24px rgba(0,0,0,.18)}
-header{text-align:center;border-bottom:4px solid #D9A228;padding-bottom:16px;margin-bottom:18px}
-h1{margin:0;color:#14532F;font-size:2rem}.title{font-size:1.2rem;font-weight:800;color:#7a5c00}.contact{color:#555;direction:rtl}
-h2{color:#14532F;border-bottom:2px solid #ead9a8;padding-bottom:4px;margin:20px 0 8px;font-size:1.2rem}
-p,ul{margin:4px 0}li{margin:3px 0}.foot{margin-top:28px;text-align:center;color:#777;font-size:.9rem}
-@media(max-width:820px){.page{width:100%;min-height:auto;margin:0;padding:22px 18px;box-shadow:none}}
-@media print{body{background:#fff}.bar{display:none}.page{width:auto;min-height:auto;margin:0;padding:0;box-shadow:none}}
-</style></head><body>${forPrint ? '<div class="bar"><button onclick="zar3aPrint()">🖨️ طباعة / حفظ PDF</button></div>' : ''}
-<div class="page"><header><h1>${htmlEsc48(cv.name)}</h1>${cv.title ? `<div class="title">${htmlEsc48(cv.title)}</div>` : ''}
+.page{width:210mm;height:297mm;overflow:hidden;margin:14px auto;background:#fff;padding:14mm 15mm;box-shadow:0 4px 24px rgba(0,0,0,.18)}
+.page.normal{font-size:11pt;line-height:1.55}.page.compact{font-size:10.5pt;line-height:1.45}.page.tight{font-size:10pt;line-height:1.38}
+header{text-align:center;border-bottom:2.5px solid #14532F;padding-bottom:10px;margin-bottom:12px}
+h1{margin:0;color:#14532F;font-size:22pt;line-height:1.25}.title{font-size:13pt;font-weight:700;color:#333;margin-top:2px}
+.contact{color:#444;font-size:10.5pt;margin-top:4px;direction:rtl;word-break:break-word}
+h2{color:#14532F;border-bottom:1.5px solid #cfd8c8;padding-bottom:3px;margin:13px 0 6px;font-size:13pt;line-height:1.35}
+p,ul{margin:3px 0}ul{padding-inline-start:18px}li{margin:2px 0}
+@media(max-width:820px){.page{width:100%;height:auto;min-height:100vh;margin:0;padding:22px 18px;box-shadow:none}}
+@media print{body{background:#fff}.bar{display:none}.page{width:auto;height:auto;margin:0;padding:0;box-shadow:none;overflow:visible}}
+</style></head><body>${forPrint ? '<div class="bar"><button onclick="zar3aPrint()">طباعة / حفظ PDF</button></div>' : ''}
+<div class="page ${density}"><header><h1>${htmlEsc48(cv.name)}</h1>${cv.title ? `<div class="title">${htmlEsc48(cv.title)}</div>` : ''}
 ${contact ? `<div class="contact">${contact}</div>` : ''}</header>
-${cvSection48('نبذة مهنية', cv.summary)}
-${cvSection48('التعليم', cv.education)}
-${cvSection48('الخبرة والتدريب', cv.experience)}
-${cvSection48('المشاريع', cv.projects)}
-${cvSection48('المهارات', cv.skills)}
-${cvSection48('اللغات', cv.languages)}
-${cvSection48('الشهادات والدورات', cv.certificates)}
-<div class="foot">تم إعداد هذه السيرة الذاتية بمساعدة حوكا AI داخل تطبيق زرعة 🌱</div></div>
+${cvSection54('الملخص المهني', summary, 1)}
+${cvSection54('المهارات الأساسية', cv.skills, 8)}
+${cvSection54('الخبرة العملية والتدريب', cv.experience, 6)}
+${cvSection54('التعليم', cv.education, 3)}
+${cvSection54('المشاريع', cv.projects, 4)}
+${cvSection54('الإنجازات', cv.achievements, 4)}
+${cvSection54('الشهادات والدورات', cv.certificates, 5)}
+${cvSection54('اللغات', cv.languages, 4)}
+</div>
 <script>function zar3aPrint(){if(window.Zar3aNative&&Zar3aNative.printPage){Zar3aNative.printPage();}else{window.print();}}</script></body></html>`;
 }
 async function makeCv48(history, me) {
-  const { cv, missing } = parseCv48(history, me);
-  const enough = cv.education || cv.experience || cv.skills || cv.summary;
-  if (!enough) return { needsInfo:true, cv, missing };
+  const parsed = parseCv54(history, me);
+  const { cv, missing } = parsed;
+  cv.name = cv.name || me.name || '';
+  cv.mobile = cv.mobile || me.mobile || '';
+  cv.location = cv.location || me.governorate || '';
   const base = 'CV-' + (cv.name || 'zar3a').replace(/[\\/:*?"<>|]/g,' ').trim().slice(0,50);
   const preview = await storeDownload48(Buffer.from(buildCvHtml48(cv,true),'utf8'), 'text/html; charset=utf-8', base + '.html', me.id);
   const word = await storeDownload48(Buffer.from(buildCvHtml48(cv,false),'utf8'), 'application/msword; charset=utf-8', base + '.doc', me.id);
-  return { needsInfo:false, cv, missing, previewUrl:preview.previewUrl, pdfUrl:preview.previewUrl,
+  return { needsInfo:false, cv, missing, gaps:cvGaps54(parsed), ats:true, onePageA4:true,
+    previewUrl:preview.previewUrl, pdfUrl:preview.previewUrl,
     wordUrl:word.downloadUrl, wordFilename:word.filename };
+}
+function cvInterviewReply54(history, me) {
+  const parsed = parseCv54(history, me);
+  const { cv, missingStages } = parsed;
+  const lastUser = [...history].reverse().find(m=>m.role==='user');
+  const lastText = lastUser ? lastUser.text : '';
+  const prevAssistant = [...history].slice(0,-1).reverse().find(m=>m.role==='assistant');
+  const wasReview = !!(prevAssistant && /مراجعة قبل الإنشاء/.test(prevAssistant.text));
+  const wasGenerated = !!(prevAssistant && /معاينة الـCV/.test(prevAssistant.text));
+  const confirmGenerate = /(اعمل|نفذ|نفّذ|ولّد|ولد|جهزه|جهّزه|تمام اعمل|يلا اعمل)/.test(lastText) &&
+    !/(اعملّي سي|اعملي سي|اعمل سي|اعمل لي سي)/.test(lastText);
+  const executeNow = /اعمل على طول|نفذ على طول|من غير أسئلة|من غير اسئلة|مش عايز أسئلة/.test(lastText);
+  const isFirstAsk = !history.some(m=>m.role==='assistant' && /الخطوة\s*[0-9٠-٩]+\s*من\s*9|مراجعة قبل الإنشاء/.test(m.text));
+  // تعديل بعد إنشاء فعلي = تحديث فوري، مش إعادة مقابلة من الأول
+  if (wasGenerated && /(ضيف|أضف|زود|غير|غيّر|عدل|عدّل|احذف|شيل)/.test(lastText)) return { action:'generate', parsed };
+  if ((wasReview && confirmGenerate) || (executeNow && !parsed.requiredMissing.length)) return { action:'generate', parsed };
+  if (executeNow && parsed.requiredMissing.length) {
+    const need = parsed.requiredMissing.map(k=>k==='educationOrExperience'?'التعليم أو الخبرة/التدريب':
+      (CV_STAGES54.find(x=>x.key===k)||{}).label || k).join('، ');
+    return { action:'ask', parsed, reply:
+      `حاضر يا ${userTitle(me)}، هعمله على طول من غير ما أطوّل عليك 📄 بس الـATS محتاج أساسيات ما ينفعش أخترعها: ${need}. ابعتهم في رسالة واحدة وأنا أولّد الـCV A4 صفحة واحدة فورًا.` };
+  }
+  if (!missingStages.length || (wasReview && !confirmGenerate && lastText.length > 3 && !/^(لا|لأ|استنى|لسه)$/.test(lastText.trim()))) {
+    // كل العوامل اتجمعت/اتخطت، أو المستخدم زود معلومة بعد المراجعة = مراجعة محدثة
+    const ideas = cvKeywordIdeas54(cv);
+    const gaps = cvGaps54(parsed);
+    const collected = [
+      cv.title && 'الوظيفة: ' + cv.title,
+      cv.education && 'التعليم: ' + cv.education.slice(0,110),
+      cv.experience && 'الخبرة/التدريب: ' + cv.experience.slice(0,110),
+      cv.projects && 'المشاريع: ' + cv.projects.slice(0,110),
+      cv.skills && 'المهارات: ' + cv.skills.slice(0,130),
+      cv.languages && 'اللغات: ' + cv.languages.slice(0,80),
+      cv.certificates && 'الشهادات: ' + cv.certificates.slice(0,90),
+      cv.achievements && 'الإنجازات: ' + cv.achievements.slice(0,100)
+    ].filter(Boolean);
+    return { action:'review', parsed, reply:
+      `مراجعة قبل الإنشاء يا ${userTitle(me)} 🔎\n\nاللي جمعته منك:\n• ${collected.join('\n• ') || 'لسه البيانات الأساسية ناقصة'}\n\n` +
+      (gaps.length ? `نواقص واقتراحاتي قبل ما أولّد:\n• ${gaps.join('\n• ')}\n\n` : 'مفيش نواقص واضحة، البيانات مغطية عوامل الـCV الأساسية ✅\n\n') +
+      (ideas.length ? `كلمات مفتاحية مقترحة لو حقيقية عندك زودها: ${ideas.join('، ')}.\n\n` : '') +
+      `هعمله ATS: عمود واحد، عناوين قياسية، كلمات الوظيفة في المهارات والخبرة، إنجازات بأرقام لو موجودة، وصفحة A4 واحدة PDF وWord. ` +
+      `لو تمام قول «نفذ»، ولو عايز تزود أو تعدل أي حاجة قولي وأنا أحدّث المراجعة.` };
+  }
+  const stage = missingStages[0];
+  const idx = CV_STAGES54.findIndex(x=>x.key===stage.key) + 1;
+  const intro = isFirstAsk
+    ? `تمام يا ${userTitle(me)}، هنعمل CV بنظام ATS صح من الأول 📄 مش هنفذ على طول وخلاص؛ هسألك خطوة خطوة عن كل العوامل، وأقترح عليك تحسينات، وبعد مراجعة النواقص أولّده A4 صفحة واحدة PDF وWord.\n\n` +
+      `الـCV الصحيح بيتكتب فيه: وظيفة مستهدفة وكلمات إعلانها، اسم وتواصل واضح، نبذة قصيرة، مهارات فنية، خبرة/تدريب بنقط وإنجازات بأرقام، تعليم، مشاريع، شهادات، ولغات بمستواها. ومش هخترع أي معلومة.\n\n`
+    : '';
+  let contactHint = '';
+  if (stage.key === 'contact') {
+    const known = [me.name, me.mobile, me.governorate].filter(Boolean).join(' | ');
+    if (known) contactHint = `\nاللي عندي من حسابك: ${known}. لو صح قول «صح» وزود الإيميل المهني وLinkedIn لو عندك، أو ابعت الصح كله.`;
+  }
+  const ideas = stage.key === 'skills' ? cvKeywordIdeas54(cv) : [];
+  return { action:'ask', parsed, reply:
+    intro +
+    `الخطوة ${idx} من 9 — ${stage.label}\n${stage.explain}\n\n${stage.ask}${contactHint}\n${stage.example}` +
+    (ideas.length ? `\nاقتراحات كلمات مفتاحية لو حقيقية عندك: ${ideas.join('، ')}.` : '') +
+    `\nلو الخطوة دي مش عندك قول «تخطي»، ولو عايز تبعت كذا معلومة مرة واحدة ابعت وأنا أرتبها وأكمل من اللي ناقص.` };
 }
 
 // ---------- v47: تنزيل شيت إكسيل/CSV من السيرفر ----------
@@ -1609,8 +1920,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 53 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 53, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 54 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 54, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2600,7 +2911,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   if (p === '/api/houka' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
-    const history = (Array.isArray(b.messages) ? b.messages : []).slice(-12)
+    const history = (Array.isArray(b.messages) ? b.messages : []).slice(-30)
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text)
       .map(m => ({ role: m.role, text: String(m.text).slice(0, 4000) }));
     const wantVoice = !!(b.wantVoice || b.audio);
@@ -2689,21 +3000,23 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const recentUser52 = history.filter(m=>m.role==='user').slice(-6).map(m=>m.text).join('\n');
       const cvContext52 = /سي\s*في|سيرة ذاتية|سيره ذاتيه|\bcv\b|resume/i.test(recentUser52) ||
         (prevAssistant48 && /(أصمم لك CV|اصمم لك CV|نصمم الـCV|معاينة الـCV)/.test(prevAssistant48.text));
+      const cvInterviewActive54 = !!(prevAssistant48 && /الخطوة\s*[0-9٠-٩]+\s*من\s*9|مراجعة قبل الإنشاء|معاينة الـCV/.test(prevAssistant48.text));
       const cvIntent48 = /سي\s*في|سيرة ذاتية|سيره ذاتيه|\bcv\b|resume/i.test(txt48) ||
+        (cvInterviewActive54 && !/(صمم.*(بوستر|تصميم|إعلان)|ابعت.*صورة|وريني|فكرني|مبيد)/.test(txt48)) ||
         (cvContext52 && /(تعليم|جامعة|كلية|خريج|خبرة|تدريب|مهارات|مهارة|لغات|شهادات|دورات|إيميل|ايميل|وظيفة|ضيف|غير|عدل|مشروع)/.test(txt48));
       if (cvIntent48) {
-        const made = await makeCv48(history, me);
-        if (made.needsInfo) {
-          return houkaSend({ reply:
-            `تمام يا ${userTitle(me)}، أنا هجمع بياناتك وأصمم لك الـCV بنفسي هنا 📄\n\n` +
-            `ابعتلي الأساسي بس في رسالة واحدة: الوظيفة المستهدفة، التعليم (جامعة/كلية/سنة/تقدير)، الخبرة أو التدريبات، والمهارات. ` +
-            `وأي حاجة تانية عندك (مشاريع، لغات، شهادات، إيميل) زودها وأنا أرتبها. مش هخترع أي معلومة، وهراعى ATS وصفحة واحدة والإنجازات بأرقام.`,
-            cv: { needsInfo:true, missing:made.missing } });
+        // v54: مقابلة ATS موجّهة خطوة بخطوة + مراجعة نواقص قبل أي إنشاء
+        const flow54 = cvInterviewReply54(history, me);
+        if (flow54.action !== 'generate') {
+          return houkaSend({ reply: flow54.reply,
+            cv: { needsInfo:true, interview:true, stage:(flow54.parsed.missingStages[0]||{}).key || 'review',
+              missing:flow54.parsed.missing, gaps:cvGaps54(flow54.parsed) } });
         }
+        const made = await makeCv48(history, me);
         return houkaSend({ reply:
-          `صممت لك الـCV بنفسي يا ${userTitle(me)} 📄✨ دي معاينة جاهزة، وتقدر تنزله Word أو تحفظه PDF من زرار الطباعة.\n` +
-          (made.missing.length ? `لو بعتلي ${made.missing.join('، ')} هحدّثه على طول من غير ما نبدأ من الأول.\n` : '') +
-          `راجع الاسم والموبايل والإيميل كويس قبل ما تبعته لأي جهة، وقولي أي تعديل وأنا أعمله.`,
+          `عملت لك الـCV بنظام ATS يا ${userTitle(me)} 📄✨ عمود واحد وعناوين قياسية وكلمات مفتاحية من بياناتك، في صفحة A4 واحدة. دي معاينة الـCV، وتقدر تنزله Word أو تحفظه PDF من زرار الطباعة.\n` +
+          (made.gaps && made.gaps.length ? `ملاحظات تقويه أكتر لو زودتها: ${made.gaps.join(' ')} \n` : '') +
+          `راجع الاسم والموبايل والإيميل والتواريخ كويس قبل ما تبعته لأي جهة، وقولي أي تعديل وأنا أحدّثه.`,
           cv: made });
       }
       const designIntent52 = isDesignRequest52(txt48) || isDesignContinuation52(txt48, history);
@@ -2711,9 +3024,20 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         const brief52 = collectDesignBrief52(history);
         if (!brief52 || !brief52.title) {
           return houkaSend({ reply:
-            `تمام يا ${userTitle(me)} 🎨 أنا هصممه بنفسي هنا. قولي بس الاسم أو النص اللي يظهر على التصميم بالظبط، ` +
-            `ولو عندك غرض أو ألوان أو مقاس في دماغك قوله معاه، والباقي أنا أظبطه. مثال: «الرضا للمحمول، استوري أحمر».`,
-            designBrief:{ needsInfo:true, missing:['title'] } });
+            `تمام يا ${userTitle(me)} 🎨 أنا هصممه بنفسي هنا، بس مش هاخد كلام عابر وأعمله عنوان. ` +
+            (brief52 && brief52.strayTitle ? `«${brief52.strayTitle}» دي باينها مكان/كلمة تأكيد مش اسم تصميم، فمش هستخدمها كعنوان. ` : '') +
+            `قولي الاسم أو النص الأساسي اللي يظهر كبير على التصميم بالظبط، وغرضه إيه ولمين؟ ` +
+            `مثال: «الرضا للمحمول، إعلان محل لعملاء المنطقة، استوري أحمر». ولو تحب أقترح عليك ٣ مفاهيم بعد ما تقولي الاسم والغرض.`,
+            designBrief:{ needsInfo:true, missing:['title','purpose','audience'] } });
+        }
+        if (brief52.needsConcept) {
+          const concepts54 = designConcepts54(brief52);
+          return houkaSend({ reply:
+            `فهمت البريف يا ${userTitle(me)} 🎨 العنوان «${brief52.title}»${brief52.subtitle ? ' والسطر «' + brief52.subtitle + '»' : ''}، نوعه ${brief52.type.label}. ` +
+            `قبل ما أنفذ، دي ٣ مفاهيم مرتبة بأساسيات التصميم (تسلسل بصري وتباين ومحاذاة ومساحات وخط واضح):\n\n` +
+            concepts54.map(c=>`مفهوم ${c.n} — ${c.name}: ${c.layout}. ${c.why}. الألوان: ${c.palette}.`).join('\n') +
+            `\n\nاختار رقم المفهوم، أو قول «نفذ» وأنا أختار الأنسب، أو زود الغرض/الجمهور/الألوان/المقاس/رقم التواصل وأنا أظبطه.`,
+            designBrief:{ needsInfo:true, concepts:concepts54, title:brief52.title } });
         }
         if (brief52.askFirst) {
           return houkaSend({ reply:
@@ -2724,7 +3048,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         const design = await makeDesign48(brief52.briefText, me.id, brief52.briefText);
         return houkaSend({ reply:
           `صممته لك بنفسي يا ${userTitle(me)} 🎨 «${brief52.title}»${brief52.subtitle ? ' وتحته «' + brief52.subtitle + '»' : ''}، ` +
-          `بألوان ${brief52.color.name} ومقاس ${brief52.size.sizeName}. دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. ` +
+          `بألوان ${brief52.color.name} ومقاس ${brief52.size.sizeName}${brief52.concept ? '، مفهوم ' + brief52.concept : ''}. ` +
+          `رتبته بتسلسل بصري واضح: العنوان أكبر حاجة، بعده السطر/الخدمات، وبعده التواصل، بتباين ومحاذاة ومساحات مريحة. دي الصورة قدامك، دوس عليها للتكبير أو احفظها وشاركها. ` +
           `لو عايز تعديل في الكلام أو الألوان أو المقاس أو تضيف رقم، قولي وأنا أعيد تصميمه على طول.`,
           design, images:[{ url:design.previewUrl, fullUrl:design.previewUrl, downloadUrl:design.downloadUrl,
             title:design.title, sourceUrl:'', sourceName:'حوكا AI', license:'', credit:'' }] });
@@ -2752,7 +3077,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'لما تحيي المستخدم قوله «' + (me.role === 'interested' ? 'أهلاً يا ' + userTitle(me) : 'أهلاً يا هندسة') + '» وما تقولش «يا فنان». وخاطبه دايمًا بلقبه «يا ' + userTitle(me) + '» وبصيغة ' + (me.gender === 'female' ? 'المؤنث' : 'المذكر') + ' المناسبة. إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
       'افهم النية قبل التنفيذ: السؤال الافتراضي أو عن القدرة زي «لو قولتلك... هتعمل دا؟» أو «تقدر تعمل كذا؟» من غير تفاصيل كاملة، جاوب عليه كسؤال واشرح تقدر تعمل إيه واسأل عن التفاصيل، وما تعتبرهوش طلبًا فعليًا ولا تدّعي إنك نفذت حاجة. ما تخترعش تاريخ أو ساعة أو معلومة ناقصة؛ لو الطلب ناقص اسأل عن الناقص بس. ' +
       'إنت تقدر تتكلم صوت: المستخدم يقدر يبعت لك ريكورد وإنت بترد عليه بريكورد صوت، فممنوع تقول إنك مساعد كتابي أو ما تقدرش تتكلم بصوت. ' +
-      'إنت بنفسك بتجمع البيانات عبر المحادثة وبتصمم البوستر والـCV والصورة هنا في الشات زي أي ذكاء اصطناعي ذكي: اسأل بس عن الأساسي الناقص فعلًا، واستنتج الباقي بافتراضات معقولة، ولما البيانات تكفي نفّذ على طول واعرض النتيجة، وعدّل لما يطلب. ممنوع تمامًا تقول إن النظام هو اللي بيبعت، أو إنك ما تقدرش تصمم، أو تحوّله على Canva/كانفا أو أي برنامج خارجي. لو طلب صورة، إنت بتدور وتبعت الصورة نفسها في الشات، وممنوع تبعت رابط بحث جوجل بدل الصورة. ' +
+      'إنت بنفسك بتجمع البيانات عبر المحادثة وبتصمم البوستر والـCV والصورة هنا في الشات زي أي ذكاء اصطناعي ذكي. في الـCV: اعمله بنظام ATS وبمقابلة موجّهة خطوة بخطوة قبل أي إنشاء؛ اشرح بنفسك الـCV الصحيح بيتكتب فيه إيه، واسأل عن الوظيفة المستهدفة وكلمات إعلانها والتواصل والتعليم والخبرة والمشاريع والمهارات واللغات والشهادات والإنجازات، واقترح كلمات مفتاحية وأفكار إنجازات بأرقام من غير اختراع، وراجع النواقص مع المستخدم، وبعد تأكيده بس ولّد A4 صفحة واحدة PDF/Word. في التصميمات: افهم أساسيات كل نوع تصميم وطبق التسلسل البصري والتباين والمحاذاة والمساحات والخطوط ونظرية الألوان والغرض والجمهور، واسأل توضيح واقترح مفاهيم لما البريف ناقص، وممنوع تستخدم كلام عابر زي مكان أو كلمة تأكيد كعنوان. ممنوع تمامًا تقول إن النظام هو اللي بيبعت، أو إنك ما تقدرش تصمم، أو تحوّله على Canva/كانفا أو أي برنامج خارجي. لو طلب صورة، إنت بتدور وتبعت الصورة نفسها في الشات، وممنوع تبعت رابط بحث جوجل بدل الصورة. ' +
       'اسم المستخدم الحالي: ' + me.name + '، وصفته: ' + (roleLabel(me) || 'غير محددة بعد') + '.' +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
