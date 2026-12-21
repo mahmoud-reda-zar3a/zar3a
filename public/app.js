@@ -74,6 +74,79 @@ function show(view) {
   window.scrollTo(0, 0);
 }
 function section(html) { $('#section-body').innerHTML = html; show('section'); }
+
+// ---------- بروفايل مستخدم تاني ----------
+async function openUserProfile(username) {
+  document.getElementById('profile-overlay')?.remove();
+  const ov = document.createElement('div');
+  ov.id = 'profile-overlay'; ov.className = 'profile-overlay';
+  ov.innerHTML = `<div class="profile-card"><button class="profile-x" aria-label="إغلاق">✕</button>
+    <p class="muted" style="text-align:center;margin:24px 0">بنجيب البروفايل…</p></div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.onclick = e => { if (e.target === ov) close(); };
+  ov.querySelector('.profile-x').onclick = close;
+  let u;
+  try { u = (await api('/api/users/' + encodeURIComponent(username) + '/profile')).profile; }
+  catch (e) { ov.querySelector('.profile-card').innerHTML =
+    `<button class="profile-x">✕</button><p class="muted" style="text-align:center;margin:24px 0">${esc(e.message)}</p>`;
+    ov.querySelector('.profile-x').onclick = close; return; }
+  const fmtD = d => d ? new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', year:'numeric' }).format(new Date(d)) : '';
+  const actions =
+    u.status === 'friend' ? `<button class="btn" id="pf-msg">💬 رسالة</button>
+      <button class="btn ghost" id="pf-heart">❤️ قلب</button>
+      <button class="btn ghost" id="pf-unfriend">إلغاء الصداقة</button>`
+    : u.status === 'pending_received' ? `<button class="btn" id="pf-acc">اقبل طلب الصداقة</button>
+      <button class="btn ghost" id="pf-rej">ارفض</button>`
+    : u.status === 'pending_sent' ? `<button class="btn ghost" disabled>اتبعت طلب الصداقة ✓ في الانتظار</button>`
+    : u.status === 'self' ? `<button class="btn" id="pf-me">👤 حسابي</button>`
+    : `<button class="btn" id="pf-add">➕ ابعت طلب صداقة</button>`;
+  ov.querySelector('.profile-card').innerHTML = `
+    <button class="profile-x" aria-label="إغلاق">✕</button>
+    <div class="profile-ava">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : '👤'}</div>
+    <h2 class="profile-name">${esc(u.name)}${founderBadge(u)}</h2>
+    <div class="muted" dir="ltr">@${esc(u.username)}</div>
+    ${u.online ? '<div class="presence on">🟢 متصل دلوقتي</div>' : ''}
+    ${u.specialisation ? `<p class="profile-line">🌱 ${esc(u.specialisation)}</p>` : ''}
+    ${u.governorate ? `<p class="profile-line">📍 ${esc(u.governorate)}</p>` : ''}
+    ${u.bio ? `<p class="profile-bio">${esc(u.bio)}</p>` : ''}
+    ${u.status === 'friend' && u.since ? `<p class="muted">🤝 أصدقاء من ${fmtD(u.since)}</p>` : ''}
+    ${u.mutual ? `<p class="muted">👥 ${u.mutual} صديق مشترك</p>` : ''}
+    ${u.cv ? `<div class="profile-cv"><b>📄 السيرة الذاتية</b>
+      <div class="muted">${esc(u.cv.name)} • ${(u.cv.size/1024).toFixed(0)} كيلوبايت • ${fmtD(u.cv.at)}</div>
+      <div class="flex" style="margin-top:8px">
+        <a class="btn small" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="/api/users/${encodeURIComponent(u.username)}/cv">👁️ عرض</a>
+        <a class="btn small gold" style="text-decoration:none;text-align:center" href="/api/users/${encodeURIComponent(u.username)}/cv?download=1">⬇️ تحميل</a>
+      </div></div>` : ''}
+    <div class="profile-actions">${actions}</div>`;
+  ov.querySelector('.profile-x').onclick = close;
+  const on = (id, fn) => { const b = ov.querySelector('#' + id); if (b) b.onclick = fn; };
+  on('pf-msg', () => { close(); SECTIONS.friends({ openUsername: u.username, openName: u.name }); });
+  on('pf-me', () => { close(); SECTIONS.account(); });
+  on('pf-heart', async e => { try { await api('/api/friends/heart', { method:'POST', body:{ username:u.username } });
+    e.target.textContent = '💖 اتبعت'; } catch (err) { alert(err.message); } });
+  on('pf-unfriend', async () => {
+    if (!confirm('متأكد إنك عايز تلغي صداقتك مع @' + u.username + '؟ الشات بينكم هيتقفل.')) return;
+    try { await api('/api/friends/remove', { method:'POST', body:{ username:u.username } });
+      close(); SECTIONS.friends(); } catch (err) { alert(err.message); } });
+  on('pf-add', async e => { e.target.disabled = true;
+    try { await api('/api/friends/request', { method:'POST', body:{ username:u.username } });
+      e.target.textContent = 'اتبعت ✓ في الانتظار'; }
+    catch (err) { e.target.disabled = false; alert(err.message); } });
+  const respond = accept => async () => {
+    try { await api('/api/friends/respond', { method:'POST', body:{ username:u.username, accept } });
+      close(); SECTIONS.friends(); } catch (err) { alert(err.message); } };
+  on('pf-acc', respond(true)); on('pf-rej', respond(false));
+}
+// أي عنصر عليه data-profile يفتح بروفايل صاحبه (من غير ما يشغّل اللي حواليه)
+function bindProfileLinks(root) {
+  (root || document).querySelectorAll('[data-profile]').forEach(el => {
+    el.onclick = e => { e.stopPropagation(); e.preventDefault(); openUserProfile(el.dataset.profile); };
+  });
+}
+const profileLink = (u, inner) =>
+  `<button type="button" class="profile-link" data-profile="${esc(u.username)}" title="شوف بروفايل ${esc(u.name)}">${inner}</button>`;
+
 $('#back').onclick = () => show('home');
 
 // ---------- auth ----------
@@ -1370,11 +1443,11 @@ SECTIONS.friends = async function (opts) {
     const d = await api('/api/friends');
     $('#fr-list').innerHTML =
       (d.incoming.length ? `<div class="card"><h2>طلبات جايالك</h2>${d.incoming.map(u =>
-        `<div class="surah"><span>${esc(u.name)}${founderBadge(u)} <span class="muted">@${esc(u.username)}</span></span>
+        `<div class="surah"><span>${profileLink(u, `${u.photo ? `<img class="mini-ava" src="${esc(u.photo)}" alt="">` : '👤'} ${esc(u.name)}${founderBadge(u)}`)} <span class="muted">@${esc(u.username)}</span></span>
          <span><button class="btn small" data-acc="${esc(u.username)}">اقبل</button>
          <button class="btn ghost small" data-rej="${esc(u.username)}">ارفض</button></span></div>`).join('')}</div>` : '') +
       `<div class="card"><h2>أصدقائي</h2>${d.friends.map(u =>
-        `<div class="surah"><span>${esc(u.name)}${founderBadge(u)} <span class="muted">@${esc(u.username)}</span>
+        `<div class="surah"><span>${profileLink(u, `${u.photo ? `<img class="mini-ava" src="${esc(u.photo)}" alt="">` : '👤'} ${esc(u.name)}${founderBadge(u)}`)} <span class="muted">@${esc(u.username)}</span>
          ${u.since ? `<span class="muted">• أصدقاء من ${new Intl.DateTimeFormat('ar-EG').format(new Date(u.since))}</span>` : ''}</span>
          <span><button class="btn ghost small" data-heart="${esc(u.username)}" aria-label="ابعت قلب">❤️</button>
          <button class="btn small" data-chat="${esc(u.username)}" data-chat-name="${esc(u.name)}">💬 شات</button>
@@ -1388,6 +1461,7 @@ SECTIONS.friends = async function (opts) {
       try { await api('/api/friends/remove', { method: 'POST', body: { username: b.dataset.unfriend } }); $('#fr-chat').innerHTML = ''; renderList(); if (suggLoaded) loadSugg(true); }
       catch (e) { alert(e.message); }
     });
+    bindProfileLinks($('#fr-list'));
     document.querySelectorAll('[data-heart]').forEach(b => b.onclick = async () => {
       try { await api('/api/friends/heart', { method: 'POST', body: { username: b.dataset.heart } }); b.textContent = '💖'; }
       catch (e) { alert(e.message); }
@@ -1404,9 +1478,9 @@ SECTIONS.friends = async function (opts) {
            <button class="btn ghost small" data-sugg-rej="${esc(u.username)}">ارفض</button></span>`
         : `<button class="btn small" data-sugg-add="${esc(u.username)}">➕ ابعت طلب صداقة</button>`;
     return `<div class="conv" style="cursor:default">
-      <span class="conv-ava">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : '👤'}</span>
+      ${profileLink(u, `<span class="conv-ava">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : '👤'}</span>`)}
       <span class="conv-main">
-        <span class="conv-top"><b>${esc(u.name)}${founderBadge(u)}</b><span class="muted">@${esc(u.username)}</span></span>
+        <span class="conv-top">${profileLink(u, `<b>${esc(u.name)}${founderBadge(u)}</b>`)}<span class="muted">@${esc(u.username)}</span></span>
         ${meta ? `<span class="conv-prev">${esc(meta)}</span>` : ''}
         ${u.bio ? `<span class="conv-prev">${esc(u.bio)}</span>` : ''}
         ${u.mutual ? `<span class="conv-prev">👥 ${u.mutual} صديق مشترك</span>` : ''}
@@ -1455,7 +1529,7 @@ SECTIONS.friends = async function (opts) {
       }
       const mb = $('#fr-sugg-more');
       if (mb) mb.onclick = () => { mb.disabled = true; mb.textContent = 'بيجيب…'; loadSugg(false); };
-      bindSugg();
+      bindSugg(); bindProfileLinks(box);
     } catch (e) {
       if (reset || !suggLoaded) box.innerHTML =
         `<div class="card"><h2>✨ اقتراحات أصدقاء</h2><p class="muted">مش قادر أجيب الاقتراحات دلوقتي، جرّب تاني.</p></div>`;
@@ -1468,7 +1542,7 @@ SECTIONS.friends = async function (opts) {
     let lastSig = '';
     let recorder = null, recChunks = [], recTimer = null, recSecs = 0;
     $('#fr-chat').innerHTML = `<div class="card">
-      <div class="chat-head"><h2 style="margin:0">💬 ${esc(peerName || '')}${founderBadge({ username })} <span class="muted">@${esc(username)}</span></h2>
+      <div class="chat-head"><h2 style="margin:0">${profileLink({ username, name: peerName || username }, `<span class="conv-ava chat-ava" id="ch-ava">👤</span> 💬 ${esc(peerName || '')}${founderBadge({ username })} <span class="muted">@${esc(username)}</span>`)}</h2>
         <span class="chat-tools">
           <button class="btn ghost small" id="ch-call-audio" title="مكالمة صوت">📞</button>
           <button class="btn ghost small" id="ch-call-video" title="مكالمة فيديو">🎥</button>
@@ -1490,6 +1564,10 @@ SECTIONS.friends = async function (opts) {
       <input type="file" id="ch-file-vid" accept="video/*" hidden>
       <p class="muted" style="margin-top:6px">الصورة لحد حوالي ١.٥ ميجا (بتتصغر لوحدها)، الفويس لحد ٣ ميجا، الفيديو لحد ٨ ميجا. دوس ❤️ على أي رسالة عشان تعملها لاف، ودوس مطولًا على أي رسالة (أو 🗑️) عشان تحذفها لديك أو لدى الجميع.</p>
       </div>`;
+    bindProfileLinks($('#fr-chat'));
+    api('/api/users/' + encodeURIComponent(username) + '/profile').then(d => {
+      const a = $('#ch-ava'); if (a && d.profile.photo) a.innerHTML = `<img src="${esc(d.profile.photo)}" alt="">`;
+    }).catch(() => {});
     const err = msg => { const e = $('#ch-err'); if (e) { e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; } };
     const fmtTime = at => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
     const msgHtml = m => {
@@ -1697,9 +1775,10 @@ SECTIONS.friends = async function (opts) {
   }
   if (!chatOnly) $('#fr-go').onclick = async () => {
     const d = await api('/api/users?q=' + encodeURIComponent($('#fr-q').value.trim()));
-    $('#fr-results').innerHTML = d.users.map(u => `<div class="surah"><span>${esc(u.name)}${founderBadge(u)} <span class="muted">@${esc(u.username)}</span></span>
+    $('#fr-results').innerHTML = d.users.map(u => `<div class="surah"><span>${profileLink(u, `${u.photo ? `<img class="mini-ava" src="${esc(u.photo)}" alt="">` : '👤'} ${esc(u.name)}${founderBadge(u)}`)} <span class="muted">@${esc(u.username)}</span></span>
       <button class="btn small" data-add="${esc(u.username)}">ابعت طلب صداقة</button></div>`).join('')
       || '<div class="muted" style="margin-top:8px">مفيش نتائج.</div>';
+    bindProfileLinks($('#fr-results'));
     document.querySelectorAll('[data-add]').forEach(b => b.onclick = async () => {
       try { await api('/api/friends/request', { method: 'POST', body: { username: b.dataset.add } }); b.textContent = 'اتبعت ✓'; b.disabled = true; }
       catch (e) { alert(e.message); }
@@ -1737,31 +1816,33 @@ SECTIONS.messages = async function () {
     const q = ($('#msg-q').value || '').trim().toLowerCase();
     const list = convs.filter(c => !q || c.name.toLowerCase().includes(q) || c.username.includes(q));
     $('#msg-list').innerHTML = list.map((c, i) => `
-      <button class="conv${c.unread ? ' unread' : ''}" data-conv="${esc(c.username)}">
-        ${avatar(c)}
+      <div class="conv${c.unread ? ' unread' : ''}" data-conv="${esc(c.username)}" role="button" tabindex="0">
+        ${profileLink(c, avatar(c))}
         <span class="conv-main">
-          <span class="conv-top"><b>${esc(c.name)}${founderBadge(c)}</b><span class="conv-time">${c.last ? when(c.last.at) : ''}</span></span>
+          <span class="conv-top">${profileLink(c, `<b>${esc(c.name)}${founderBadge(c)}</b>`)}<span class="conv-time">${c.last ? when(c.last.at) : ''}</span></span>
           <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}
           <span class="conv-prev">${c.last ? esc((c.last.mine ? 'أنت: ' : '') + c.last.preview) : 'ابدأ الكلام 💬'}</span>
         </span>
         ${c.unread ? `<span class="conv-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
-      </button>`).join('')
+      </div>`).join('')
       || `<p class="muted" style="margin-top:10px">${convs.length ? 'مفيش محادثة بالاسم ده.' : 'لسه معندكش أصدقاء، ضيف زمايلك من خانة الأصدقاء وابدأوا كلام 💬'}</p>`;
     document.querySelectorAll('[data-conv]').forEach(b => b.onclick = () => {
       const c = convs.find(x => x.username === b.dataset.conv); if (c) open(c);
     });
+    bindProfileLinks($('#msg-list'));
   };
   $('#msg-q').oninput = render;
   $('#msg-new').onclick = () => {
     const box = $('#msg-chooser');
     if (box.innerHTML) { box.innerHTML = ''; return; }
     box.innerHTML = `<div class="pending-att"><b>اختار صديق تبعتله رسالة:</b>` +
-      (convs.map(c => `<button class="conv" data-new="${esc(c.username)}">${avatar(c)}
-        <span class="conv-main"><b>${esc(c.name)}${founderBadge(c)}</b> <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}</span></button>`).join('')
+      (convs.map(c => `<div class="conv" data-new="${esc(c.username)}" role="button" tabindex="0">${profileLink(c, avatar(c))}
+        <span class="conv-main">${profileLink(c, `<b>${esc(c.name)}${founderBadge(c)}</b>`)} <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}</span></div>`).join('')
        || '<p class="muted">لسه معندكش أصدقاء، ضيفهم من خانة الأصدقاء الأول.</p>') + `</div>`;
     box.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
       const c = convs.find(x => x.username === b.dataset.new); if (c) open(c);
     });
+    bindProfileLinks(box);
   };
   try {
     const d = await api('/api/messages');
@@ -1862,6 +1943,19 @@ SECTIONS.account = async function () {
     <textarea id="ac-bio" rows="3" placeholder="مهندس زراعي من…">${esc(ME.bio || '')}</textarea>
     <div class="err" id="ac-err"></div><div class="ok" id="ac-ok"></div>
     <div style="height:12px"></div><button class="btn" id="ac-save">احفظ بياناتي</button></div>
+    <div class="card" style="text-align:right"><h2>📄 السيرة الذاتية (CV)</h2>
+      <div id="ac-cv-info" class="muted">${ME.cv ? `${esc(ME.cv.name)} • ${(ME.cv.size/1024).toFixed(0)} كيلوبايت • اترفعت ${new Date(ME.cv.at).toLocaleDateString('ar-EG')}` : 'لسه ما رفعتش سيرتك الذاتية.'}</div>
+      <label>ارفع CV (PDF أو Word، لحد ٥ ميجا)</label>
+      <input id="ac-cv-file" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px">
+        <input id="ac-cv-public" type="checkbox" style="width:auto" ${!ME.cv || ME.cv.public ? 'checked' : ''}>
+        اظهر سيرتي الذاتية في بروفايلي لباقي المستخدمين</label>
+      <div class="err" id="ac-cv-err"></div><div class="ok" id="ac-cv-ok"></div>
+      <div class="flex" style="margin-top:10px">
+        <button class="btn small" id="ac-cv-up">${ME.cv ? 'استبدل السيرة الذاتية' : 'ارفع السيرة الذاتية'}</button>
+        ${ME.cv ? `<a class="btn small gold" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="/api/users/${encodeURIComponent(ME.username)}/cv">👁️ عرض</a>
+        <button class="btn ghost small" id="ac-cv-del">حذف</button>` : ''}
+      </div></div>
     <div class="card"><h2>🔑 كلمة السر</h2>
       <label>كلمة السر الحالية</label><input id="ac-pw-cur" type="password" autocomplete="current-password">
       <label>كلمة السر الجديدة</label><input id="ac-pw-new" type="password" autocomplete="new-password">
@@ -1930,6 +2024,47 @@ SECTIONS.account = async function () {
       ME = d.user; paintAvatar();
       ok.textContent = 'اتحفظت بياناتك يا بشمهندس ✅'; ok.style.display = 'block';
     } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  };
+  $('#ac-cv-public').onchange = async e => {
+    if (!ME.cv) return;
+    try { const d = await api('/api/profile/cv/visibility', { method:'POST', body:{ public: e.target.checked } });
+      ME.cv = d.cv; const ok = $('#ac-cv-ok');
+      ok.textContent = d.cv.public ? 'سيرتك الذاتية ظاهرة في بروفايلك ✅' : 'سيرتك الذاتية مخفية عن الباقيين 🔒';
+      ok.style.display = 'block'; }
+    catch (err) { e.target.checked = !e.target.checked; alert(err.message); }
+  };
+  $('#ac-cv-up').onclick = async () => {
+    const f = $('#ac-cv-file').files[0];
+    const err = $('#ac-cv-err'), ok = $('#ac-cv-ok');
+    err.style.display = ok.style.display = 'none';
+    if (!f) { err.textContent = 'اختار ملف CV الأول (PDF أو Word)'; err.style.display = 'block'; return; }
+    if (f.size > 5e6) { err.textContent = 'الملف كبير أوي، الحد ٥ ميجا'; err.style.display = 'block'; return; }
+    if (!/\.(pdf|doc|docx)$/i.test(f.name)) { err.textContent = 'السيرة الذاتية لازم تبقى PDF أو Word'; err.style.display = 'block'; return; }
+    const btn = $('#ac-cv-up'); btn.disabled = true; btn.textContent = 'بيرفع…';
+    try {
+      const dataUrl = await new Promise((res, rej) => { const r = new FileReader();
+        r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+      const CH = 700000, total = Math.ceil(dataUrl.length / CH);
+      let uploadId = null;
+      for (let i = 0; i < total; i++) {
+        const d = await api('/api/profile/cv/chunk', { method:'POST',
+          body:{ uploadId, index:i, total, chunk: dataUrl.slice(i*CH, (i+1)*CH) } });
+        uploadId = d.uploadId;
+        btn.textContent = `بيرفع… ${i+1}/${total}`;
+      }
+      const d = await api('/api/profile/cv', { method:'POST',
+        body:{ name: f.name, uploadId, public: $('#ac-cv-public').checked } });
+      ME.cv = d.cv;
+      ok.textContent = 'اترفعت سيرتك الذاتية ✅'; ok.style.display = 'block';
+      setTimeout(() => SECTIONS.account(), 700);
+    } catch (e) { err.textContent = e.message; err.style.display = 'block';
+      btn.disabled = false; btn.textContent = ME.cv ? 'استبدل السيرة الذاتية' : 'ارفع السيرة الذاتية'; }
+  };
+  const cvDel = $('#ac-cv-del');
+  if (cvDel) cvDel.onclick = async () => {
+    if (!confirm('متأكد إنك عايز تحذف سيرتك الذاتية؟')) return;
+    try { await api('/api/profile/cv', { method:'DELETE' }); ME.cv = null; SECTIONS.account(); }
+    catch (e) { alert(e.message); }
   };
   $('#ac-pw-go').onclick = async () => {
     const err = $('#ac-pw-err'), ok = $('#ac-pw-ok');
@@ -2279,7 +2414,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=24').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=25').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>زرعة | تطبيق المهندس الزراعي</title>
 <meta name="theme-color" content="#14532F">
-<link rel="manifest" href="/manifest.json?v=24">
+<link rel="manifest" href="/manifest.json?v=25">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -143,6 +143,19 @@ body.a4-open>*:not(#a4-overlay){display:none!important}#a4-overlay{position:stat
 .conv-badge{background:var(--gold);color:#3a2c05;font-size:.72rem;font-weight:900;min-width:22px;height:22px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 6px;flex:0 0 auto}
 .presence{font-size:.75rem;color:var(--muted)}
 .presence.on{color:#2e9e4f;font-weight:800}
+.profile-link{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:right;display:inline-flex;align-items:center;gap:6px}
+.mini-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);vertical-align:middle}
+.chat-ava{flex:0 0 40px;width:40px;height:40px;font-size:1.1rem}
+.profile-overlay{position:fixed;inset:0;background:rgba(14,61,34,.55);z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+.profile-card{position:relative;background:var(--cream,#F7F3EA);border:2px solid var(--gold);border-radius:20px;padding:22px 18px;width:100%;max-width:400px;max-height:92vh;overflow:auto;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.profile-x{position:absolute;top:10px;inset-inline-end:12px;background:#fff;border:1px solid var(--line);border-radius:50%;width:34px;height:34px;font-size:1rem;cursor:pointer}
+.profile-ava{width:110px;height:110px;margin:4px auto 10px;border-radius:50%;background:#eef4e9;border:3px solid var(--gold);display:flex;align-items:center;justify-content:center;font-size:3.2rem;overflow:hidden}
+.profile-ava img{width:100%;height:100%;object-fit:cover}
+.profile-name{margin:4px 0}
+.profile-line{margin:6px 0;font-weight:700;color:var(--green)}
+.profile-bio{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;line-height:1.8}
+.profile-cv{background:#fff;border:1.5px solid var(--gold);border-radius:14px;padding:12px;margin-top:12px;text-align:right}
+.profile-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 </style>
 </head>
 <body>
@@ -219,7 +232,7 @@ body.a4-open>*:not(#a4-overlay){display:none!important}#a4-overlay{position:stat
   <button data-go="account"><span class="ni">👤</span>حسابي</button>
 </nav>
 
-<script src="/data.js?v=24"></script>
-<script src="/app.js?v=24"></script>
+<script src="/data.js?v=25"></script>
+<script src="/app.js?v=25"></script>
 </body>
 </html>
