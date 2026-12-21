@@ -27,7 +27,15 @@ const ICON_PATHS = {
   heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   play: '<polygon points="6 3 20 12 6 21 6 3"/>',
-  user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
+  user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  chevron: '<polyline points="9 18 15 12 9 6"/>',
+  arrowLeft: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
+  pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+  reply: '<polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  forward: '<polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/>',
+  pause: '<line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/>',
+  dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
 const icon = (name, cls) =>
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -1736,27 +1744,40 @@ SECTIONS.friends = async function (opts) {
   async function openChat(username, peerName) {
     const token = ++chatToken;
     if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
-    let pendingAtt = null;   // {kind, blob, name, size, url} — أي حجم، بيترفع بأجزاء
+    let pendingAtt = null;
+    let replyTo = null;   // {kind, blob, name, size, url} — أي حجم، بيترفع بأجزاء
     let lastSig = '';
     let recorder = null, recChunks = [], recTimer = null, recSecs = 0;
     document.body.classList.add('chat-open');
+    const peerInitial = esc((peerName || username || '؟').trim().charAt(0) || '؟');
+    let peerPhoto = '';
     $('#fr-chat').innerHTML = `<div class="card chat-card">
-      <div class="chat-head"><h2 style="margin:0">${profileLink({ username, name: peerName || username }, `<span class="conv-ava chat-ava" id="ch-ava" style="color:var(--green)">${icon('user')}</span> ${esc(peerName || '')}${founderBadge({ username })} <span class="muted">@${esc(username)}</span>`)}</h2>
+      <div class="chat-head">
+        <button class="chat-plain-btn" id="ch-back" title="رجوع" aria-label="رجوع">${icon('chevron')}</button>
+        ${profileLink({ username, name: peerName || username }, `<span class="chat-peer-ava" id="ch-ava">${peerInitial}</span><span class="chat-peer-main"><span class="chat-peer-name" id="ch-peer-name">${esc(peerName || username)}${founderBadge({ username })}</span><span class="chat-peer-sub" id="ch-peer-sub"><span class="online-dot" id="ch-online-dot" style="display:none"></span><span id="ch-peer-spec">مهندس زراعي</span></span></span>`)}
         <span class="chat-tools">
-          <button class="icon-btn ib-green" id="ch-call-audio" title="مكالمة صوت" aria-label="مكالمة صوت">${icon('phone')}</button>
-          <button class="icon-btn ib-blue" id="ch-call-video" title="مكالمة فيديو" aria-label="مكالمة فيديو">${icon('video')}</button>
+          <button class="chat-plain-btn" id="ch-call-audio" title="مكالمة صوت" aria-label="مكالمة صوت">${icon('phone')}</button>
+          <button class="chat-plain-btn" id="ch-call-video" title="مكالمة فيديو" aria-label="مكالمة فيديو">${icon('video')}</button>
+          <button class="chat-plain-btn" id="ch-more" title="خيارات" aria-label="خيارات">${icon('dots')}</button>
         </span></div>
-      <p class="chat-sub">مكالمة مباشرة — بترن والتطبيق مفتوح</p>
       <div id="ch-msgs"></div><div id="ch-del-sheet"></div>
       <div id="ch-pending"></div>
       <div class="err" id="ch-err"></div>
+      <div id="ch-reply-bar"></div>
+      <div class="chat-quick">
+        <button class="quick-chip" id="ch-quick-cam">${icon('camera','sm')}<span>صورة المحصول</span></button>
+        <button class="quick-chip" id="ch-quick-voice">${icon('mic','sm')}<span>رسالة صوتية</span></button>
+        <button class="quick-chip" id="ch-quick-loc">${icon('pin','sm')}<span>موقعي</span></button>
+      </div>
       <div class="chat-composer">
-        <button class="icon-btn ib-gold" id="ch-cam" title="صوّر بالكاميرا" aria-label="صوّر بالكاميرا">${icon('camera')}</button>
-        <button class="icon-btn ib-purple" id="ch-img" title="ابعت صورة من المعرض" aria-label="ابعت صورة من المعرض">${icon('image')}</button>
-        <button class="icon-btn ib-blue" id="ch-vid" title="ابعت فيديو" aria-label="ابعت فيديو">${icon('film')}</button>
-        <button class="icon-btn ib-pink" id="ch-mic" title="سجّل فويس" aria-label="سجّل فويس">${icon('mic')}</button>
-        <input id="ch-in" placeholder="اكتب رسالة…">
-        <button class="icon-btn ib-send" id="ch-send" title="ابعت" aria-label="ابعت">${icon('send')}</button>
+        <div class="composer-pill">
+          <input id="ch-in" placeholder="اكتب رسالتك...">
+          <button class="composer-ic" id="ch-mic" title="سجّل فويس" aria-label="سجّل فويس">${icon('mic')}</button>
+          <button class="composer-ic" id="ch-cam" title="صوّر بالكاميرا" aria-label="صوّر بالكاميرا">${icon('camera')}</button>
+          <button class="composer-ic" id="ch-img" title="ابعت صورة من المعرض" aria-label="ابعت صورة من المعرض">${icon('image')}</button>
+          <button class="composer-ic" id="ch-vid" title="ابعت فيديو" aria-label="ابعت فيديو">${icon('film')}</button>
+        </div>
+        <button class="chat-send" id="ch-send" title="ابعت" aria-label="ابعت">${icon('arrowLeft')}</button>
       </div>
       <input type="file" id="ch-file-cam" accept="image/*" capture="environment" hidden>
       <input type="file" id="ch-file-img" accept="image/*" hidden>
@@ -1765,27 +1786,81 @@ SECTIONS.friends = async function (opts) {
       </div>`;
     bindProfileLinks($('#fr-chat'));
     api('/api/users/' + encodeURIComponent(username) + '/profile').then(d => {
-      const a = $('#ch-ava'); if (a && d.profile.photo) a.innerHTML = `<img src="${esc(d.profile.photo)}" alt="">`;
+      const pr = d.profile || {};
+      if (pr.photo) { peerPhoto = pr.photo;
+        const a = $('#ch-ava'); if (a) a.innerHTML = `<img src="${esc(pr.photo)}" alt="">`;
+        document.querySelectorAll('.msg-avatar').forEach(el => { el.innerHTML = `<img src="${esc(pr.photo)}" alt="">`; });
+      }
+      const nm = $('#ch-peer-name');
+      if (nm && pr.name) nm.innerHTML = esc(pr.name) + founderBadge(pr);
+      const sp = $('#ch-peer-spec');
+      if (sp) sp.textContent = pr.specialisation || 'مهندس زراعي';
+      const dot = $('#ch-online-dot');
+      if (dot) dot.style.display = pr.online ? 'inline-block' : 'none';
     }).catch(() => {});
     const err = msg => { const e = $('#ch-err'); if (e) { e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; } };
-    const fmtTime = at => new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+    const fmtTime = at => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }).format(new Date(at));
+    const locCard = m => {
+      const { lat, lon } = m.location;
+      const dir = 'https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lon;
+      return `<a class="loc-card" href="${dir}" target="_blank" rel="noopener" title="افتح الاتجاهات في جوجل مابس">
+        <span class="loc-map"><span class="loc-road r1"></span><span class="loc-road r2"></span><span class="loc-road r3"></span><span class="loc-pin">${icon('pin')}</span></span>
+        <span class="loc-body"><b>📍 موقعي</b><span dir="ltr">${Number(lat).toFixed(5)}, ${Number(lon).toFixed(5)}</span><span class="loc-dir">دوس للاتجاهات في جوجل مابس ←</span></span></a>`;
+    };
+    const waveBars = seed => {
+      let h = 0; const str = String(seed || 'zar3a');
+      for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+      let out = '';
+      for (let i = 0; i < 26; i++) { h = (h * 1103515245 + 12345) >>> 0;
+        out += `<i style="height:${6 + (h % 19)}px"></i>`; }
+      return out;
+    };
+    const recCard = m => {
+      const t = String(m.text || '');
+      if (m.deleted || m.attachment || !/(مبيد|جرعة|فترة ما قبل الحصاد|PHI|رشاشة)/.test(t)) return '';
+      const prodM = t.match(/(راوند آب[^\n،]*|ريدوميل[^\n،]*|توباس[^\n،]*|موسبيلان[^\n،]*|فيرتيميك[^\n،]*|بروكليم[^\n،]*|أميستار[^\n،]*|توبسين[^\n،]*|كوراجن[^\n،]*|بازجران[^\n،]*|جرانستار[^\n،]*|توبيك[^\n،]*)/);
+      const doseM = t.match(/الجرعة[^\n]*/);
+      const phiM = t.match(/(?:فترة ما قبل الحصاد|PHI)[^\n]*/);
+      const waterM = t.match(/(?:كمية الماء|الماء)[^\n]*/);
+      if (!prodM || (!doseM && !phiM)) return '';
+      const cell = (label, val) => val ? `<div class="rec-cell"><span>${label}</span><b>${esc(val)}</b></div>` : '';
+      const dose = doseM ? doseM[0].replace(/^الجرعة\s*[:：]?\s*/, '').split('(')[0].trim() : '';
+      const phi = phiM ? phiM[0].replace(/^(?:فترة ما قبل الحصاد|PHI)\s*[:：]?\s*/, '') : '';
+      const water = waterM ? waterM[0].replace(/^(?:كمية الماء|الماء)\s*[:：]?\s*/, '') : '';
+      return `<div class="rec-card">
+        <div class="rec-top"><span class="rec-tag">● توصية زراعية</span><span class="rec-time">${fmtTime(m.at)}</span></div>
+        <div class="rec-prod">${esc(prodM[1].trim())}</div>
+        <div class="rec-grid">${cell('الجرعة', dose)}${cell('كمية الماء', water)}${cell('قبل الحصاد', phi)}</div>
+        <details class="rec-details"><summary>التفاصيل الكاملة والتحذيرات</summary><div>${esc(t)}</div></details>
+        <div class="rec-warn">ⓘ راجع المهندس قبل الرش والتزم بالجرعة — التوصية إرشادية، واتأكد إن المبيد مسجل في لجنة المبيدات المصرية واقرأ ملصق العبوة قبل الاستخدام.</div>
+      </div>`;
+    };
     const msgHtml = m => {
       const a = m.attachment;
       const att = !a ? '' : a.kind === 'image' ? `<img class="chat-img" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" alt="صورة — دوس للتكبير والحفظ" title="دوس للتكبير والحفظ" loading="lazy" style="cursor:pointer">`
         : a.kind === 'video' ? `<video class="chat-video" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" controls preload="metadata" playsinline></video>`
-        : `<audio class="chat-audio" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" controls preload="metadata"></audio>`;
+        : `<div class="voice-bubble"><button class="voice-play" data-voice="${esc(m.id)}" title="شغّل الفويس" aria-label="شغّل الفويس">${icon('play')}</button><span class="voice-wave" data-wave="${esc(m.id)}">${waveBars(m.id)}</span><span class="voice-dur" data-dur="${esc(m.id)}">0:00</span><audio class="chat-audio-el" data-audio="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" preload="metadata" hidden></audio></div>`;
       const receipt = m.mine
-        ? (m.seenAt ? ` • ✓✓ اتشافت ${fmtTime(m.seenAt)}` : ' • ✓ اتبعتت') : '';
-      if (m.deleted) return `<div class="msg ${m.mine ? 'me' : 'them'} deleted" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">
-        <div>🚫 <i>تم حذف هذه الرسالة</i></div>
-        <div class="msg-meta">${fmtTime(m.at)}
-          <button class="mini-icon-btn" data-del="${esc(m.id)}" title="حذف" aria-label="حذف">${icon('trash')}</button></div></div>`;
-      return `<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${att}${m.text ? `<div>${esc(m.text)}</div>` : ''}
-        <div class="msg-meta">${fmtTime(m.at)}${receipt}
+        ? (m.seenAt ? ` <span class="ticks seen" title="اتشافت ${fmtTime(m.seenAt)}">✓✓</span>` : ' <span class="ticks" title="اتبعتت">✓</span>') : '';
+      const meta = `<div class="msg-meta"><span class="msg-time">${fmtTime(m.at)}${receipt}</span><span class="msg-actions">
           <button class="mini-icon-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف" aria-label="لاف">${icon('heart')}${m.loveCount ? '<span>' + m.loveCount + '</span>' : ''}</button>
           ${a ? saveBtnHTML('حفظ', `data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : 'الصورة'}"`) : ''}
           <button class="mini-icon-btn" data-del="${esc(m.id)}" title="حذف الرسالة" aria-label="حذف الرسالة">${icon('trash')}</button>
-        </div></div>`;
+        </span></div>`;
+      const avatar = m.mine ? '' : `<span class="msg-avatar">${peerPhoto ? `<img src="${esc(peerPhoto)}" alt="">` : peerInitial}</span>`;
+      if (m.deleted) return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg ${m.mine ? 'me' : 'them'} deleted" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">
+        <div>🚫 <i>تم حذف هذه الرسالة</i></div>${meta}</div></div>`;
+      const rec = recCard(m);
+      if (rec) return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg rec-wrap ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${rec}${meta}</div></div>`;
+      return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${m.forwarded ? '<div class="fwd-label">↪ مُوجّهة</div>' : ''}${m.replyTo ? `<div class="quote"><b>${esc(m.replyTo.author || '')}</b><span>${esc(m.replyTo.text || ({image:'📷 صورة',video:'🎥 فيديو',audio:'🎤 فويس'})[m.replyTo.kind] || '')}</span></div>` : ''}${m.location ? locCard(m) : ''}${att}${m.text ? `<div class="msg-text">${esc(m.text)}</div>` : ''}${meta}</div></div>`;
+    };
+    const dayPill = at => {
+      const d = new Date(at), now = new Date();
+      const yest = new Date(now); yest.setDate(now.getDate() - 1);
+      const label = d.toDateString() === now.toDateString() ? 'اليوم'
+        : d.toDateString() === yest.toDateString() ? 'امبارح' : '';
+      const date = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(d);
+      return `<div class="day-pill"><span>${label ? label + '، ' + date : date}</span></div>`;
     };
     const load = async force => {
       if (token !== chatToken || !$('#ch-msgs')) return;
@@ -1796,7 +1871,13 @@ SECTIONS.friends = async function (opts) {
         const box = $('#ch-msgs');
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
         lastSig = sig;
-        box.innerHTML = d.messages.map(msgHtml).join('') || '<div class="muted">ابدأ الكلام 👋</div>';
+        let lastDay = '';
+        box.innerHTML = d.messages.map(m => {
+          const day = new Date(m.at).toDateString();
+          const pill = day !== lastDay ? dayPill(m.at) : '';
+          lastDay = day;
+          return pill + msgHtml(m);
+        }).join('') || '<div class="muted" style="text-align:center;margin-top:18px">ابدأ الكلام 👋</div>';
         const attById = {};
         d.messages.forEach(m => { if (m.attachment) attById[m.id] = m.attachment; });
         box.querySelectorAll('[data-save]').forEach(b => b.onclick = e => {
@@ -1818,38 +1899,141 @@ SECTIONS.friends = async function (opts) {
             const sh = $('#ch-del-sheet'); if (sh) sh.innerHTML = ''; load(true); }
           catch (e) { err(e.message); }
         };
-        const showDelOptions = (msgId, mine) => {
-          const sh = $('#ch-del-sheet'); if (!sh) return;
-          const att = attById[msgId];
-          sh.innerHTML = `<div class="del-sheet"><b>خيارات الرسالة</b>
-            ${att ? saveBtnHTML('حفظ', 'data-save-media style="padding:7px 16px"') : ''}
-            <button class="btn ghost small" data-del-me style="display:inline-flex;align-items:center;gap:6px">${icon('trash','sm')}<span>حذف لديّ</span></button>
-            ${mine ? '<button class="btn small" data-del-all>حذف لدى الجميع</button>' : ''}
-            <button class="btn ghost small" data-del-cancel>إلغاء</button></div>`;
-          const sv = sh.querySelector('[data-save-media]');
-          if (sv) sv.onclick = () => { sh.innerHTML = ''; saveMedia(att); };
-          sh.querySelector('[data-del-me]').onclick = () => doDelete(msgId, 'me');
-          const all = sh.querySelector('[data-del-all]');
-          if (all) all.onclick = () => doDelete(msgId, 'everyone');
-          sh.querySelector('[data-del-cancel]').onclick = () => { sh.innerHTML = ''; };
-          sh.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const msgById = {};
+        d.messages.forEach(m => { msgById[m.id] = m; });
+        const toast = txt => {
+          document.querySelector('.chat-toast')?.remove();
+          const t = document.createElement('div'); t.className = 'chat-toast'; t.textContent = txt;
+          document.querySelector('.chat-card')?.appendChild(t);
+          setTimeout(() => t.remove(), 2200);
+        };
+        const closeMenu = () => document.querySelector('.msg-menu-wrap')?.remove();
+        const showReplyBar = () => {
+          const bar = $('#ch-reply-bar'); if (!bar) return;
+          if (!replyTo) { bar.innerHTML = ''; return; }
+          bar.innerHTML = `<div class="reply-bar"><span class="reply-bar-main"><b>رد على ${esc(replyTo.author)}</b><span>${esc(replyTo.text || ({image:'📷 صورة',video:'🎥 فيديو',audio:'🎤 فويس',location:'📍 موقع'})[replyTo.kind] || '')}</span></span><button class="chat-plain-btn" id="ch-reply-x" aria-label="إلغاء الرد">✕</button></div>`;
+          $('#ch-reply-x').onclick = () => { replyTo = null; showReplyBar(); };
+        };
+        const copyText = async txt => {
+          try { await navigator.clipboard.writeText(txt); }
+          catch (e) {
+            const ta = document.createElement('textarea'); ta.value = txt;
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (e2) {}
+            ta.remove();
+          }
+          toast('اتنسخت ✓');
+        };
+        const showForwardPicker = m => {
+          closeMenu();
+          const wrap = document.createElement('div'); wrap.className = 'msg-menu-wrap';
+          wrap.innerHTML = `<div class="fwd-sheet"><b>↪ توجيه الرسالة إلى…</b><div class="fwd-list"><p class="muted">بنجيب أصدقائك…</p></div><button class="btn ghost small" data-fwd-cancel>إلغاء</button></div>`;
+          document.querySelector('.chat-card')?.appendChild(wrap);
+          wrap.onclick = e => { if (e.target === wrap) closeMenu(); };
+          wrap.querySelector('[data-fwd-cancel]').onclick = closeMenu;
+          api('/api/friends').then(fd => {
+            const list = wrap.querySelector('.fwd-list');
+            list.innerHTML = fd.friends.length ? fd.friends.map(u =>
+              `<button class="fwd-item" data-fwd-to="${esc(u.username)}">${u.photo ? `<img class="mini-ava" src="${esc(u.photo)}" alt="">` : '<span class="msg-avatar">' + esc((u.name || '؟').charAt(0)) + '</span>'}<span><b>${esc(u.name)}</b><span class="muted">@${esc(u.username)}</span></span></button>`).join('')
+              : '<p class="muted">لسه معندكش أصدقاء تانيين توجهلهم.</p>';
+            list.querySelectorAll('[data-fwd-to]').forEach(b => b.onclick = async () => {
+              b.disabled = true;
+              try { await api('/api/chat/forward', { method: 'POST', body: { username, msgId: m.id, toUsername: b.dataset.fwdTo } });
+                closeMenu(); toast('اتوجّهت ✓'); if (b.dataset.fwdTo === username) load(true); }
+              catch (e) { err(e.message); closeMenu(); }
+            });
+          }).catch(e => { err(e.message); closeMenu(); });
+        };
+        const showMsgMenu = (m, el) => {
+          closeMenu();
+          const wrap = document.createElement('div'); wrap.className = 'msg-menu-wrap';
+          const att = attById[m.id];
+          const item = (act, ic, label, cls) =>
+            `<button class="msg-menu-item ${cls || ''}" data-menu="${act}">${icon(ic)}<span>${label}</span></button>`;
+          wrap.innerHTML = `<div class="msg-menu">
+            ${item('reply', 'reply', 'رد')}
+            ${m.text ? item('copy', 'copy', 'نسخ') : ''}
+            ${item('forward', 'forward', 'توجيه')}
+            ${att ? item('save', 'download', 'حفظ') : ''}
+            ${item('delete', 'trash', 'حذف', 'danger')}
+          </div>`;
+          document.querySelector('.chat-card')?.appendChild(wrap);
+          const menu = wrap.querySelector('.msg-menu');
+          const r = el.getBoundingClientRect();
+          menu.style.top = Math.max(70, Math.min(innerHeight - 300, r.bottom + 6)) + 'px';
+          if (m.mine) menu.style.left = Math.max(12, r.left) + 'px';
+          else menu.style.right = Math.max(12, innerWidth - r.right) + 'px';
+          wrap.onclick = e => { if (e.target === wrap) closeMenu(); };
+          menu.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => {
+            const act = b.dataset.menu;
+            if (act === 'reply') {
+              replyTo = { id: m.id, author: m.mine ? 'نفسك' : (peerName || username),
+                text: m.text || '', kind: m.location ? 'location' : att ? att.kind : 'text' };
+              closeMenu(); showReplyBar(); $('#ch-in')?.focus();
+            } else if (act === 'copy') { closeMenu(); copyText(m.text || ''); }
+            else if (act === 'forward') showForwardPicker(m);
+            else if (act === 'save') { closeMenu(); if (att) saveMedia(att); }
+            else if (act === 'delete') {
+              menu.innerHTML = `<div class="msg-menu-title">حذف الرسالة</div>
+                ${item('del-me', 'trash', 'حذف لديّ')}
+                ${m.mine ? item('del-all', 'trash', 'حذف لدى الجميع', 'danger') : ''}
+                ${item('cancel', 'chevron', 'إلغاء')}`;
+              menu.querySelectorAll('[data-menu]').forEach(b2 => b2.onclick = () => {
+                if (b2.dataset.menu === 'del-me') { closeMenu(); doDelete(m.id, 'me'); }
+                else if (b2.dataset.menu === 'del-all') { closeMenu(); doDelete(m.id, 'everyone'); }
+                else closeMenu();
+              });
+            }
+          });
         };
         box.querySelectorAll('[data-del]').forEach(b => b.onclick = e => {
           e.stopPropagation();
-          const wrap = b.closest('[data-msg]');
-          showDelOptions(b.dataset.del, wrap && wrap.dataset.mine === '1');
+          const wrapEl = b.closest('[data-msg]');
+          const m = msgById[b.dataset.del];
+          if (m && wrapEl) showMsgMenu(m, wrapEl);
         });
         box.querySelectorAll('[data-msg]').forEach(el => {
-          let pressTimer = null;
+          let pressTimer = null, longPressed = false;
           el.addEventListener('pointerdown', e => {
-            if (e.target.closest('button')) return;
-            pressTimer = setTimeout(() => showDelOptions(el.dataset.msg, el.dataset.mine === '1'), 550);
+            if (e.target.closest('button,a,video,audio')) return;
+            longPressed = false;
+            pressTimer = setTimeout(() => { longPressed = true;
+              const m = msgById[el.dataset.msg]; if (m) showMsgMenu(m, el); }, 500);
           });
           ['pointerup','pointerleave','pointercancel'].forEach(ev =>
             el.addEventListener(ev, () => { if (pressTimer) clearTimeout(pressTimer); }));
-          el.addEventListener('contextmenu', e => {
-            e.preventDefault(); showDelOptions(el.dataset.msg, el.dataset.mine === '1');
+          el.addEventListener('click', e => {
+            if (longPressed || e.target.closest('button,a,video,audio,summary')) return;
+            const m = msgById[el.dataset.msg]; if (m) showMsgMenu(m, el);
           });
+          el.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            const m = msgById[el.dataset.msg]; if (m) showMsgMenu(m, el);
+          });
+        });
+        // فويس: تشغيل/إيقاف + مدة + تقدم الموجة
+        box.querySelectorAll('[data-voice]').forEach(btn => {
+          const audio = box.querySelector(`[data-audio="${btn.dataset.voice}"]`);
+          const dur = box.querySelector(`[data-dur="${btn.dataset.voice}"]`);
+          const bars = box.querySelectorAll(`[data-wave="${btn.dataset.voice}"] i`);
+          if (!audio) return;
+          const fmt = sec => isFinite(sec) ? Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0') : '0:00';
+          audio.addEventListener('loadedmetadata', () => { if (dur) dur.textContent = fmt(audio.duration); });
+          audio.addEventListener('timeupdate', () => {
+            if (dur && audio.duration) dur.textContent = fmt(audio.currentTime) + ' / ' + fmt(audio.duration);
+            const frac = audio.duration ? audio.currentTime / audio.duration : 0;
+            bars.forEach((bar, i) => bar.classList.toggle('played', i / bars.length <= frac));
+          });
+          audio.addEventListener('ended', () => { btn.innerHTML = icon('play');
+            bars.forEach(bar => bar.classList.remove('played'));
+            if (dur) dur.textContent = fmt(audio.duration); });
+          btn.onclick = e => {
+            e.stopPropagation();
+            box.querySelectorAll('audio').forEach(a2 => { if (a2 !== audio) a2.pause(); });
+            box.querySelectorAll('[data-voice]').forEach(b2 => { if (b2 !== btn) b2.innerHTML = icon('play'); });
+            if (audio.paused) { audio.play().catch(() => err('مش قادر أشغّل الفويس دلوقتي')); btn.innerHTML = icon('pause'); }
+            else { audio.pause(); btn.innerHTML = icon('play'); }
+          };
         });
         if (force || nearBottom) box.scrollTop = box.scrollHeight;
       } catch (e) { err(e.message); }
@@ -1962,7 +2146,8 @@ SECTIONS.friends = async function (opts) {
           if (prog) prog.innerHTML = `<div class="upload-progress"><div style="width:100%"></div></div><div class="muted">اترفع ١٠٠٪ ✅ بيتبعت دلوقتي…</div>`;
           attachment.uploadId = uploadId;
         }
-        await api('/api/chat/' + username, { method: 'POST', body: { text: t, attachment } });
+        await api('/api/chat/' + username, { method: 'POST', body: { text: t, attachment, replyToId: replyTo ? replyTo.id : undefined } });
+        replyTo = null; const rb = $('#ch-reply-bar'); if (rb) rb.innerHTML = '';
         $('#ch-in').value = ''; clearPending(); showPending();
         await load(true);
       } catch (e) { err(e.message); }
@@ -1972,6 +2157,20 @@ SECTIONS.friends = async function (opts) {
     $('#ch-in').onkeydown = e => { if (e.key === 'Enter') send(); };
     $('#ch-call-audio').onclick = () => startCall(username, false, peerName);
     $('#ch-call-video').onclick = () => startCall(username, true, peerName);
+    $('#ch-back').onclick = () => { document.body.classList.remove('chat-open'); SECTIONS.messages(); };
+    $('#ch-more').onclick = () => openUserProfile(username);
+    $('#ch-quick-cam').onclick = () => $('#ch-cam').click();
+    $('#ch-quick-voice').onclick = () => $('#ch-mic').click();
+    $('#ch-quick-loc').onclick = () => {
+      if (!navigator.geolocation) { err('المتصفح ده مش بيدعم تحديد الموقع، جرّب من تطبيق زرعة أو Chrome'); return; }
+      if (!confirm('📍 هنطلب إذن الموقع من موبايلك عشان تبعت موقعك الحالي لصاحبك في الشات. دوس «سماح» لما يسألك، وموقعك هيوصل لصاحبك بس.')) return;
+      err('');
+      navigator.geolocation.getCurrentPosition(async pos => {
+        try { await api('/api/chat/' + username, { method: 'POST', body: { location: { lat: pos.coords.latitude, lon: pos.coords.longitude } } }); load(true); }
+        catch (e) { err(e.message); }
+      }, () => err('مش قادر أحدد موقعك. اسمح بالموقع لزرعة من إعدادات الموبايل وجرّب تاني.'),
+      { timeout: 15000, maximumAge: 60000 });
+    };
     load(true);
     chatPollTimer = setInterval(() => {
       if (token !== chatToken || !document.getElementById('ch-msgs')) {
@@ -2706,7 +2905,7 @@ function notifPrefsUI(container) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=34').then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=35').then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
