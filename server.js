@@ -184,7 +184,7 @@ const validTheme = v => THEMES.includes(v);
 const CHAT_THEMES = ['dark','light'];
 const validChatTheme = v => CHAT_THEMES.includes(v);
 const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, ...publicIdentity(u), bio: u.bio || '',
-  photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
+  photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', hobby: u.hobby || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', nearbyOptIn: !!u.nearbyOptIn, nearbyAt: u.nearbyAt || null, isOwner: isOwner(u), isFounder: isFounder(u),
   hasRecovery: !!u.recoveryHash,
   cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, quranFavs: Array.isArray(u.quranFavs) ? u.quranFavs : [], theme: validTheme(u.theme) ? u.theme : null, chatTheme: validChatTheme(u.chatTheme) ? u.chatTheme : null, created: u.created || null });
@@ -2361,7 +2361,7 @@ async function api(req, res, url) {
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => u.mobile === mobile)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
-    const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
+    const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', hobby: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
     db.users.push(user); save(); setSession(res, user, req);
     return sendJson(res, 201, { user: pubUser(user) });
   }
@@ -2410,6 +2410,7 @@ async function api(req, res, url) {
     if (b.bio !== undefined) me.bio = String(b.bio).slice(0, 500);
     if (b.specialisation !== undefined) me.specialisation = String(b.specialisation).slice(0, 120);
     if (b.governorate !== undefined) me.governorate = String(b.governorate).slice(0, 60);
+    if (b.hobby !== undefined) me.hobby = String(b.hobby).slice(0, 40);
     if (b.photo !== undefined) {
       const v = String(b.photo || '');
       if (v && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || v.length > 450000))
@@ -3539,12 +3540,11 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     await persistCall72(call);
     db.calls = db.calls.filter(c => c.id !== call.id);
     db.calls.push(clone72(call));
-    // v126: سطر واحد في جرس التطبيق، وكارت رنة واحد على شاشة الموبايل (pushCall تحت) —
-    // من غير pushNew عشان ما يوصلش إشعارين لنفس المكالمة
-    notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
+    const callNotif = notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
       (call.video ? 'مكالمة فيديو' : 'مكالمة صوت') + ' من ' + me.name,
       'عندك مكالمة واردة — اضغط للرد', 'call',
       { kind: 'call', callId: call.id, video: !!call.video, from: me.name });
+    await pushNew([callNotif]);
     // v125: إشعار مكالمة على شاشة الموبايل — رنة واهتزاز حتى والتطبيق مقفول، وبتفضل لحد ما يرد أو تخلص
     pushCall(call, me.name).catch(() => {});
     scheduleCallRing(call, me.name);
@@ -3904,6 +3904,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'أنت متصل بالإنترنت: لما توصلك نتائج بحث أو أسعار محدثة تحت، استخدمها في الإجابة وحط الروابط الحقيقية زي ما هي من غير ما تغيرها، واذكر المصدر. ممنوع تقول إن مفيش اتصال بالإنترنت أو إنك ما تقدرش تجيب لينك؛ لو طلب أغنية أو فيديو اديله لينك يوتيوب من النتائج أو رابط البحث الجاهز. ' +
       'كن دقيقًا: التشخيص من الوصف مبدئي، وما تخترعش أسعار أو أخبار أو روابط مش موجودة في النتائج اللي وصلتك. ' + PESTICIDE_RULE + ' ' +
       'لما تحيي المستخدم قوله «' + (me.role === 'interested' ? 'أهلاً يا ' + userTitle(me) : 'أهلاً يا هندسة') + '» وما تقولش «يا فنان». وخاطبه دايمًا بلقبه «يا ' + userTitle(me) + '» وبصيغة ' + (me.gender === 'female' ? 'المؤنث' : 'المذكر') + ' المناسبة. إذا سألك أحد من اخترعك أو من صنعك، قل إن اللي اخترعك هو مهندس محمود رضا واطلب منه الدعاء له بالخير. ' +
+      (me.hobby ? 'هواية المستخدم المفضلة اللي اختارها بنفسه: «' + me.hobby + '». لو فتح كلام عن الهواية دي أو حب يتكلم فيها، اتكلم معاه فيها بحماس وبمعلومة حقيقية، وما تفرضهاش عليه في كل رد. ' : '') +
       'افهم النية قبل التنفيذ: السؤال الافتراضي أو عن القدرة زي «لو قولتلك... هتعمل دا؟» أو «تقدر تعمل كذا؟» من غير تفاصيل كاملة، جاوب عليه كسؤال واشرح تقدر تعمل إيه واسأل عن التفاصيل، وما تعتبرهوش طلبًا فعليًا ولا تدّعي إنك نفذت حاجة. ما تخترعش تاريخ أو ساعة أو معلومة ناقصة؛ لو الطلب ناقص اسأل عن الناقص بس. ' +
       'إنت تقدر تتكلم صوت: المستخدم يقدر يبعت لك ريكورد وإنت بترد عليه بريكورد صوت، فممنوع تقول إنك مساعد كتابي أو ما تقدرش تتكلم بصوت. ' +
       'إنت بنفسك بتجمع البيانات عبر المحادثة وبتصمم البوستر والـCV والصورة هنا في الشات زي أي ذكاء اصطناعي ذكي. في الـCV: اعمله بنظام ATS وبمقابلة موجّهة خطوة بخطوة قبل أي إنشاء؛ اشرح بنفسك الـCV الصحيح بيتكتب فيه إيه، واسأل عن الوظيفة المستهدفة وكلمات إعلانها والتواصل والتعليم والخبرة والمشاريع والمهارات واللغات والشهادات والإنجازات، واقترح كلمات مفتاحية وأفكار إنجازات بأرقام من غير اختراع، وراجع النواقص مع المستخدم، وبعد تأكيده بس ولّد A4 صفحة واحدة PDF/Word. في التصميمات: افهم أساسيات كل نوع تصميم وطبق التسلسل البصري والتباين والمحاذاة والمساحات والخطوط ونظرية الألوان والغرض والجمهور، واسأل توضيح واقترح مفاهيم لما البريف ناقص، وممنوع تستخدم كلام عابر زي مكان أو كلمة تأكيد كعنوان. ممنوع تمامًا تقول إن النظام هو اللي بيبعت، أو إنك ما تقدرش تصمم، أو تحوّله على Canva/كانفا أو أي برنامج خارجي. لو طلب صورة، إنت بتدور وتبعت الصورة نفسها في الشات، وممنوع تبعت رابط بحث جوجل بدل الصورة. ' +
