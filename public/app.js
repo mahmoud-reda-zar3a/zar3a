@@ -3879,8 +3879,8 @@ SECTIONS.deeni = function () {
       // v109: زي الورق — حجم خط شبه ثابت لكل الصفحات (فرق بسيط جدًا)، والسطور ممدودة تملأ ارتفاع الصفحة
       const availH = box.clientHeight - 2;
       const vw = Math.min(window.innerWidth || 412, 560);
-      const base = Math.max(1.06, Math.min(1.5, 1.3 * (vw / 412)));
-      const MAXS = base * 1.12, MINS = base * 0.85;
+      const base = Math.max(0.95, Math.min(1.32, 1.15 * (vw / 412)));
+      const MAXS = base * 1.3, MINS = base * 0.85;
       text.style.lineHeight = '1.95';
       text.style.fontSize = base + 'rem';
       let size = base;
@@ -3911,13 +3911,29 @@ SECTIONS.deeni = function () {
       // تمديد المسافة بين السطور لحد ما الصفحة تملأ الإطار من فوق لتحت
       const fsPx = parseFloat(getComputedStyle(text).fontSize) || base * 16;
       const lines = Math.max(1, Math.round(text.scrollHeight / (fsPx * 1.95)));
-      let lh = Math.max(1.9, Math.min(5.5, (availH / lines) / fsPx));
+      const lhCap = lines <= 8 ? 6 : 3.4; // صفحة فيها سطور قليلة: نمدّد المسافة تملأ الورقة
+      let lh = Math.max(1.9, Math.min(lhCap, (availH / lines) / fsPx));
       text.style.lineHeight = lh.toFixed(3);
       let g2 = 0;
       while (text.scrollHeight > availH && g2++ < 24 && lh > 1.86) {
         lh = Math.round((lh - 0.02) * 100) / 100;
         text.style.lineHeight = lh.toFixed(3);
       }
+    }
+    // v110: البسملة في سطر لوحدها لما السورة تبدأ في الصفحة (زي المصحف المطبوع)
+    function splitBasmala(t) {
+      const target = 'بسماللهالرحمنالرحيم';
+      const clean = c => (/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/.test(c) ? '' : c);
+      const fold = c => (c === 'ٱ' || c === 'أ' || c === 'إ' || c === 'آ' ? 'ا' : c);
+      let norm = '';
+      for (let i = 0; i < t.length && i < 70; i++) {
+        const c = clean(t[i]);
+        if (!c || /\s/.test(c)) continue;
+        norm += fold(c);
+        if (norm === target) return { basmala: t.slice(0, i + 1).trim(), rest: t.slice(i + 1).trim() };
+        if (target.indexOf(norm) !== 0) return null;
+      }
+      return null;
     }
     async function openMushaf(P, dir) {
       P = Math.max(1, Math.min(MUSHAF_PAGES, P | 0));
@@ -3931,9 +3947,11 @@ SECTIONS.deeni = function () {
       try { localStorage.setItem('zar3a_mushaf_page', String(P)); } catch (e) {}
       const num = '<span class="mushaf-num">' + arabicIndic(P) + '</span>';
       const paint = (bodyHtml, title, anim) => {
-        ov.innerHTML = '<div class="mushaf-bar"><button type="button" id="ms-play" aria-label="اسمع السورة">🎧</button>'
+        ov.innerHTML = '<div class="mushaf-frame ' + (anim || '') + '">'
+          + '<div class="mushaf-band"><button type="button" id="ms-play" aria-label="اسمع السورة">🎧</button>'
           + '<b>' + title + '</b><button type="button" id="ms-close" aria-label="إغلاق القراءة">✕</button></div>'
-          + '<div class="mushaf-frame ' + (anim || '') + '"><div class="mushaf-body">' + bodyHtml + '</div><div class="mushaf-foot">' + num + '</div></div>';
+          + '<div class="mushaf-body">' + bodyHtml + '</div>'
+          + '<div class="mushaf-foot">' + num + '</div></div>';
         const c = document.getElementById('ms-close'); if (c) c.onclick = closeMushaf;
         const pl = document.getElementById('ms-play');
         if (pl) pl.onclick = () => {
@@ -3949,8 +3967,18 @@ SECTIONS.deeni = function () {
         mushafBusy = false; return;
       }
       const names = [...new Set(ayahs.map(a => a.name).filter(Boolean))];
-      const html = '<div class="mushaf-text">' + ayahs.map(a =>
-        esc(a.t) + ' <span class="quran-ayah-num">﴿' + arabicIndic(a.num) + '﴾</span>').join(' ') + '</div>';
+      let basmalaLine = '';
+      const parts = ayahs.map(a => {
+        let t = a.t;
+        // أول آية في سورة (غير الفاتحة والتوبة): البسملة تطلع سطر لوحدها
+        if (a.num === 1 && a.surah && a.surah !== 1 && a.surah !== 9) {
+          const sp = splitBasmala(t);
+          if (sp && sp.rest) { basmalaLine = '<div class="mushaf-basmala">' + esc(sp.basmala) + '</div>'; t = sp.rest; }
+          else basmalaLine = '<div class="mushaf-basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
+        }
+        return esc(t) + ' <span class="quran-ayah-num">﴿' + arabicIndic(a.num) + '﴾</span>';
+      });
+      const html = basmalaLine + '<div class="mushaf-text">' + parts.join(' ') + '</div>';
       paint(html, names.length ? esc(names.join(' • ')) : '', dir === 'prev' ? 'mushaf-anim-prev' : 'mushaf-anim-next');
       const box = ov.querySelector('.mushaf-body'), text = ov.querySelector('.mushaf-text');
       if (box && text) fitMushaf(box, text);
