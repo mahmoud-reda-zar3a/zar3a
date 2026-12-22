@@ -24,16 +24,17 @@
 /* v94/v102 سبلاش مرة واحدة: لو التطبيق عمل reload بنفسه (تحديث نسخة/سيرفس وركر) الشاشة اتعرضت خلاص في نفس الفتحة */
 window.__zar3aSplashSkip=false;
 (function(){try{
+  /* v131: شاشة الفتح مرة واحدة بس في الفتحة الواحدة — لو العلامة موجودة (رجع من تطبيق تاني،
+     reload، bfcache، تحديث سيرفس وركر) ما نعرضهاش خالص ونفتح على الشاشة اللي كان عليها. */
   var t=+(sessionStorage.getItem('zar3a_splash_done')||0);
-  if(t && Date.now()-t < 15000){ window.__zar3aSplashSkip=true; document.documentElement.setAttribute('data-no-splash','1'); }
-  else if(t){ sessionStorage.removeItem('zar3a_splash_done'); }
+  if(t){ window.__zar3aSplashSkip=true; document.documentElement.setAttribute('data-no-splash','1'); }
 }catch(e){}})();
 </script>
 
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='130';
+  var V='131';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
