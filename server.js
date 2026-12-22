@@ -71,7 +71,7 @@ async function loadDb() {
   }
   for (const k of ['users','plans','reports','notes','sheets','friends','chats','calls','chatUploads','cvUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
   for (const u of db.users) if (!u.deletedChats || typeof u.deletedChats !== 'object' || Array.isArray(u.deletedChats)) u.deletedChats = {};
-  for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.attachment === undefined) m.attachment = null; if (!Array.isArray(m.deletedFor)) m.deletedFor = []; if (m.deletedAll === undefined) m.deletedAll = false; }
+  for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (m.seenAt === undefined) m.seenAt = null; if (m.deliveredAt === undefined) m.deliveredAt = m.seenAt || null; if (m.attachment === undefined) m.attachment = null; if (!Array.isArray(m.deletedFor)) m.deletedFor = []; if (m.deletedAll === undefined) m.deletedAll = false; }
   if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
   const owner = db.users.find(u => u.username === 'mahmoudreda1');
   if (owner) {
@@ -578,10 +578,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '61' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '62' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '61' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '62' });
     res.end(data);
   });
 }
@@ -2166,8 +2166,8 @@ async function api(req, res, url) {
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 61 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 61, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 62 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 62, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2763,6 +2763,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   if (p === '/api/messages' && method === 'GET') {
     if (needAuth()) return;
     const now = Date.now();
+    let deliveredChanged = false;
+    for (const m of db.chats) if (m.to === me.id && !m.deliveredAt && !m.deletedAll) { m.deliveredAt = now; deliveredChanged = true; }
+    if (deliveredChanged) save();
     const labelOf = m => {
       if (m.deletedAll) return '🚫 تم حذف هذه الرسالة';
       const att = m.location ? '📍 موقع' : m.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس', file: '📎 ملف' + (m.attachment.name ? ' ' + m.attachment.name : '') })[m.attachment.kind] : '';
@@ -2830,7 +2833,12 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!ATT_LIMITS[kind]) return { error: [400, 'نوع المرفق مش مدعوم، ابعت صورة أو فيديو أو فويس أو أي ملف'] };
     let dataUrl = String(att.dataUrl || '');
     if (!dataUrl && att.uploadId) { // chunked upload: assemble pieces (stored separately from main DB)
-      const up = db.chatUploads.find(x => x.id === String(att.uploadId) && x.owner === me.id);
+      let up = db.chatUploads.find(x => x.id === String(att.uploadId) && x.owner === me.id);
+      if (!up) { // v62: final POST may land on another serverless instance with a stale in-memory DB
+        const meta = await storeGet('upmeta:' + String(att.uploadId)).catch(() => null);
+        if (meta && meta.owner === me.id) up = { id: String(att.uploadId), owner: me.id, kind: meta.kind,
+          total: meta.total, chunks: new Array(meta.total).fill(true), at: meta.at || Date.now() };
+      }
       if (!up || up.kind !== kind) return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
       if (up.chunks.some(c => !c) || up.chunks.length !== up.total)
         return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
@@ -2843,6 +2851,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       dataUrl = parts.join('');
       db.chatUploads = db.chatUploads.filter(x => x !== up);
       for (let i = 0; i < up.total; i++) await storeDel('up:' + up.id + ':' + i);
+      await storeDel('upmeta:' + up.id);
     }
     const comma = dataUrl.indexOf(',');
     const head = comma > 0 ? dataUrl.slice(0, comma) : '';
@@ -2879,9 +2888,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   };
   const pubMsg = m => m.deletedAll
     ? { id: m.id, mine: m.from === me.id, text: 'تم حذف هذه الرسالة', attachment: null,
-        at: m.at, seenAt: m.seenAt || null, deleted: true, loveCount: 0, lovedByMe: false }
+        at: m.at, seenAt: m.seenAt || null, deliveredAt: m.deliveredAt || m.seenAt || null, deleted: true, loveCount: 0, lovedByMe: false }
     : { id: m.id, mine: m.from === me.id, text: m.text || '',
-        attachment: m.attachment ? { kind: m.attachment.kind, mime: m.attachment.mime || '', name: m.attachment.name || '', size: m.attachment.size || 0, url: '/api/chat/media/' + m.id } : null, at: m.at, seenAt: m.seenAt || null, deleted: false,
+        attachment: m.attachment ? { kind: m.attachment.kind, mime: m.attachment.mime || '', name: m.attachment.name || '', size: m.attachment.size || 0, url: '/api/chat/media/' + m.id } : null, at: m.at, seenAt: m.seenAt || null, deliveredAt: m.deliveredAt || m.seenAt || null, deleted: false,
         loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id),
         replyTo: m.replyTo || null, forwarded: !!m.forwarded, location: m.location || null };
 
@@ -2904,7 +2913,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (up.chars > 670e6) return sendJson(res, 413, { error: 'الملف أكبر من حد الأمان ٥٠٠ ميجا' });
     if (usePg) { await storeSet('up:' + up.id + ':' + index, chunk); up.chunks[index] = true; }
     else up.chunks[index] = chunk;
-    up.at = Date.now(); save();
+    up.at = Date.now();
+    await storeSet('upmeta:' + up.id, { owner: me.id, kind, total, at: up.at });
+    await save();
     return sendJson(res, 200, { uploadId: up.id, received: up.chunks.filter(Boolean).length, total });
   }
 
@@ -2981,7 +2992,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       return sendJson(res, 404, { error: 'الرسالة مش موجودة أو اتحذفت' });
     const msg = { id: uid(), from: me.id, to: dst.other.id, text: orig.text || '',
       attachment: orig.attachment ? { ...orig.attachment } : null,
-      reactions: [], seenAt: null, deletedFor: [], deletedAll: false, forwarded: true, location: orig.location || null, at: Date.now() };
+      reactions: [], seenAt: null, deliveredAt: null, deletedFor: [], deletedAll: false, forwarded: true, location: orig.location || null, at: Date.now() };
     if (orig.attachment) {
       const dataUrl = orig.attachment.dataUrl || await storeGet('media:' + orig.id);
       if (!dataUrl) return sendJson(res, 404, { error: 'المرفق مش موجود' });
@@ -3115,12 +3126,21 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)) &&
         chatVisibleToMe(m))
         .sort((a, b) => a.at - b.at);
-      for (const m of msgs) if (m.to === me.id && !m.seenAt && !m.deletedAll) { m.seenAt = Date.now(); changed = true; }
+      for (const m of msgs) if (m.to === me.id && !m.deletedAll) {
+        if (!m.deliveredAt) { m.deliveredAt = Date.now(); changed = true; }
+        if (!m.seenAt) { m.seenAt = Date.now(); changed = true; }
+      }
       if (changed) save();
-      return sendJson(res, 200, { messages: msgs.map(pubMsg) });
+      return sendJson(res, 200, { messages: msgs.map(pubMsg),
+        peer: { online: !!(other.lastActive && Date.now() - other.lastActive < 120000), lastActive: other.lastActive || null } });
     }
     if (method === 'POST') {
       const b = await readBody(req);
+      const clientId = String(b.clientId || '').slice(0, 80);
+      if (clientId) {
+        const existing = db.chats.find(m => m.clientId === clientId && m.from === me.id && m.to === other.id);
+        if (existing) return sendJson(res, 200, { ok: true, message: pubMsg(existing), duplicate: true });
+      }
       const text = String(b.text || '').trim().slice(0, 2000);
       const v = b.attachment ? await validateAttachment(b.attachment) : {};
       if (v.error) return sendJson(res, v.error[0], { error: v.error[1] });
@@ -3142,8 +3162,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           text: String(orig.text || '').slice(0, 160),
           kind: orig.attachment ? orig.attachment.kind : 'text' };
       }
-      const msg = { id: uid(), from: me.id, to: other.id, text, replyTo,
-        attachment: null, location, reactions: [], seenAt: null, deletedFor: [], deletedAll: false, at: Date.now() };
+      const msg = { id: uid(), clientId: clientId || null, from: me.id, to: other.id, text, replyTo,
+        attachment: null, location, reactions: [], seenAt: null, deliveredAt: (other.lastActive && Date.now()-other.lastActive<120000)?Date.now():null, deletedFor: [], deletedAll: false, at: Date.now() };
       if (v.attachment) { // الملف نفسه بره قاعدة البيانات الأساسية عشان ما يبطّأش كل حاجة
         await storeSet('media:' + msg.id, v.attachment.dataUrl);
         msg.attachment = { kind: v.attachment.kind, mime: v.attachment.mime, name: v.attachment.name, size: v.attachment.size };
@@ -3152,7 +3172,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const label = v.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس', file: '📎 ملف ' + (v.attachment.name || '') })[v.attachment.kind] : '';
       await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
         (label ? label + (text ? ' — ' : '') : '') + text.slice(0, 120) || label, 'friends')]);
-      save();
+      await save();
       return sendJson(res, 201, { ok: true, message: pubMsg(msg) });
     }
   }
