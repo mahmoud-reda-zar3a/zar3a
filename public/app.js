@@ -1147,6 +1147,10 @@ async function api(path, opts = {}) {
       signal: ctl ? ctl.signal : undefined,
       body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined });
   } catch (e) {
+    // v99: الشبكة وقعت — لو الطلب ده من اللي بنغطيه أوفلاين نرجع النسخة المحفوظة
+    // أو نحفظ التغيير في الطابور بدل ما نرمي المستخدم برسالة خطأ
+    const off = await offlineFallback(path, fetchOpts);
+    if (off) return off;
     throw new Error('مش قادر أوصل للسيرفر دلوقتي، اتأكد من النت وجرّب تاني.\n' + SUPPORT_TEXT);
   } finally { if (timer) clearTimeout(timer); }
   const data = await r.json().catch(() => ({}));
@@ -1154,8 +1158,225 @@ async function api(path, opts = {}) {
     const msg = data.error || 'حصلت مشكلة، جرّب تاني';
     throw new Error(r.status >= 500 || !data.error ? msg + '\n' + SUPPORT_TEXT : msg);
   }
+  // v99: الشبكة شغالة — نحفظ نسخة للقراءة من غير نت، ولو فيه تغيير مستني نبعته
+  offlineRemember(path, fetchOpts.method, data);
   return data;
 }
+// ---------- v99: وضع أوفلاين حقيقي ----------
+// المهندس في الأرض من غير نت: «معاك خطوة بخطوة» و«تقارير الزيارة» و«نوتة المهندس»
+// بتتقرأ من نسخة محفوظة على الجهاز، ومكتوب على الشاشة إنها نسخة محفوظة + وقت آخر
+// تحديث — عمرها ما تتعرض كأنها لايف. والشغل اللي بيعمله من غير نت (يعلّم خطوة تم،
+// يكتب نوتة، يكتب تقرير) بيتحفظ في طابور على الجهاز ويتبعت لوحده أول ما النت يرجع،
+// مرة واحدة بس من غير تكرار: الإنشاء بيتبعت بـ clientId والسيرفر بيحفظه مع العنصر،
+// فقبل ما نعيد الإرسال بنبص هل العنصر وصل قبل كده؛ والتعديل PUT أصلاً نفس النتيجة لو
+// اتعاد (idempotent). الكود ده ما بيشتغلش غير لما fetch نفسها تفشل — مسار الشبكة
+// وقت ما النت شغال ما اتغيرش فيه ولا سطر.
+const OFF_STORE = 'zar3a_off_v1_';
+const OFF_COLLS = { '/api/plans': 'plans', '/api/reports': 'reports', '/api/notes': 'notes' };
+const OFF_LABEL = { plans: 'خططك', reports: 'تقاريرك', notes: 'نوتتك' };
+const OFF = { down: false, syncing: false, syncedCount: 0, syncedAt: 0, missing: '', viewing: '' };
+
+function offRead(k, dflt) {
+  try { const v = localStorage.getItem(OFF_STORE + k); return v === null ? dflt : JSON.parse(v); } catch (e) { return dflt; }
+}
+function offWrite(k, v) { try { localStorage.setItem(OFF_STORE + k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+function offCache(coll) { const c = offRead('cache_' + coll, null); return c && Array.isArray(c.items) ? c : null; }
+function offCacheSave(coll, items) { return offWrite('cache_' + coll, { items: items || [], savedAt: Date.now() }); }
+function offQueue() { const q = offRead('outbox', []); return Array.isArray(q) ? q : []; }
+function offQueueSave(q) { return offWrite('outbox', q); }
+function offPending() { return offQueue().length; }
+const offTime = ms => {
+  try { return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(ms)); }
+  catch (e) { return new Date(ms).toLocaleString('ar-EG'); }
+};
+const offNum = n => { try { return Number(n).toLocaleString('ar-EG'); } catch (e) { return String(n); } };
+
+// شريط الحالة: بيظهر بس لما يكون فيه حاجة تتقال (نسخة محفوظة أو تغييرات مستنية)
+function offBar() {
+  let el = document.getElementById('zar3a-offline-bar');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'zar3a-offline-bar';
+    el.className = 'off-bar';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function offStyle() {
+  if (document.getElementById('zar3a-offline-style')) return;
+  const st = document.createElement('style');
+  st.id = 'zar3a-offline-style';
+  st.textContent = '.off-bar{position:fixed;left:8px;right:8px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:60;display:none;background:#22301f;color:#fff;border:1.5px solid var(--gold);border-radius:14px;padding:9px 12px;font-size:.82rem;font-weight:800;line-height:1.6;text-align:center;box-shadow:0 10px 26px rgba(14,61,34,.35)}' +
+    '.off-bar.on{display:block}.off-bar b{color:#ffd76a}.off-bar .off-sub{display:block;font-weight:600;font-size:.76rem;opacity:.85}';
+  document.head.appendChild(st);
+}
+function offPaint() {
+  const pend = offPending();
+  let html = '';
+  if (OFF.down) {
+    const coll = OFF.viewing || '';
+    const c = coll ? offCache(coll) : null;
+    let saved = c && c.savedAt ? c.savedAt : 0;
+    if (!saved) for (const k of Object.keys(OFF_LABEL)) { const cc = offCache(k); if (cc && cc.savedAt > saved) saved = cc.savedAt; }
+    const what = OFF.missing
+      ? 'مفيش نسخة محفوظة على الجهاز من ' + (OFF_LABEL[OFF.missing] || 'البيانات دي')
+      : 'اللي على الشاشة نسخة محفوظة على جهازك' + (saved ? ' — آخر تحديث ' + offTime(saved) : '');
+    html = '📴 مش متصل بالنت<br><span class="off-sub">' + what + '</span>';
+    if (pend) html += '<span class="off-sub"><b>' + offNum(pend) + (pend === 1 ? ' تغيير مستني النت' : ' تغييرات مستنية النت') + '</b> — هتتبعت لوحدها أول ما يرجع</span>';
+  } else if (OFF.syncing) {
+    html = '⏳ بنرفع التغييرات اللي اتحفظت (' + offNum(pend) + ')…';
+  } else if (OFF.syncedAt && Date.now() - OFF.syncedAt < 9000) {
+    html = '✅ اتزامن ' + offNum(OFF.syncedCount) + (OFF.syncedCount === 1 ? ' تغيير' : ' تغييرات') + ' مع السيرفر';
+  }
+  const el = offBar();
+  offStyle();
+  if (!html) { el.classList.remove('on'); el.innerHTML = ''; return; }
+  el.innerHTML = html;
+  el.classList.add('on');
+  if (OFF.syncedAt && Date.now() - OFF.syncedAt < 9000) setTimeout(() => offPaint(), 9300);
+}
+// ملاحظة صريحة جوه الشاشة نفسها لو مفيش نسخة محفوظة خالص من القسم ده
+function offMissingNote(coll) {
+  const sel = { plans: '#p-list', reports: '#rp-list', notes: '#n-list' }[coll];
+  if (!sel) return;
+  setTimeout(() => {
+    const box = document.querySelector(sel);
+    if (!box || box.querySelector('.off-note')) return;
+    const n = document.createElement('div');
+    n.className = 'card muted off-note';
+    n.textContent = 'مفيش نسخة محفوظة على جهازك من ' + (OFF_LABEL[coll] || 'البيانات دي') + '، والنت واقف دلوقتي — أول ما يرجع هتظهر هنا.';
+    box.prepend(n);
+  }, 0);
+}
+// بنحفظ نسخة من كل قراءة ناجحة (خطط/تقارير/نوتة) عشان تفتح من غير نت
+function offlineRemember(path, method, data) {
+  if (String(method || 'GET').toUpperCase() !== 'GET') return;
+  const coll = OFF_COLLS[path];
+  if (!coll || !data || !Array.isArray(data.items)) return;
+  offCacheSave(coll, data.items);
+  if (OFF.down) { OFF.down = false; offPaint(); }
+  if (offPending()) offSync();
+}
+function offEnqueue(op) {
+  op.id = 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const q = offQueue(); q.push(op); offQueueSave(q);
+  return op;
+}
+function offReplaceLocal(op, item) {
+  const c = offCache(op.coll); if (!c) return;
+  const i = c.items.findIndex(x => x && (x.id === op.localId || (op.clientId && x.clientId === op.clientId)));
+  if (i >= 0) c.items[i] = Object.assign({}, item); else c.items.unshift(item);
+  offWrite('cache_' + op.coll, c);
+}
+function offDropLocal(op) {
+  const c = offCache(op.coll); if (!c) return;
+  offWrite('cache_' + op.coll, { items: c.items.filter(x => !x || (x.id !== op.localId && x.clientId !== op.clientId)), savedAt: c.savedAt });
+}
+// النسخة اللي بترجع لما الشبكة تفشل. بترجع null لو الطلب مش من النوع اللي بنغطيه
+// (وقتها الخطأ الأصلي بيظهر زي ما هو).
+async function offlineFallback(path, fetchOpts) {
+  const method = String((fetchOpts && fetchOpts.method) || 'GET').toUpperCase();
+  const body = fetchOpts && fetchOpts.body && typeof fetchOpts.body === 'object' ? fetchOpts.body : null;
+  OFF.down = true;
+  const coll = OFF_COLLS[path];
+  if (coll && method === 'GET') {
+    OFF.viewing = coll;
+    const c = offCache(coll);
+    if (c) { OFF.missing = ''; offPaint(); return { items: c.items, savedAt: c.savedAt, offline: true }; }
+    OFF.missing = coll; offPaint(); offMissingNote(coll);
+    return { items: [], savedAt: 0, offline: true };
+  }
+  if (coll && method === 'POST') {
+    // خطة جديدة محتاجة حساب خطوات وترقيم على السيرفر — بنقولها صريحة بدل ما تفشل في نص الطريق
+    if (coll === 'plans') throw new Error('إنشاء خطة جديدة محتاج نت. اللي شغال من غير نت: تعليم خطوة «تم»، وكتابة نوتة أو تقرير زيارة — دول بيتحفظوا على جهازك وبيتبعتوا لوحدهم أول ما النت يرجع.');
+    const clientId = 'off' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+    const item = Object.assign({}, body, { id: 'offline-' + clientId, clientId, created: Date.now(), _pending: true });
+    const c = offCache(coll) || { items: [], savedAt: 0 };
+    offCacheSave(coll, [item].concat(c.items));
+    offEnqueue({ kind: 'create', coll, path, method: 'POST', body: Object.assign({}, body, { clientId }), clientId, localId: item.id, at: Date.now() });
+    offPaint();
+    return { item };
+  }
+  const m = /^\/api\/(plans|reports|notes)\/([^\/]+)$/.exec(path);
+  if (m && (method === 'PUT' || method === 'PATCH')) {
+    if (m[1] === 'plans' && body) {
+      const c = offCache('plans');
+      if (c) {
+        const i = c.items.findIndex(x => x && x.id === m[2]);
+        if (i >= 0) c.items[i] = Object.assign({}, c.items[i], body, { id: c.items[i].id, owner: c.items[i].owner, created: c.items[i].created });
+        offWrite('cache_plans', c);
+      }
+      offEnqueue({ kind: 'update', coll: 'plans', path, method: 'PUT', body, at: Date.now() });
+      OFF.viewing = 'plans'; offPaint();
+      const it = (offCache('plans') || { items: [] }).items.find(x => x && x.id === m[2]);
+      return { item: it || Object.assign({ id: m[2] }, body) };
+    }
+    throw new Error('التعديل ده محتاج نت. اللي شغال من غير نت: تعليم خطوة في الخطة «تم»، وكتابة نوتة أو تقرير — بيتحفظوا ويتبعتوا لوحدهم أول ما النت يرجع.');
+  }
+  if (m && method === 'DELETE') throw new Error('الحذف محتاج نت — جرّب تاني لما النت يرجع.');
+  return null;
+}
+async function offFetchJson(path) {
+  const r = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' } });
+  if (!r.ok) return null;
+  return r.json().catch(() => null);
+}
+// بنقرا من السيرفر من جديد بعد ما الطابور يخلص، عشان الشاشة ترجع لأحدث نسخة حقيقية
+async function offRefresh() {
+  for (const path of Object.keys(OFF_COLLS)) {
+    try {
+      const d = await offFetchJson(path);
+      if (d && Array.isArray(d.items)) offCacheSave(OFF_COLLS[path], d.items);
+    } catch (e) {}
+  }
+}
+// إرسال الطابور بالترتيب، مرة واحدة، وأول ما الشبكة تقع نقف ونكمل بعدين
+async function offSync() {
+  if (OFF.syncing) return;
+  if (!offPending()) { if (OFF.down) offPaint(); return; }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) { offPaint(); return; }
+  OFF.syncing = true; offPaint();
+  let sent = 0;
+  for (const op of offQueue().slice()) {
+    try {
+      if (op.kind === 'create') {
+        // لو العنصر وصل السيرفر قبل كده (الرد نفسه ضاع) ما نعملوش نسخة تانية
+        const list = await offFetchJson(op.path);
+        if (list && Array.isArray(list.items) && list.items.some(x => x && op.clientId && x.clientId === op.clientId)) {
+          offQueueSave(offQueue().filter(x => x.id !== op.id));
+          offDropLocal(op); sent++;
+          continue;
+        }
+      }
+      const res = await fetch(op.path, {
+        credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        method: op.method, body: JSON.stringify(op.body)
+      });
+      if (res.status === 401) { OFF.syncing = false; OFF.down = true; offPaint(); return; }
+      if (res.status >= 500 || res.status === 429) throw new Error('لسه مش وقتها');
+      if (!res.ok) { offQueueSave(offQueue().filter(x => x.id !== op.id)); offDropLocal(op); continue; }
+      const data = await res.json().catch(() => ({}));
+      offQueueSave(offQueue().filter(x => x.id !== op.id));
+      if (op.kind === 'create' && data && data.item) offReplaceLocal(op, data.item);
+      sent++;
+    } catch (e) { break; }
+  }
+  OFF.syncing = false;
+  if (sent) {
+    OFF.syncedCount = sent; OFF.syncedAt = Date.now();
+    if (!offPending()) await offRefresh();
+    toast('✅ التغييرات اللي عملتها من غير نت اترفعت للسيرفر (' + offNum(sent) + ')');
+  }
+  offPaint();
+}
+window.addEventListener('online', () => { OFF.down = false; offPaint(); offSync(); });
+window.addEventListener('offline', () => { OFF.down = true; offPaint(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && offPending()) offSync(); });
+setInterval(() => { if (offPending() && !OFF.syncing) offSync(); }, 30000);
+
 function show(view) {
   if (view === 'home' && !navRestoring) { navCurrent = {kind:'home'}; }
   document.body.classList.remove('chat-open'); document.body.classList.remove('houka-open'); document.body.classList.remove('notifications-open');
@@ -2313,11 +2534,16 @@ SECTIONS.reports = async function () {
       <div><b>المشاكل:</b> ${esc(r.prob)}</div>
       <div><b>التوصيات والبرنامج:</b> ${esc(r.rec)}</div><div class="muted">⚠️ التوصية إرشادية، واتأكد إن المبيد مسجل في لجنة المبيدات المصرية واقرأ ملصق العبوة قبل الاستخدام. أي جرعة أو كمية ماء أو PHI غير مكتوبة: لا تستخدمه قبل تأكيد الجرعة وفترة الأمان من ملصق العبوة المسجلة.</div>
       ${r.next ? `<div><b>الزيارة الجاية:</b> ${fmtDate(r.next)}</div>` : ''}
+      ${r._pending ? '<div class="muted">⏳ التقرير ده محفوظ على جهازك لسه — هيتزامن مع السيرفر أول ما النت يرجع.</div>' : ''}
       <div class="flex noprint" style="margin-top:12px">
         <button class="btn small" data-print="${r.id}">🖨️ طباعة / PDF</button>
         <button class="btn ghost small" data-rdel="${r.id}">حذف</button>
       </div></div>`).join('') || '<div class="card muted">لسه مفيش تقارير.</div>';
-    document.querySelectorAll('[data-print]').forEach(b => b.onclick = () => { location.href = '/api/reports/' + b.dataset.print + '/print'; });
+    document.querySelectorAll('[data-print]').forEach(b => b.onclick = () => {
+      // v99: الطباعة بتتعمل على السيرفر — من غير نت بنقولها صريحة بدل صفحة خطأ
+      if (OFF.down || navigator.onLine === false) return toast('الطباعة / PDF محتاجة نت — جرّب لما النت يرجع.');
+      location.href = '/api/reports/' + b.dataset.print + '/print';
+    });
     document.querySelectorAll('[data-rdel]').forEach(b => b.onclick = async () => {
       if (await confirmModal('تحذف التقرير؟')) { await api('/api/reports/' + b.dataset.rdel, { method: 'DELETE' }); render(); }
     });
@@ -3062,7 +3288,7 @@ SECTIONS.notes = async function () {
   const render = async () => {
     const { items } = await api('/api/notes');
     $('#n-list').innerHTML = items.map(n => `<div class="card"><h2>${esc(n.title)}</h2>
-      <div class="muted">${new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long'}).format(new Date(n.created))}</div>
+      <div class="muted">${new Intl.DateTimeFormat('ar-EG',{day:'numeric',month:'long'}).format(new Date(n.created))}${n._pending ? ' · ⏳ لسه على الجهاز — هتتبعت أول ما النت يرجع' : ''}</div>
       <p style="white-space:pre-wrap;line-height:1.8">${esc(n.body)}</p>
       <div style="height:8px"></div><button class="btn ghost small" data-ndel="${n.id}">حذف</button></div>`).join('')
       || '<div class="card muted">النوتة فاضية، اكتب أول ملاحظة.</div>';
