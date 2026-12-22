@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='126';
+  var V='127';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1787,6 +1787,18 @@ nav.bottom.has-glide button{position:relative;z-index:1}
 nav.bottom.has-glide button.on .ni{background:none;box-shadow:none;color:#3a2c05}
 nav.bottom.has-glide button.on{color:#f0c44f}
 @media(prefers-reduced-motion:reduce){.view.view-in,.view.view-out{animation:none}#nav-glide{transition:none}}
+/* v127: شبكة اختيار الهواية بالأيقونات */
+.hobby-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:4px}
+.hobby-pick{display:flex;flex-direction:column;align-items:center;gap:5px;padding:11px 6px 9px;border:1.5px solid var(--line);border-radius:16px;background:#fff;cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s,transform .12s}
+.hobby-pick:active{transform:scale(.97)}
+.hobby-pick .hobby-ic{font-size:1.75rem;line-height:1.15}
+.hobby-pick b{font-size:.9rem;font-weight:800;color:var(--ink);line-height:1.4}
+.hobby-pick.on{border-color:var(--gold);background:#fff8e6;box-shadow:0 0 0 3px rgba(217,162,40,.22)}
+.hobby-pick.on b{color:#8a6410}
+html[data-theme="dark"] .hobby-pick{background:#10251a;border-color:var(--line)}
+html[data-theme="dark"] .hobby-pick b{color:#e6f1e9}
+html[data-theme="dark"] .hobby-pick.on{background:#2a2410;border-color:var(--gold)}
+@media(max-width:360px){.hobby-grid{gap:7px}.hobby-pick b{font-size:.82rem}}
 /* v119: كارت الإنجاز الذهبي في شاشة حسابي */
 .ach-c{background:radial-gradient(125% 110% at 100% 0%,#1d6b3f 0%,#14532F 48%,#0e3d22 100%);border:1px solid rgba(217,162,40,.55);box-shadow:0 10px 26px rgba(14,61,34,.28)}
 .ach-c-top{display:flex;align-items:center;justify-content:space-between}

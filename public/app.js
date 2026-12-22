@@ -1770,13 +1770,65 @@ async function askGovernorate(force) {
   finally { __govAsking = false; }
 }
 
+// ---------- v127: الهواية المفضلة — خطوة بعد المحافظة، وبحوكا بيتكلم فيها ----------
+const HOBBIES = [
+  { key:'كورة', ic:'⚽' },
+  { key:'رسم', ic:'🎨' },
+  { key:'أغاني', ic:'🎵' },
+  { key:'صحة ورياضة', ic:'🏋️' },
+  { key:'فن', ic:'🖼️' },
+  { key:'تمثيل', ic:'🎬' },
+  { key:'صحافة', ic:'📰' },
+  { key:'أخبار', ic:'📡' },
+  { key:'ديني', ic:'🕌' },
+];
+function hobbyPickerHTML(current) {
+  return `<div style="text-align:right">
+    <p class="muted" style="margin:0 0 10px">اختار هوايتك المفضلة، وحوكا هيبقى يعرف يتكلم معاك فيها.</p>
+    <div class="hobby-grid" role="radiogroup" aria-label="هوايتك المفضلة">
+      ${HOBBIES.map(h => `<button type="button" class="hobby-pick${h.key === current ? ' on' : ''}" role="radio" aria-checked="${h.key === current}" data-hobby="${esc(h.key)}">
+        <span class="hobby-ic" aria-hidden="true">${h.ic}</span><b>${esc(h.key)}</b></button>`).join('')}
+    </div></div>`;
+}
+let __hobbyAsking = false;
+async function askHobby(force) {
+  if (!ME || __hobbyAsking) return false;
+  if (!force) {
+    if (ME.hobby) return false;
+    try { if (localStorage.getItem('zr3a_hobby_asked') === '1') return false; } catch (e) {}
+  }
+  __hobbyAsking = true;
+  try { localStorage.setItem('zr3a_hobby_asked', '1'); } catch (e) {}
+  try {
+    const p = appModal({ title: 'إيه هوايتك المفضلة؟', iconText: '🎯', bodyHTML: hobbyPickerHTML(ME.hobby || ''),
+      buttons: [{ label: 'حفظ الهواية', value: true, kind: 'gold' }, { label: 'بعدين', value: false, kind: 'ghost' }] });
+    let picked = ME.hobby || '';
+    const grid = document.querySelector('.hobby-grid');
+    if (grid) grid.onclick = e => {
+      const b = e.target.closest && e.target.closest('[data-hobby]'); if (!b) return;
+      picked = b.dataset.hobby;
+      grid.querySelectorAll('.hobby-pick').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
+    };
+    const ok = await p;
+    if (!ok || !picked) return false;
+    const d = await api('/api/profile', { method: 'POST', body: { hobby: picked } });
+    if (d && d.user) { ME = d.user; try { cacheMeOffline(); } catch (e) {} }
+    else ME.hobby = picked;
+    toast('هوايتك اتسجلت: ' + picked + ' — حوكا بقى عارفها');
+    return true;
+  } catch (e) { toast(e && e.message ? e.message : 'مش قادر أحفظ الهواية دلوقتي'); return false; }
+  finally { __hobbyAsking = false; }
+}
+
 function enterApp() {
   if (ME && ME.notifPrefs && ME.notifPrefs.onboardingDone) obMarkSeen();
   cacheMeOffline();
   syncThemeFromAccount(); syncChatThemeFromAccount(); syncSoundSettings();
   paintGreeting(); renderIdentityPrompt();
   paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling(); syncSalawatNative();
-  setTimeout(() => { askGovernorate().catch(() => {}); }, 1400);
+  setTimeout(() => {
+    askGovernorate().catch(() => {}).then(() => { setTimeout(() => { askHobby().catch(() => {}); }, 350); });
+  }, 1400);
 }
 
 // clock + dates
