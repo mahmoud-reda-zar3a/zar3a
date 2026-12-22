@@ -22,15 +22,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='62';
+  var V='63';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=62(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','62'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=63(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','63'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -38,7 +38,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=62">
+<link rel="manifest" href="/manifest.json?v=63">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -835,6 +835,8 @@ header.top .logo{width:clamp(36px,10vw,44px);height:clamp(36px,10vw,44px);flex-b
 .head-brand{min-width:0;flex:1 1 auto}
 header.top h1{font-size:clamp(1.25rem,5vw,1.5rem);line-height:1.25;white-space:nowrap}
 header.top .sub{font-family:var(--quran-font);font-size:clamp(.58rem,2.42vw,.86rem);line-height:1.55;opacity:.96;white-space:nowrap;letter-spacing:0}
+/* v63: نزّل محتوى الهيدر سنة لتحت، من غير ما يبقى فوق جامد أو الهيدر يطول */
+header.top{padding:19px 12px 9px}
 .head-actions{gap:5px;flex:0 0 auto}
 .head-actions .bell,.head-actions .head-avatar{width:clamp(34px,9vw,42px);height:clamp(34px,9vw,42px);flex:0 0 clamp(34px,9vw,42px)}
 .deeni-card,.deeni-card button,.deeni-card input,.deeni-card select,.deeni-card label,
@@ -1081,7 +1083,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=62"></script>
-<script src="/app.js?v=62"></script>
+<script src="/data.js?v=63"></script>
+<script src="/app.js?v=63"></script>
 </body>
 </html>
