@@ -7648,6 +7648,21 @@ addEventListener('pagehide', () => {
   if (window.__zar3aSelfReload) return;
   try { sessionStorage.removeItem('zar3a_splash_done'); } catch (e) {}
 });
+// v104: صوت ماية هادي مع ظهور شعار زرعة في شاشة الفتح — محاولة واحدة بس،
+// ولو المتصفح منع التشغيل قبل لمسة من المستخدم بنسكت (من غير أي retry أو تعليق الصوت على ضغطة تانية).
+let splashWaterAudio = null;
+function playSplashWaterSound() {
+  try {
+    if (!notifSoundOn()) return; // احترام إعداد الصوت الموجود في التطبيق
+    if (splashWaterAudio) return;
+    const a = new Audio('/sounds/splash-water.wav?v=104');
+    a.preload = 'auto';
+    a.volume = 0.35; // واطي
+    splashWaterAudio = a;
+    const p = a.play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) {}
+}
 function runOpeningAnimation() {
   if (__zar3aOpeningPlayed) return;
   __zar3aOpeningPlayed = true;
@@ -7672,6 +7687,7 @@ async function zar3aIntro(loggedIn) {
     document.documentElement.removeAttribute('data-no-splash');
     document.documentElement.removeAttribute('data-reloading');
   } else {
+    playSplashWaterSound(); // v104: الماية بتتصب مع ظهور الشعار
     // السبلاش يقعد ثانية ونص على الأقل من لحظة فتح التطبيق، وبعدين يختفي لوحده
     const shownAt = window.__zar3aSplashShownAt || Date.now();
     const wait = Math.max(0, 1600 - (Date.now() - shownAt));
