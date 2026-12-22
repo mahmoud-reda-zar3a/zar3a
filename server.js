@@ -2694,7 +2694,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   }
   if (p === '/api/friends' && method === 'GET') {
     if (needAuth()) return;
-    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '', isFounder: isFounder(u) } : null; };
+    const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '', isFounder: isFounder(u), online: !!(u.lastActive && Date.now() - u.lastActive < 120000) } : null; };
     const friends = [], incoming = [], outgoing = [];
     for (const f of db.friends) {
       if (f.status === 'accepted' && (f.a === me.id || f.b === me.id)) friends.push(Object.assign(nameOf(f.a === me.id ? f.b : f.a), { since: f.since }));
