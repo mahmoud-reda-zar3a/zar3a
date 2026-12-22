@@ -22,15 +22,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='61';
+  var V='62';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=61(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','61'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=62(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','62'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -38,12 +38,12 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=61">
+<link rel="manifest" href="/manifest.json?v=62">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Scheherazade+New:wght@400;500;600;700&family=Aref+Ruqaa:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--green:#14532F;--green2:#1d6b3f;--gold:#D9A228;--cream:#F7F3EA;--ink:#22301f;--muted:#6b7563;--card:#fff;--line:#e7e0cd;--red:#b3261e}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -826,6 +826,106 @@ html[data-theme="dark"] .crop-guide-details h3,html[data-theme="dark"] .crop-gui
 #zar3a-opening .d1{left:82px;bottom:160px;animation-delay:1.08s}#zar3a-opening .d2{left:96px;bottom:168px;animation-delay:1.22s}#zar3a-opening .d3{left:71px;bottom:166px;animation-delay:1.36s}#zar3a-opening .d4{left:89px;bottom:176px;animation-delay:1.52s}#zar3a-opening .d5{left:78px;bottom:178px;animation-delay:1.68s}
 @keyframes opCan{0%,24%{opacity:0;transform:translate(62px,-34px) rotate(7deg) scale(.96)}38%{opacity:1;transform:translate(0,0) rotate(-21deg) scale(1)}52%{transform:translate(-2px,2px) rotate(-25deg)}68%{opacity:1;transform:translate(0,1px) rotate(-26deg)}84%{opacity:1;transform:translate(9px,-9px) rotate(-7deg)}100%{opacity:0;transform:translate(66px,-46px) rotate(5deg) scale(.97)}}
 @keyframes opDropGrace{0%{opacity:0;transform:translate(3px,-9px) rotate(8deg) scale(.5)}20%{opacity:.96}72%{opacity:.92}100%{opacity:0;transform:translate(-4px,58px) rotate(-4deg) scale(.92)}}
+
+/* ---- v62: خط قرآني أنيق للأذكار والصلاة والأذان + أيقونات ديني + هيدر سطر واحد + مشغل قرآن ---- */
+:root{--quran-font:"Amiri Quran","Scheherazade New","Noto Naskh Arabic",serif}
+header.top{padding:11px 12px calc(11px + env(safe-area-inset-top))}
+header.top .row{gap:7px;flex-wrap:nowrap}
+header.top .logo{width:clamp(36px,10vw,44px);height:clamp(36px,10vw,44px);flex-basis:clamp(36px,10vw,44px)}
+.head-brand{min-width:0;flex:1 1 auto}
+header.top h1{font-size:clamp(1.25rem,5vw,1.5rem);line-height:1.25;white-space:nowrap}
+header.top .sub{font-family:var(--quran-font);font-size:clamp(.58rem,2.42vw,.86rem);line-height:1.55;opacity:.96;white-space:nowrap;letter-spacing:0}
+.head-actions{gap:5px;flex:0 0 auto}
+.head-actions .bell,.head-actions .head-avatar{width:clamp(34px,9vw,42px);height:clamp(34px,9vw,42px);flex:0 0 clamp(34px,9vw,42px)}
+.deeni-card,.deeni-card button,.deeni-card input,.deeni-card select,.deeni-card label,
+.prayer-ui,.prayer-ui button,.prayer-ui input,.adhan-ui,.adhan-ui button,.adhan-ui select,.adhan-ui label,
+.salawat-ui,.salawat-ui button,.salawat-ui select,.quran-ui,.quran-ui input,.quran-ui button{font-family:var(--quran-font)}
+.deeni-title{display:flex;align-items:center;gap:10px;font-family:var(--quran-font);font-size:1.65rem;line-height:1.7}
+.deeni-title .deeni-ic{width:42px;height:42px}
+.deeni-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.deeni-tab{border:1.5px solid var(--line);background:#fffdf6;color:var(--green);border-radius:16px;padding:10px 3px 8px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:clamp(.82rem,3.4vw,1rem);font-weight:700;line-height:1.55;box-shadow:0 3px 10px rgba(20,83,47,.07)}
+.deeni-tab:active{transform:scale(.97)}
+.deeni-tab.on{border-color:var(--gold);background:#fdf3d7;box-shadow:0 0 0 3px rgba(217,162,40,.18)}
+.deeni-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid currentColor;background:#fff}
+.deeni-ic svg{width:25px;height:25px}
+.deeni-tab.morning{color:#b7791f}.deeni-tab.morning .deeni-ic{background:#fff4d6}
+.deeni-tab.evening{color:#7b4b94}.deeni-tab.evening .deeni-ic{background:#f3e8fd}
+.deeni-tab.prayer{color:#00695c}.deeni-tab.prayer .deeni-ic{background:#e0f2f1}
+.deeni-tab.quran{color:#14532F}.deeni-tab.quran .deeni-ic{background:#e7f4ea}
+.deeni-head{font-family:var(--quran-font);font-size:1.55rem;line-height:1.8;color:var(--green);margin-top:16px;display:flex;align-items:center;gap:9px}
+.deeni-head .deeni-ic{width:36px;height:36px}.deeni-head .deeni-ic svg{width:23px;height:23px}
+.azkar-item{padding:15px 14px;border-radius:16px}
+.azkar-item p{font-family:var(--quran-font);font-size:1.32rem;line-height:2.3;color:var(--ink)}
+.azkar-item .muted{font-family:var(--quran-font);font-size:1.02rem;line-height:1.9}
+.countbtn{font-family:var(--quran-font);font-size:1.08rem;line-height:1.7;padding:.35rem 1.25rem}
+.prayer-ui .muted,.adhan-ui .muted,.salawat-ui .muted,.quran-ui .muted{font-size:1.05rem;line-height:2}
+.prayer-date{font-size:1.18rem;line-height:2;color:var(--ink)}
+.prayer-next{font-size:1.28rem;line-height:2.05;color:var(--green);background:#eef7ef;border:1px solid #cfe3d4;border-radius:14px;padding:8px 12px;margin:10px 0}
+.prayer-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--line);font-size:1.28rem;line-height:1.9}
+.prayer-row .prayer-name{display:flex;align-items:center;gap:9px}
+.prayer-row .deeni-ic{width:34px;height:34px}.prayer-row .deeni-ic svg{width:21px;height:21px}
+.prayer-row b{font-size:1.3rem;color:var(--green);direction:ltr}
+.prayer-row.fajr{color:#315b8a}.prayer-row.sunrise{color:#b7791f}.prayer-row.dhuhr{color:#c46a00}.prayer-row.asr{color:#8a6508}.prayer-row.maghrib{color:#9c4221}.prayer-row.isha{color:#4b3b8f}
+.adhan-ui .switch-row,.salawat-ui .switch-row{font-size:1.18rem;line-height:1.9}
+.adhan-ui select,.salawat-ui select,.prayer-ui input,.quran-ui input{font-size:1.12rem;line-height:1.8}
+.quran-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:1.25rem;line-height:1.9}
+.quran-row .surah-name{display:flex;align-items:center;gap:8px}.quran-row .deeni-ic{width:32px;height:32px}.quran-row .deeni-ic svg{width:20px;height:20px}
+.quran-actions{display:flex;gap:6px;align-items:center;flex:0 0 auto}
+.quran-actions a,.quran-play{font-family:var(--quran-font);font-size:1rem;font-weight:700;color:var(--green);background:#eef7ef;border:1px solid #cfe3d4;border-radius:999px;padding:3px 11px;text-decoration:none;cursor:pointer}
+.quran-play.playing{background:var(--gold);color:#3a2c05;border-color:var(--gold)}
+
+/* v62 chat: WhatsApp-like calm pattern, ticks, attach menu */
+.chat-card{background-color:#ece5d8;background-image:radial-gradient(circle at 18px 18px,rgba(20,83,47,.055) 1.6px,transparent 1.7px),radial-gradient(circle at 54px 58px,rgba(217,162,40,.07) 1.4px,transparent 1.5px),linear-gradient(135deg,rgba(255,255,255,.28),rgba(20,83,47,.035));background-size:72px 72px,96px 96px,100% 100%}
+#ch-msgs{flex:1;overflow-y:auto;padding:16px 14px 10px;scroll-behavior:smooth}
+.chat-card .msg{border-radius:9px;box-shadow:0 1px 1px rgba(11,20,26,.13)}
+.chat-card .msg.me{background:#d9fdd3;color:#111b21;border-bottom-left-radius:9px}
+.chat-card .msg.them{background:#fff;color:#111b21;border:0;border-bottom-right-radius:9px}
+.chat-card .msg.me .msg-meta{color:#667781}
+.chat-card .msg.them .msg-meta{color:#8696a0}
+.ticks{display:inline-flex;vertical-align:-2px;margin-inline-start:3px;color:#8696a0}
+.ticks svg{width:18px;height:11px;display:block}
+.ticks.sent{color:#8696a0}.ticks.delivered{color:#8696a0}.ticks.seen{color:#53bdeb}
+.day-pill span{background:#fff;color:#54656f;box-shadow:0 1px 2px rgba(11,20,26,.14);border:0}
+.attach-menu{flex:0 0 auto;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:12px 14px 4px;background:transparent}
+.attach-menu[hidden]{display:none}
+.attach-item{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;color:#14532F;font-family:inherit}
+.attach-item span{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 4px 12px rgba(11,20,26,.18)}
+.attach-item span .ic{width:26px;height:26px}
+.attach-item b{font-size:.78rem}
+.attach-item.cam span{background:linear-gradient(145deg,#e91e63,#c2185b)}
+.attach-item.img span{background:linear-gradient(145deg,#7b1fa2,#512da8)}
+.attach-item.vid span{background:linear-gradient(145deg,#d32f2f,#8e1414)}
+.attach-item.file span{background:linear-gradient(145deg,#5e35b1,#311b92)}
+.attach-item.loc span{background:linear-gradient(145deg,#00897b,#00695c)}
+.attach-item.voice span{background:linear-gradient(145deg,#fb8c00,#e65100)}
+.composer-pill{background:#fff;border-radius:999px;box-shadow:0 1px 3px rgba(11,20,26,.16);display:flex;align-items:center;flex:1;min-width:0;padding:4px 6px}
+.composer-pill input{border:0!important;box-shadow:none!important;background:transparent!important;flex:1;min-width:0}
+.composer-ic{background:transparent;border:0;color:#54656f}
+.attach-toggle{transform:rotate(-18deg)}
+.chat-send{background:#00a884;box-shadow:0 3px 10px rgba(0,168,132,.35)}
+html[data-theme="dark"] .chat-card{background-color:#0b141a;background-image:radial-gradient(circle at 18px 18px,rgba(255,255,255,.045) 1.6px,transparent 1.7px),radial-gradient(circle at 54px 58px,rgba(217,162,40,.06) 1.4px,transparent 1.5px)}
+html[data-theme="dark"] .chat-card .msg.me{background:#005c4b;color:#e9edef}
+html[data-theme="dark"] .chat-card .msg.them{background:#1f2c34;color:#e9edef}
+html[data-theme="dark"] .composer-pill{background:#1f2c34}
+html[data-theme="dark"] .day-pill span{background:#1f2c34;color:#aebac1}
+@media(max-width:420px){.attach-menu{grid-template-columns:repeat(3,1fr)}.attach-item span{width:50px;height:50px}}
+#quran-mini{position:fixed;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:620px;margin:0 auto;z-index:45;background:linear-gradient(145deg,#14532F,#0e3d22);color:#fff;border:1.5px solid rgba(217,162,40,.65);border-radius:20px;padding:10px 12px;box-shadow:0 16px 38px rgba(14,61,34,.42);font-family:var(--quran-font)}
+#quran-mini[hidden]{display:none}
+.qm-row{display:flex;align-items:center;gap:10px}
+.qm-ic{width:42px;height:42px;flex:0 0 42px;border-radius:50%;background:rgba(217,162,40,.2);border:1.5px solid var(--gold);display:flex;align-items:center;justify-content:center;color:#ffe9a8}
+.qm-ic svg{width:26px;height:26px}
+.qm-main{min-width:0;flex:1;line-height:1.65}.qm-main b{display:block;font-size:1.22rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qm-main span{display:block;font-size:.95rem;color:#d8e8dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qm-btn{width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.qm-btn.main{background:var(--gold);color:#3a2c05;border-color:#ffe9a8}.qm-btn svg{width:21px;height:21px}
+.qm-progress{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:.9rem;color:#d8e8dc}
+.qm-progress input{flex:1;padding:0;border:0;background:transparent;accent-color:var(--gold)}
+body.quran-playing .wrap{padding-bottom:205px}
+html[data-theme="dark"] .deeni-tab{background:#10251a;border-color:var(--line)}
+html[data-theme="dark"] .deeni-tab.on{background:#2a2410}
+html[data-theme="dark"] .deeni-ic{background:#0b1d13}
+html[data-theme="dark"] .prayer-next{background:#10251a;border-color:var(--line);color:#a9dcb9}
+html[data-theme="dark"] .quran-actions a,html[data-theme="dark"] .quran-play{background:#10251a;color:#a9dcb9;border-color:var(--line)}
+@media(max-width:380px){.deeni-tabs{gap:6px}.deeni-tab{padding-inline:1px}.deeni-ic{width:34px;height:34px}.head-actions{gap:4px}}
 </style>
 </head>
 <body>
@@ -891,7 +991,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 
 <header class="top"><div class="row">
 <svg class="logo" viewBox="0 0 100 100" aria-label="زرعة"><rect width="100" height="100" rx="22" fill="#0e3d22"/><path d="M50 82 V48" stroke="#F7F3EA" stroke-width="7" stroke-linecap="round"/><path d="M50 52 C50 34 62 22 82 20 C82 40 70 52 50 52Z" fill="#F7F3EA"/><path d="M50 62 C50 48 40 39 25 38 C25 53 35 62 50 62Z" fill="#D9A228"/></svg>
-<div><h1>زرعة</h1><div class="sub">تطبيق المهندس الزراعي — من تطوير مهندس محمود رضا</div></div>
+<div class="head-brand"><h1>زرعة</h1><div class="sub">تطبيق المهندس الزراعي — من تطوير مهندس محمود رضا</div></div>
 <div class="head-actions" id="head-actions">
   <button class="bell" id="head-messages" aria-label="الرسايل">💬<span class="badge" id="msg-badge">0</span></button>
   <button class="bell" id="bell" aria-label="الإشعارات">🔔<span class="badge" id="bell-badge">0</span></button>
@@ -962,6 +1062,17 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 </section>
 </div>
 
+<div id="quran-mini" hidden role="region" aria-label="مشغل القرآن الكريم">
+  <div class="qm-row">
+    <span class="qm-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.8-1.5-4.2-2-7-2v14c2.8 0 5.2.5 7 2 1.8-1.5 4.2-2 7-2V4c-2.8 0-5.2.5-7 2z"/><path d="M12 6v14"/><path d="M15.8 8.2a2.6 2.6 0 1 0 1.7 4.4 3.2 3.2 0 0 1-1.7-4.4z"/></svg></span>
+    <div class="qm-main"><b id="qm-title">القرآن الكريم</b><span id="qm-sub">مشاري راشد العفاسي</span></div>
+    <button type="button" class="qm-btn" id="qm-prev" aria-label="السورة اللي قبلها"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" class="qm-btn main" id="qm-toggle" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
+    <button type="button" class="qm-btn" id="qm-next" aria-label="السورة اللي بعدها"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button type="button" class="qm-btn" id="qm-stop" aria-label="إيقاف القرآن"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+  </div>
+  <div class="qm-progress"><span id="qm-cur">0:00</span><input id="qm-seek" type="range" min="0" max="1000" value="0" aria-label="تقدم السورة"><span id="qm-dur">0:00</span></div>
+</div>
 <nav class="bottom" id="bottomnav" style="display:none">
   <button data-go="home" class="on"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>الرئيسية</span></button>
   <button data-go="deeni"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/><path d="M17.5 3.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/></svg></span><span>ديني</span></button>
@@ -970,7 +1081,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=61"></script>
-<script src="/app.js?v=61"></script>
+<script src="/data.js?v=62"></script>
+<script src="/app.js?v=62"></script>
 </body>
 </html>

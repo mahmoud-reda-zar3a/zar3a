@@ -25,6 +25,197 @@ const permHint = what => IN_APP ? `اسمح لزرعة بـ${what} من إعدا
 const SUPPORT_PHONE = '01112506135';
 const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
 
+const setText = (sel, val) => { const el = typeof sel === 'string' ? document.querySelector(sel) : sel; if (el) el.textContent = val; return el; };
+const setHTML = (sel, val) => { const el = typeof sel === 'string' ? document.querySelector(sel) : sel; if (el) el.innerHTML = val; return el; };
+
+// ---------- v62: وحدات المساحة المصرية والأصيص/الحوض ----------
+const AREA_UNITS = {
+  feddan:{label:'فدان', m2:4200.83}, qirat:{label:'قيراط', m2:175.034}, sahm:{label:'سهم', m2:7.293},
+  m2:{label:'متر مربع', m2:1}, bed:{label:'حوض صغير (طول × عرض بالمتر)', m2:null},
+  pot:{label:'أصيص (قطر × عدد)', m2:null}
+};
+const fmtNum = (n, d=2) => {
+  if (!isFinite(n)) return '—';
+  const v = Math.abs(n) >= 100 ? Math.round(n) : Math.abs(n) >= 10 ? +n.toFixed(1) : +n.toFixed(d);
+  return v.toLocaleString('ar-EG-u-nu-latn');
+};
+function areaPickerHTML(prefix, value=1, unit='feddan') {
+  return `<div class="area-picker" data-area-picker="${prefix}">
+    <div class="flex"><div><label>المساحة</label><input id="${prefix}-area-value" type="number" min="0" step="any" value="${value}"></div>
+    <div><label>وحدة المساحة</label><select id="${prefix}-area-unit">
+      ${Object.entries(AREA_UNITS).map(([k,u])=>`<option value="${k}" ${k===unit?'selected':''}>${u.label}</option>`).join('')}
+    </select></div></div>
+    <div class="flex" id="${prefix}-area-dims" style="display:none">
+      <div><label id="${prefix}-area-a-label">الطول (متر)</label><input id="${prefix}-area-a" type="number" min="0" step="any" value="2"></div>
+      <div><label id="${prefix}-area-b-label">العرض (متر)</label><input id="${prefix}-area-b" type="number" min="0" step="any" value="1"></div>
+    </div>
+    <p class="muted" id="${prefix}-area-out" style="margin-top:6px"></p>
+  </div>`;
+}
+function readArea(prefix) {
+  const value = Math.max(0, parseFloat(document.getElementById(prefix+'-area-value')?.value) || 0);
+  const unit = document.getElementById(prefix+'-area-unit')?.value || 'feddan';
+  const a = Math.max(0, parseFloat(document.getElementById(prefix+'-area-a')?.value) || 0);
+  const b = Math.max(0, parseFloat(document.getElementById(prefix+'-area-b')?.value) || 0);
+  let m2 = 0, label = '';
+  if (unit === 'bed') { m2 = value * a * b; label = `${fmtNum(value)} حوض (${fmtNum(a)}×${fmtNum(b)} متر)`; }
+  else if (unit === 'pot') { const r = (a/100)/2; m2 = value * Math.PI * r * r; label = `${fmtNum(value)} أصيص قطر ${fmtNum(a)} سم`; }
+  else { m2 = value * AREA_UNITS[unit].m2; label = `${fmtNum(value)} ${AREA_UNITS[unit].label}`; }
+  return { value, unit, a, b, m2, feddan:m2/AREA_UNITS.feddan.m2, qirat:m2/AREA_UNITS.qirat.m2,
+    sahm:m2/AREA_UNITS.sahm.m2, label, isPot:unit==='pot', isBed:unit==='bed' };
+}
+function bindAreaPicker(prefix, onChange) {
+  const unitEl = document.getElementById(prefix+'-area-unit'); if (!unitEl) return () => readArea(prefix);
+  const update = () => {
+    const dims = document.getElementById(prefix+'-area-dims');
+    const bed = unitEl.value === 'bed', pot = unitEl.value === 'pot';
+    if (dims) dims.style.display = (bed || pot) ? 'flex' : 'none';
+    setText('#'+prefix+'-area-a-label', pot ? 'قطر الأصيص (سم)' : 'الطول (متر)');
+    setText('#'+prefix+'-area-b-label','العرض (متر)');
+    const bEl=document.getElementById(prefix+'-area-b'); if(bEl&&bEl.parentElement)bEl.parentElement.style.display=pot?'none':''; if(pot&&bEl)bEl.value=1;
+    const ar = readArea(prefix);
+    // للأصيص: العدد هو قيمة المساحة، وقطر الأصيص في خانة A؛ لا نضرب في B
+    if (pot) { const r=(ar.a/100)/2; ar.m2=ar.value*Math.PI*r*r; ar.feddan=ar.m2/AREA_UNITS.feddan.m2; ar.qirat=ar.m2/AREA_UNITS.qirat.m2; ar.sahm=ar.m2/AREA_UNITS.sahm.m2; }
+    setText('#'+prefix+'-area-out', ar.m2 > 0
+      ? `= ${fmtNum(ar.m2)} متر مربع • ${fmtNum(ar.qirat,3)} قيراط • ${fmtNum(ar.sahm,1)} سهم • ${fmtNum(ar.feddan,5)} فدان. الكميات هتتحسب تناسبيًا على المساحة دي.`
+      : 'اكتب مساحة أكبر من صفر عشان نحسب الكميات.');
+    if (onChange) onChange(ar);
+    return ar;
+  };
+  ['value','unit','a','b'].forEach(k => {
+    const el = document.getElementById(prefix+'-area-'+k);
+    if (el) { el.oninput = update; el.onchange = update; }
+  });
+  update();
+  return update;
+}
+const arabicNum = t => String(t||'').replace(/[٠-٩]/g, d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫]/g,'.').replace(/,/g,'');
+function scaledSeedText(crop, area) {
+  const raw = String(crop?.seed || '');
+  const nums = [...arabicNum(raw).matchAll(/\d+(?:\.\d+)?/g)].map(m=>parseFloat(m[0]));
+  if (!nums.length || !area?.feddan) return raw;
+  const mult = /ألف/.test(raw) ? 1000 : 1;
+  const unit = /شت/.test(raw) ? 'شتلة' : /فصوص/.test(raw) ? 'فص ثوم' : 'كجم تقاوي';
+  const vals = nums.slice(0,2).map(n=>n*mult*area.feddan);
+  const shown = vals.map(v=> unit==='كجم تقاوي' && v<1 ? fmtNum(v*1000,0)+' جم' : fmtNum(v, v<10?2:0)+(unit==='كجم تقاوي'?' كجم':''));
+  return `${raw} — لمساحتك (${area.label}) تقريبًا: ${shown.join('–')} ${unit==='كجم تقاوي'?'':unit}`.trim();
+}
+function irrigationLiters(area, depthMm) { return Math.max(0, area?.m2 || 0) * Math.max(0, depthMm || 0); } // 1mm over 1m2 = 1L
+
+// ---------- v62: أيقونات ديني شيك ومميزة ----------
+const DEENI_ICON_PATHS = {
+  sunrise:'<path d="M4 18h16"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 5V2M5.6 8.6 3.8 6.8M18.4 8.6l1.8-1.8"/><path d="M12 11V8M9.5 9.5 12 7l2.5 2.5"/>',
+  sunset:'<path d="M4 18h16"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 2v3M5.6 6.8l1.8 1.8M18.4 6.8l-1.8 1.8"/><path d="M12 8v3M9.5 9.5 12 12l2.5-2.5"/>',
+  prayerClock:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M8.5 5.5C9.8 3.8 11 2.8 12 1.8c1 1 2.2 2 3.5 3.7"/><path d="M12 1.8V.8"/>',
+  quranBook:'<path d="M12 6c-1.8-1.5-4.2-2-7-2v14c2.8 0 5.2.5 7 2 1.8-1.5 4.2-2 7-2V4c-2.8 0-5.2.5-7 2z"/><path d="M12 6v14"/><path d="M15.8 8.2a2.6 2.6 0 1 0 1.7 4.4 3.2 3.2 0 0 1-1.7-4.4z"/>',
+  mosque:'<path d="M5 21v-7a7 7 0 0 1 14 0v7"/><path d="M3 21h18"/><path d="M12 7V3M10.5 4.5h3"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/><path d="M17.5 3.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z"/>',
+  adhan:'<path d="M6 21v-6a6 6 0 0 1 12 0v6"/><path d="M4 21h16"/><path d="M12 9V5M10.8 6.2h2.4"/><path d="M18.5 5.5a5 5 0 0 1 0 6M5.5 5.5a5 5 0 0 0 0 6"/>'
+};
+const deeniIcon = (name, cls='') => `<span class="deeni-ic ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${DEENI_ICON_PATHS[name]||''}</svg></span>`;
+
+// ---------- v62: مشغل قرآن عالمي يكمل وانت بتتنقل ----------
+const quranAudio = new Audio(); quranAudio.preload = 'none';
+let quranState = { n:0, name:'', playing:false };
+const fmtAudioTime = sec => { sec=Math.max(0,Math.floor(sec||0)); return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); };
+function quranMiniEls(){ return {box:document.getElementById('quran-mini'),title:document.getElementById('qm-title'),sub:document.getElementById('qm-sub'),toggle:document.getElementById('qm-toggle'),seek:document.getElementById('qm-seek'),cur:document.getElementById('qm-cur'),dur:document.getElementById('qm-dur')}; }
+function renderQuranMini(status) {
+  const e=quranMiniEls(); if(!e.box) return;
+  const active=!!quranState.n;
+  e.box.hidden=!active; document.body.classList.toggle('quran-playing',active);
+  if(!active) return;
+  setText(e.title,'سورة '+quranState.name);
+  setText(e.sub,status || (quranAudio.paused?'واقف مؤقتًا':'بيشتغل دلوقتي')+' • مشاري راشد العفاسي');
+  if(e.toggle){ e.toggle.innerHTML=quranAudio.paused
+    ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+    e.toggle.setAttribute('aria-label',quranAudio.paused?'تشغيل القرآن':'إيقاف مؤقت'); }
+  if(e.seek && isFinite(quranAudio.duration) && quranAudio.duration>0) e.seek.value=Math.round(quranAudio.currentTime/quranAudio.duration*1000);
+  setText(e.cur,fmtAudioTime(quranAudio.currentTime)); setText(e.dur,fmtAudioTime(quranAudio.duration));
+  document.querySelectorAll('[data-quran-play]').forEach(b=>{
+    const on=+b.dataset.quranPlay===quranState.n;
+    b.classList.toggle('playing',on && !quranAudio.paused);
+    b.textContent=on ? (quranAudio.paused?'كمّل ▶':'واقف مؤقتًا ⏸') : 'اسمع 🎧';
+  });
+  try{ if('mediaSession' in navigator){ navigator.mediaSession.playbackState=quranAudio.paused?'paused':'playing';
+    if(navigator.mediaSession.setPositionState && isFinite(quranAudio.duration) && quranAudio.duration>0)
+      navigator.mediaSession.setPositionState({duration:quranAudio.duration,playbackRate:quranAudio.playbackRate||1,position:Math.min(quranAudio.currentTime,quranAudio.duration)}); } }catch(err){}
+}
+function setQuranMediaSession(){
+  try{ if(!('mediaSession' in navigator)) return;
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:'مشاري راشد العفاسي',album:'القرآن الكريم — زرعة',artwork:[{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
+    set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
+    set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
+    set('nexttrack',()=>playQuranSurah(Math.min(114,quranState.n+1)));
+    set('seekbackward',d=>{quranAudio.currentTime=Math.max(0,quranAudio.currentTime-(d.seekOffset||10))});
+    set('seekforward',d=>{quranAudio.currentTime=Math.min(quranAudio.duration||1e9,quranAudio.currentTime+(d.seekOffset||10))});
+    set('seekto',d=>{if(d.seekTime!=null)quranAudio.currentTime=d.seekTime});
+  }catch(e){}
+}
+async function playQuranSurah(n, name) {
+  n=Math.min(114,Math.max(1,+n||1));
+  name=name || (typeof SURAHS!=='undefined' ? SURAHS[n-1] : '') || '';
+  if(quranState.n===n && quranAudio.src){ if(quranAudio.paused) await quranAudio.play().catch(()=>toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت')); else quranAudio.pause(); renderQuranMini(); return; }
+  quranState={n,name,playing:true};
+  quranAudio.src='https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/'+n+'.mp3';
+  quranAudio.load(); setQuranMediaSession(); renderQuranMini('بيجهز الصوت…');
+  try{ await quranAudio.play(); }catch(e){ renderQuranMini('دوس تشغيل عشان يبدأ'); toast('مش قادر أشغّل السورة دلوقتي، اتأكد من النت ودوس تشغيل'); }
+  renderQuranMini();
+}
+function stopQuran(){ quranAudio.pause(); try{quranAudio.currentTime=0}catch(e){} quranAudio.removeAttribute('src'); quranAudio.load(); quranState={n:0,name:'',playing:false}; renderQuranMini(); }
+quranAudio.addEventListener('play',()=>renderQuranMini());
+quranAudio.addEventListener('pause',()=>renderQuranMini());
+quranAudio.addEventListener('timeupdate',()=>renderQuranMini());
+quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
+quranAudio.addEventListener('ended',()=>renderQuranMini('خلصت السورة'));
+quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini('الصوت وقف، اتأكد من النت ودوس تشغيل'); });
+document.addEventListener('DOMContentLoaded',()=>{
+  const e=quranMiniEls();
+  if(e.toggle)e.toggle.onclick=()=>{ if(quranAudio.paused)quranAudio.play().catch(()=>{}); else quranAudio.pause(); };
+  const stop=document.getElementById('qm-stop'); if(stop)stop.onclick=stopQuran;
+  const prev=document.getElementById('qm-prev'); if(prev)prev.onclick=()=>playQuranSurah(quranState.n-1);
+  const next=document.getElementById('qm-next'); if(next)next.onclick=()=>playQuranSurah(quranState.n+1);
+  if(e.seek)e.seek.oninput=()=>{ if(isFinite(quranAudio.duration))quranAudio.currentTime=+e.seek.value/1000*quranAudio.duration; renderQuranMini(); };
+});
+
+// ---------- v62: زر رجوع الموبايل — مكدس شاشات وطبقات ----------
+let navStack=[], navCurrent={kind:'home'}, navRestoring=false, navSeq=0, backLayers=[];
+function registerBackLayer(label, closeFn){ const layer={label,closeFn,at:Date.now()}; backLayers.push(layer); return ()=>{backLayers=backLayers.filter(x=>x!==layer)}; }
+function navLabel(entry){ return entry?.kind==='section' ? entry.name : 'home'; }
+function pushNav(entry){
+  if(navRestoring || !entry) return;
+  if(navLabel(navCurrent)===navLabel(entry) && JSON.stringify(navCurrent.args||[])===JSON.stringify(entry.args||[])) return;
+  if(navCurrent) navStack.push(navCurrent);
+  navStack=navStack.slice(-40); navCurrent=entry;
+  try{ history.pushState({zar3a:entry.kind,name:entry.name||'home'},'',location.href); }catch(e){}
+}
+function restoreNav(entry){
+  navRestoring=true; navSeq++;
+  try{
+    if(!entry || entry.kind==='home'){ show('home'); navCurrent={kind:'home'}; }
+    else if(entry.kind==='section' && SECTIONS[entry.name]){ navCurrent=entry; SECTIONS[entry.name](...(entry.args||[])); }
+    else { show('home'); navCurrent={kind:'home'}; }
+  } finally { setTimeout(()=>{navRestoring=false},0); }
+}
+function handleZar3aBack(){
+  // الطبقات اللي فوق الشاشة الأول: نوافذ/بروفايل/وسائط/A4
+  if(document.getElementById('app-modal')){ closeAppModal(null); return true; }
+  const media=document.getElementById('media-viewer'); if(media){ media.remove(); return true; }
+  const profile=document.getElementById('profile-overlay'); if(profile){ profile.remove(); document.body.classList.remove('profile-open'); return true; }
+  const a4=document.getElementById('a4-overlay'); if(a4){ a4.remove(); document.body.classList.remove('a4-open'); return true; }
+  const onboard=document.getElementById('zar3a-onboard'); if(onboard && !onboard.classList.contains('hide')){ document.getElementById('ob-skip')?.click(); return true; }
+  if(backLayers.length){ const layer=backLayers.pop(); try{layer.closeFn()}catch(e){} return true; }
+  const callOv=document.getElementById('call-overlay');
+  if(callOv && callOv.style.display==='flex'){ toast('المكالمة شغالة — اقفلها من زرار إنهاء المكالمة'); return true; }
+  if(navStack.length){ restoreNav(navStack.pop()); return true; }
+  if(navCurrent.kind!=='home'){ restoreNav({kind:'home'}); return true; }
+  return false; // الرئيسية بس: الموبايل يخرج
+}
+window.__zar3aHandleBack=handleZar3aBack;
+window.addEventListener('popstate',()=>{ if(!handleZar3aBack()){ try{history.pushState({zar3a:'home'},'',location.href)}catch(e){} } });
+
 // ---------- v58/v59: ثيم فاتح افتراضي + ليلي اختياري من حسابي ----------
 const THEME_PREFS = ['light','dark','system'];
 const validThemePref = v => THEME_PREFS.includes(v) ? v : 'light';
@@ -82,12 +273,11 @@ function themeSettingsUI(container) {
     try {
       const d = await api('/api/profile', { method: 'POST', body: { theme: next } });
       ME = d.user; applyTheme(ME.theme || next);
-      ok.textContent = next === 'dark' ? 'اتفعّل الثيم الليلي 🌙' : next === 'system' ? 'الثيم بقى حسب جهازك 📱' : 'رجعنا للثيم الفاتح ☀️';
-      ok.style.display = 'block';
+      if(ok) ok.textContent = next === 'dark' ? 'اتفعّل الثيم الليلي 🌙' : next === 'system' ? 'الثيم بقى حسب جهازك 📱' : 'رجعنا للثيم الفاتح ☀️';
+      if(ok) ok.style.display = 'block';
     } catch (e) {
       applyTheme(previous);
-      err.textContent = e.message || 'ما قدرناش نحفظ الثيم، جرّب تاني';
-      err.style.display = 'block';
+      if(err){err.textContent = e.message || 'ما قدرناش نحفظ الثيم، جرّب تاني'; err.style.display = 'block';}
     }
   });
 }
@@ -385,6 +575,7 @@ async function api(path, opts = {}) {
   return data;
 }
 function show(view) {
+  if (view === 'home' && !navRestoring) { navCurrent = {kind:'home'}; }
   document.body.classList.remove('chat-open'); document.body.classList.remove('houka-open');
   const bk = $('#back'); if (bk) bk.style.display = '';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
@@ -396,7 +587,9 @@ function show(view) {
 function section(html) { $('#section-body').innerHTML = html; show('section'); }
 
 // ---------- بروفايل مستخدم تاني: صفحة كاملة جوه التطبيق ----------
+let profileSeq=0;
 async function openUserProfile(username) {
+  const myProfileSeq=++profileSeq;
   document.getElementById('profile-overlay')?.remove();
   const ov = document.createElement('div');
   ov.id = 'profile-overlay'; ov.className = 'profile-overlay profile-page-overlay';
@@ -413,12 +606,14 @@ async function openUserProfile(username) {
   let u;
   try { u = (await api('/api/users/' + encodeURIComponent(username) + '/profile')).profile; }
   catch (e) {
+    if (myProfileSeq !== profileSeq || !ov.isConnected) return;
     ov.querySelector('.profile-page').innerHTML = `<div class="profile-page-top"><button class="profile-back">${icon('chevron')}<span>رجوع</span></button><b>البروفايل</b><span></span></div>
       <div class="profile-loading"><p class="muted">${esc(e.message)}</p><button class="btn ghost" id="pf-retry">حاول تاني</button></div>`;
     ov.querySelector('.profile-back').onclick = close;
     ov.querySelector('#pf-retry').onclick = () => openUserProfile(username);
     return;
   }
+  if (myProfileSeq !== profileSeq || !ov.isConnected) return;
   const fmtD = d => d ? new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', year:'numeric' }).format(new Date(d)) : '';
   const fmtDT = d => d ? new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' }).format(new Date(d)) : '';
   const genderLabel = u.gender === 'female' ? 'أنثى' : u.gender === 'male' ? 'ذكر' : 'غير محدد';
@@ -532,7 +727,7 @@ function bindProfileLinks(root) {
 const profileLink = (u, inner) =>
   `<button type="button" class="profile-link" data-profile="${esc(u.username)}" title="شوف بروفايل ${esc(u.name)}">${inner}</button>`;
 
-$('#back').onclick = () => show('home');
+$('#back').onclick = () => { if (!handleZar3aBack()) show('home'); };
 
 // ---------- auth ----------
 let authMode = 'register';
@@ -698,12 +893,12 @@ const TILES = [
  ['account','👤','حسابي','بروفايلك وإعداداتك','#efebe9','#5d4037'],
 ];
 $('#tiles').innerHTML = TILES.map(t =>
- `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
+ `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[0]==='deeni' ? deeniIcon('mosque') : t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
 document.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => SECTIONS[b.dataset.sec]());
 document.querySelectorAll('#bottomnav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#bottomnav button').forEach(x => x.classList.remove('on'));
   b.classList.add('on');
-  if (b.dataset.go === 'home') show('home'); else SECTIONS[b.dataset.go]();
+  if (b.dataset.go === 'home') { navStack = []; backLayers = []; show('home'); } else SECTIONS[b.dataset.go]();
 });
 
 // ---------- weather (Open-Meteo, no key) ----------
@@ -843,17 +1038,17 @@ const cropOptions = sel => CROPS.map(c => `<option ${c.name === sel ? 'selected'
 const fmtDate = iso => new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso + 'T12:00'));
 function addDays(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
 
-function genSteps(crop, start, irrigation) {
+function genSteps(crop, start, irrigation, area) {
   const D = crop.days;
-  if (crop.name === 'النعناع') return [[0,'تجهيز الأرض وتنظيف النجيل والسعد والحشائش المعمرة وإضافة السماد العضوي المتحلل'],[0,'زراعة المدادات/الشتلات السليمة على ٢٠–٣٠ سم في وجود الرطوبة — '+crop.seed],[2,'ري خفيف للتثبيت وفحص الجور الغائبة دون تغريق'],[10,'ترقيع الجور الغائبة وعزيق سطحي وإزالة الحشائش وهي صغيرة'],[25,'فحص المن والصدأ وظهر الورقة + دفعة أزوت مقسمة حسب التربة وعدد الحشات'],[45,'ضبط الري ('+irrigation+') على رطوبة ثابتة بلا غدق + تنظيف الحشائش والحدود'],[70,'تقييم طول السيقان والرائحة والسوق: طازج أم مجفف أم زيت، وتجهيز الحش والتجفيف/التقطير'],[90,'أول حشة عند الجاهزية غالبًا: صباحًا بعد الندى وترك ٥–١٠ سم فوق الأرض'],[97,'بعد الحشة: تنظيف البقايا المصابة ثم ري وتسميد مقسم لبدء نمو جديد'],[140,'حشة تالية حسب النمو والسوق + فحص الصدأ والمن وفترة أمان أي رش'],[190,'حشة/تقييم إنتاج ورق أو زيت وتسجيل الوزن والجودة والتكلفة'],[240,'تجديد البقع الضعيفة ومراجعة خطة السنة الثانية أو التجديد والدورة بعد ٢–٣ سنوات']].map(([off,text])=>({date:addDays(start,off),text,done:false}));
+  if (crop.name === 'النعناع') return [[0,'تجهيز الأرض وتنظيف النجيل والسعد والحشائش المعمرة وإضافة السماد العضوي المتحلل'],[0,'زراعة المدادات/الشتلات السليمة على ٢٠–٣٠ سم في وجود الرطوبة — '+scaledSeedText(crop,area)],[2,'ري خفيف للتثبيت وفحص الجور الغائبة دون تغريق'],[10,'ترقيع الجور الغائبة وعزيق سطحي وإزالة الحشائش وهي صغيرة'],[25,'فحص المن والصدأ وظهر الورقة + دفعة أزوت مقسمة حسب التربة وعدد الحشات'],[45,'ضبط الري ('+irrigation+') على رطوبة ثابتة بلا غدق + تنظيف الحشائش والحدود'],[70,'تقييم طول السيقان والرائحة والسوق: طازج أم مجفف أم زيت، وتجهيز الحش والتجفيف/التقطير'],[90,'أول حشة عند الجاهزية غالبًا: صباحًا بعد الندى وترك ٥–١٠ سم فوق الأرض'],[97,'بعد الحشة: تنظيف البقايا المصابة ثم ري وتسميد مقسم لبدء نمو جديد'],[140,'حشة تالية حسب النمو والسوق + فحص الصدأ والمن وفترة أمان أي رش'],[190,'حشة/تقييم إنتاج ورق أو زيت وتسجيل الوزن والجودة والتكلفة'],[240,'تجديد البقع الضعيفة ومراجعة خطة السنة الثانية أو التجديد والدورة بعد ٢–٣ سنوات']].map(([off,text])=>({date:addDays(start,off),text,done:false}));
   if (crop.name === 'الورد') return [[0,'اختيار مكان مشمس ٦ ساعات وتجهيز تربة عميقة جيدة الصرف وكمبوست متحلل'],[0,'زراعة الشتلات بالمسافة حسب النوع وري غزير للتثبيت دون بلل الورق'],[7,'فحص الرطوبة والذبول وتثبيت الدعامة للمتسلق/الشجري وإزالة سرطانات الأصل'],[21,'ملش عضوي بعيد قليلًا عن الساق + فحص المن والبقعة السوداء وظهر الورقة'],[45,'تسميد خفيف متوازن بعد الري في النمو النشط حسب الملصق والتربة'],[75,'تشكيل خفيف وإزالة الميت والمتقاطع والزهر الذابل حتى ورقة خماسية قوية'],[110,'متابعة البراعم والتربس والأكاروس وضبط الري العميق عند القاعدة'],[150,'قطف صباحي عند بدء تفتح البرعم ووضع السيقان فورًا في ماء نظيف'],[210,'تقليم تنظيف بعد موجة إزهار — والرامبلر يُقلم بعد إزهاره لا في الشتاء'],[300,'مراجعة الخريف: كمبوست وفحص أمراض وتجهيز تقليم يناير–فبراير للأنواع المكررة'],[365,'تقييم سنة كاملة: عدد السيقان الصالحة وعمر الفازة وأفضل صنف لمكانك وسوقك']].map(([off,text])=>({date:addDays(start,off),text,done:false}));
   const raw = [
-    [0, 'تجهيز الأرض والحرث والتسوية وإضافة السماد العضوي'],
-    [0, 'الزراعة/الشتل — الكمية التقريبية: ' + crop.seed],
+    [0, 'تجهيز الأرض والحرث والتسوية وإضافة السماد العضوي' + (area ? ` — لمساحتك ${area.label}: سماد عضوي متحلل تقريبًا ${fmtNum(10*area.feddan)}–${fmtNum(20*area.feddan)} م³، وسوبر فوسفات عند التجهيز ${fmtNum(150*area.feddan)}–${fmtNum(200*area.feddan)} كجم (إرشادي وحسب تحليل التربة)` : '')],
+    [0, 'الزراعة/الشتل — الكمية التقريبية: ' + scaledSeedText(crop, area)],
     [2, 'رية الزراعة والتأكد من الإنبات/تثبيت الشتلات'],
     [Math.round(D * .08), 'ترقيع الجور الغائبة وخربشة أولى ومكافحة حشائش'],
     [Math.round(D * .15), 'خف النباتات الزائدة + دفعة تسميد أزوتي أولى'],
-    [Math.round(D * .25), 'عزيق وترديم (حسب المحصول) + فحص آفات وأمراض'],
+    [Math.round(D * .25), 'عزيق وترديم (حسب المحصول) + فحص آفات وأمراض' + (area ? ` — كل ١٠ مم ري على مساحتك = ${fmtNum(irrigationLiters(area,10))} لتر ماء` : '')],
     [Math.round(D * .35), 'دفعة تسميد ثانية + ري منتظم (' + irrigation + ') بدون تغريق'],
     [Math.round(D * .5), 'فحص شامل: آفات/أمراض/نقص عناصر، ورش وقائي عند الحاجة حسب الملصق'],
     [Math.round(D * .65), 'دفعة تسميد أخيرة (بوتاسيوم لجودة الثمار) وتقليل الأزوت'],
@@ -873,20 +1068,21 @@ SECTIONS.plans = async function (prefillCrop, focus) {
     <p class="muted">🔔 هنفكرك بصوت قبل كل خطوة بيوم «بكرة عندك كذا» وصباح يومها — تقدر تغيّر المعاد أو تقفلها من إعدادات الإشعارات.</p>
     <div id="p-img"></div>
     <label>هتزرع إيه؟</label><select id="p-crop">${cropOptions(prefillCrop)}</select>
-    <div class="flex"><div><label>المساحة (فدان)</label><input id="p-area" type="number" step="0.25" value="1"></div>
-    <div><label>نوع التربة</label><select id="p-soil"><option>طينية</option><option>رملية</option><option>طميية</option><option>صفراء</option></select></div></div>
+    ${areaPickerHTML('p',1,'feddan')}
+    <div class="flex"><div><label>نوع التربة</label><select id="p-soil"><option>طينية</option><option>رملية</option><option>طميية</option><option>صفراء</option></select></div><div></div></div>
     <div class="flex"><div><label>طريقة الري</label><select id="p-irr"><option>غمر</option><option>تنقيط</option><option>رش</option><option>محوري</option></select></div>
     <div><label>تاريخ البدء</label><input id="p-start" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
     <div style="height:12px"></div><button class="btn" id="p-create">اعمل الخطة</button>
     <div class="err" id="p-err"></div></div>
     <div id="p-list"></div>`);
-  const updImg = () => { $('#p-img').innerHTML = cropImg(CROPS.find(c => c.name === $('#p-crop').value), true); };
+  bindAreaPicker('p');
+  const updImg = () => { const el=$('#p-img'); if(el) el.innerHTML = cropImg(CROPS.find(c => c.name === $('#p-crop').value), true); };
   $('#p-crop').onchange = updImg; updImg();
   const render = async () => {
     const { items } = await api('/api/plans');
     $('#p-list').innerHTML = items.map(pl => {
       const done = pl.steps.filter(s => s.done).length;
-      return `<div class="card">${cropImg(cropByName(pl.crop), true)}<h2>${esc(pl.crop)} — ${esc(pl.area)} فدان</h2>
+      return `<div class="card">${cropImg(cropByName(pl.crop), true)}<h2>${esc(pl.crop)} — ${esc(pl.areaLabel || (pl.area + ' فدان'))}</h2>
       <div class="muted">تربة ${esc(pl.soil)} • ري ${esc(pl.irrigation)} • بدء ${fmtDate(pl.start)} • أنجزت ${done}/${pl.steps.length}</div>
       ${pl.steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''} ${focus && focus.planId === pl.id && +focus.stepIndex === i ? 'focus-step' : ''}" id="step-${pl.id}-${i}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
         <div class="st"><b>${fmtDate(s.date)}</b><br>${esc(s.text)}</div></div>`).join('')}
@@ -907,11 +1103,13 @@ SECTIONS.plans = async function (prefillCrop, focus) {
     try {
       const crop = CROPS.find(c => c.name === $('#p-crop').value);
       const start = $('#p-start').value;
+      const area = readArea('p');
+      if (!(area.m2 > 0)) throw new Error('اكتب مساحة صحيحة أكبر من صفر');
       await api('/api/plans', { method: 'POST', body: {
-        crop: crop.name, area: $('#p-area').value, soil: $('#p-soil').value,
-        irrigation: $('#p-irr').value, start, steps: genSteps(crop, start, $('#p-irr').value) } });
+        crop: crop.name, area: area.feddan, areaLabel: area.label, areaUnit: area.unit, areaM2: area.m2, soil: $('#p-soil').value,
+        irrigation: $('#p-irr').value, start, steps: genSteps(crop, start, $('#p-irr').value, area) } });
       render();
-    } catch (e) { const x = $('#p-err'); x.textContent = e.message; x.style.display = 'block'; }
+    } catch (e) { const x = $('#p-err'); if(x){x.textContent = e.message; x.style.display = 'block';} }
   };
   await render();
   if (focus && focus.planId) {
@@ -925,6 +1123,11 @@ SECTIONS.guide = function () {
   section(`<div class="card"><h2>📖 دليل المحصول</h2>
     <input id="g-q" placeholder="ابحث عن محصول… مثال: النعناع أو الورد">
     <div style="margin-top:8px">${['الكل','خضار','الورود','نباتات عطرية','محصول حقلي','فاكهة','علف'].map(t => `<button class="chip guide-type" data-type="${t}">${t === 'الورود' ? '🌹 الورود' : t === 'نباتات عطرية' ? '🌿 نباتات عطرية' : t}</button>`).join('')}</div>
+    <h3 style="margin-top:14px;color:var(--green)">حاسبة المساحة والكميات</h3>
+    <p class="muted">اختار فدان أو قيراط أو سهم أو متر مربع أو حوض صغير أو أصيص، وكميات التقاوي/الشتلات والتسميد والري في كل محصول هتتحسب تناسبيًا. الفدان المصري ٤٢٠٠٫٨٣ م²، والقيراط ١٧٥٫٠٣ م²، والسهم ٧٫٢٩ م².</p>
+    ${areaPickerHTML('g',1,'qirat')}
+    <div class="flex"><div><label>عمق رية واحدة (مم)</label><input id="g-depth" type="number" min="0" step="any" value="10"></div>
+    <div><label>ماء رش إرشادي (لتر/فدان)</label><input id="g-spray" type="number" min="0" step="any" value="200"></div></div>
     </div><div id="g-list"></div>`);
   let type = 'الكل';
   const norm = s => String(s || '').toLowerCase().replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي').trim();
@@ -941,7 +1144,9 @@ SECTIONS.guide = function () {
         return (type === 'الكل' || c.type === type) && (!q || hay.includes(q));
       }).map(c => `<div class="card crop-guide-card">${cropImg(c)}<h2>${esc(c.name)} <span class="chip">${esc(c.type)}</span><span class="chip">${esc(c.season)}</span></h2>
         <div><b>ميعاد الزراعة:</b> ${esc(c.plant)}</div><div><b>الحصاد:</b> ${esc(c.harvest)}</div>
-        <div><b>كمية التقاوي/الشتلات:</b> ${esc(c.seed)}</div><div class="muted" style="margin-top:6px">${esc(c.notes)}</div>
+        <div><b>كمية التقاوي/الشتلات:</b> ${esc(scaledSeedText(c, readArea('g')))}</div>
+        <div class="muted" style="margin-top:6px"><b>لمساحتك:</b> سماد عضوي متحلل ${fmtNum(10*readArea('g').feddan)}–${fmtNum(20*readArea('g').feddan)} م³ • سوبر فوسفات تجهيز ${fmtNum(150*readArea('g').feddan)}–${fmtNum(200*readArea('g').feddan)} كجم • رية ${fmtNum(parseFloat($('#g-depth')?.value)||0)} مم = ${fmtNum(irrigationLiters(readArea('g'),parseFloat($('#g-depth')?.value)||0))} لتر • ماء رش تناسبي ${fmtNum((parseFloat($('#g-spray')?.value)||0)*readArea('g').feddan)} لتر (الجرعة وتركيزها من ملصق المبيد، لا تزود التركيز لمساحة صغيرة).</div>
+        <div class="muted" style="margin-top:6px">${esc(c.notes)}</div>
         ${detailsHtml(c)}
         <div class="crop-guide-actions">${c.details ? `<button class="btn gold small" data-guide-open="${esc(c.name)}" aria-expanded="false">افتح دليل ${esc(c.name)} الكامل</button>` : ''}
         <button class="btn small" data-start="${esc(c.name)}">ابدأ ${esc(c.name)} في خطوة بخطوة</button></div></div>`).join('')
@@ -950,11 +1155,14 @@ SECTIONS.guide = function () {
     document.querySelectorAll('[data-guide-open]').forEach(b => b.onclick = () => {
       const box = document.getElementById('guide-details-' + b.dataset.guideOpen); if (!box) return;
       const opening = box.hidden; box.hidden = !opening;
+      if (opening) registerBackLayer('guide-details', () => { box.hidden = true; b.setAttribute('aria-expanded','false'); b.textContent = 'افتح دليل ' + b.dataset.guideOpen + ' الكامل'; });
       b.setAttribute('aria-expanded', opening ? 'true' : 'false');
       b.textContent = opening ? 'اقفل الدليل الكامل' : 'افتح دليل ' + b.dataset.guideOpen + ' الكامل';
       if (opening) setTimeout(() => box.scrollIntoView({behavior:'smooth',block:'start'}), 60);
     });
   };
+  bindAreaPicker('g', () => render());
+  ['g-depth','g-spray'].forEach(id=>{const el=document.getElementById(id); if(el)el.oninput=render;});
   $('#g-q').oninput = render;
   document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { type = b.dataset.type; render(); });
   render();
@@ -965,23 +1173,24 @@ SECTIONS.fert = function () {
   section(`<div class="card"><h2>🧪 برنامج تسميدي</h2>
     <div id="f-img"></div>
     <label>المحصول</label><select id="f-crop">${cropOptions()}</select>
-    <div class="flex"><div><label>عمر النبات (يوم)</label><input id="f-age" type="number" value="20"></div>
-    <div><label>المساحة (فدان)</label><input id="f-area" type="number" step="0.25" value="1"></div></div>
+    <div class="flex"><div><label>عمر النبات (يوم)</label><input id="f-age" type="number" value="20"></div><div></div></div>
+    ${areaPickerHTML('f',1,'feddan')}
     <div class="flex"><div><label>نوع التربة</label><select id="f-soil"><option>طينية</option><option>رملية</option><option>طميية</option><option>صفراء</option></select></div>
     <div><label>طريقة الري</label><select id="f-irr"><option>غمر</option><option>تنقيط</option><option>رش</option></select></div></div>
     <div style="height:12px"></div><button class="btn" id="f-go">اعمل البرنامج</button>
     <div id="f-out"></div>
     <p class="muted" style="margin-top:10px">⚠️ الكميات إرشادية عامة للفدان وتتغير حسب تحليل التربة والصنف والملوحة؛ أكّدها مع مهندس المنطقة أو تحليل تربة قبل التطبيق.</p></div>`);
-  const updFertImg = () => { $('#f-img').innerHTML = cropImg(CROPS.find(c => c.name === $('#f-crop').value), true); };
+  bindAreaPicker('f');
+  const updFertImg = () => { const el=$('#f-img'); if(el) el.innerHTML = cropImg(CROPS.find(c => c.name === $('#f-crop').value), true); };
   $('#f-crop').onchange = updFertImg; updFertImg();
   $('#f-go').onclick = () => {
     const crop = CROPS.find(c => c.name === $('#f-crop').value);
-    const age = +$('#f-age').value || 0, area = +$('#f-area').value || 1;
+    const age = +$('#f-age').value || 0, areaObj = readArea('f'), area = areaObj.feddan || 0; if(!(area>0)){ $('#f-out').innerHTML='<div class="err" style="display:block">اكتب مساحة صحيحة أكبر من صفر</div>'; return; }
     const sandy = $('#f-soil').value === 'رملية';
     if (crop.name === 'النعناع' || crop.name === 'الورد') {
       const mint = crop.name === 'النعناع';
       const rows = (mint ? [['عند التجهيز','سماد عضوي متحلل','٢٠–٣٠ م³/فدان × '+area,'يُخلط بالتربة قبل الزراعة'],['عند التجهيز/بداية النشاط','فوسفور أساسي + كبريت عند الحاجة','حسب تحليل التربة','لا رقم ثابت لكل أرض'],['بعد التأسيس وبعد كل حشة','أزوت مقسم','إجمالي ٨٠–١٤٠ وحدة/فدان/سنة × '+area,'دفعات صغيرة؛ لا تنثر على ورق مبلل'],['مقسمة على الموسم','سلفات بوتاسيوم','نحو ١٠٠ كجم/فدان/سنة × '+area,'مع الري أو سرًا قرب الخطوط'],['عند الحاجة/نقص مثبت','سلفات مغنسيوم','نحو ٥٠ كجم/فدان/سنة × '+area,'مقسمة وبحسب التحليل']] : [['بعد تقليم نهاية الشتاء','كمبوست/سماد عضوي متحلل','طبقة حول النبات بعيدًا عن الساق','لكل نبات/حوض حسب الحجم'],['كل ٤–٦ أسابيع في النمو النشط','سماد متوازن أو مخصص للورد','جرعة الملصق فقط','بعد ري خفيف، لا على جذور عطشانة'],['قبل/أثناء تكوين البراعم','بوتاسيوم ضمن برنامج متوازن','حسب تحليل التربة والملصق','يدعم جودة الزهرة دون إفراط'],['عند نقص مثبت فقط','حديد/مغنسيوم/كالسيوم','حسب التحليل والملصق','لا تعالج بالتخمين'],['أواخر الموسم/موجة حر','تقليل أو إيقاف الأزوت','—','لمنع نمو غض ضعيف وحرق الجذور']]).map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
-      $('#f-out').innerHTML = cropImg(crop,true)+`<table><tr><th>التوقيت</th><th>السماد</th><th>الكمية الإرشادية</th><th>الطريقة</th></tr>${rows}</table><p class="muted" style="margin-top:8px">${mint?'النعناع شره للتسميد لكن الأزوت الزائد يزيد الصدأ وقد يضعف جودة الزيت؛ قسّم الدفعات بعد كل حشة.':'الورد يحب التغذية المنتظمة الخفيفة؛ الإفراط يحرق الجذور ويزيد المن والبياض الدقيقي.'} أكّد البرنامج بتحليل تربة وماء وملصق السماد.</p>`; return;
+      $('#f-out').innerHTML = cropImg(crop,true)+`<p class="muted">المساحة: ${esc(areaObj.label)} = ${fmtNum(areaObj.m2)} م² (${fmtNum(area,5)} فدان). للأصيص/الحوض الصغير التسميد بالملصق لكل نبات أهم من التناسب الحسابي وحده.</p><table><tr><th>التوقيت</th><th>السماد</th><th>الكمية الإرشادية</th><th>الطريقة</th></tr>${rows}</table><p class="muted" style="margin-top:8px">${mint?'النعناع شره للتسميد لكن الأزوت الزائد يزيد الصدأ وقد يضعف جودة الزيت؛ قسّم الدفعات بعد كل حشة.':'الورد يحب التغذية المنتظمة الخفيفة؛ الإفراط يحرق الجذور ويزيد المن والبياض الدقيقي.'} أكّد البرنامج بتحليل تربة وماء وملصق السماد.</p>`; return;
     }
     const totalN = sandy ? 120 : 100; // kg N/feddan guidance
     const stages = [
@@ -994,7 +1203,7 @@ SECTIONS.fert = function () {
     const rows = stages.filter(([f]) => crop.days * f >= age - 7)
       .map(([f, stage, fert, kg, how]) => `<tr><td>يوم ${Math.round(crop.days * f)}</td><td>${stage}</td><td>${fert}</td><td>${Math.round(kg * area)} كجم</td><td>${how}</td></tr>`).join('');
     $('#f-out').innerHTML = cropImg(crop, true) + `<table><tr><th>التوقيت</th><th>المرحلة</th><th>السماد</th><th>الكمية لمساحتك</th><th>الطريقة</th></tr>${rows}</table>
-      <p class="muted" style="margin-top:8px">سوبر فوسفات ١٥٪ يضاف عند تجهيز الأرض (١٥٠–٢٠٠ كجم/فدان) وسماد عضوي متحلل ١٠–٢٠ م³/فدان إن أمكن. في التربة الرملية قسّم الدفعات على مرات أكثر.</p>`;
+      <p class="muted" style="margin-top:8px">سوبر فوسفات ١٥٪ عند تجهيز الأرض لمساحتك (${areaObj.label}): ${fmtNum(150*area)}–${fmtNum(200*area)} كجم، وسماد عضوي متحلل ${fmtNum(10*area)}–${fmtNum(20*area)} م³ إن أمكن. كل ١٠ مم ري = ${fmtNum(irrigationLiters(areaObj,10))} لتر. في التربة الرملية قسّم الدفعات على مرات أكثر.</p>`;
   };
 };
 
@@ -1791,12 +2000,12 @@ SECTIONS.notes = async function () {
 
 // ديني
 SECTIONS.deeni = function () {
-  section(`<div class="card"><h2>🕌 ديني</h2>
-    <div class="flex">
-      <button class="btn small" data-d="azkar-morning">أذكار الصباح</button>
-      <button class="btn small" data-d="azkar-evening">أذكار المساء</button>
-      <button class="btn small gold" data-d="prayer">مواقيت الصلاة</button>
-      <button class="btn small gold" data-d="quran">القرآن الكريم</button>
+  section(`<div class="card deeni-card"><h2 class="deeni-title">${deeniIcon('mosque')} ديني</h2>
+    <div class="deeni-tabs" role="tablist" aria-label="أقسام ديني">
+      <button class="deeni-tab morning" data-d="azkar-morning">${deeniIcon('sunrise')}<span>أذكار الصباح</span></button>
+      <button class="deeni-tab evening" data-d="azkar-evening">${deeniIcon('sunset')}<span>أذكار المساء</span></button>
+      <button class="deeni-tab prayer" data-d="prayer">${deeniIcon('prayerClock')}<span>مواقيت الصلاة</span></button>
+      <button class="deeni-tab quran" data-d="quran">${deeniIcon('quranBook')}<span>القرآن الكريم</span></button>
     </div><div id="salawat-box"></div><div id="d-body"></div></div>`);
   salawatUI($('#salawat-box'));
   const body = $('#d-body');
@@ -1808,7 +2017,7 @@ SECTIONS.deeni = function () {
     if (progress.date !== today) progress = { date: today };
     progress[kind] = progress[kind] || {};
     const render = () => {
-      body.innerHTML = `<h2 style="margin-top:14px">${set.title}</h2>` + set.items.map((it, i) => {
+      body.innerHTML = `<h2 class="deeni-head">${deeniIcon(kind==='morning'?'sunrise':'sunset')} ${set.title}</h2>` + set.items.map((it, i) => {
         const c = progress[kind][i] || 0;
         return `<div class="azkar-item"><p>${it.t}</p>
           <div class="muted">${it.s} • التكرار ${it.n}</div>
@@ -1837,11 +2046,11 @@ SECTIONS.deeni = function () {
       'دمياط':[31.417,31.814],'العريش':[31.132,33.803],'مطروح':[31.354,27.237]
     };
     const norm = t => String(t||'').trim().replace(/[ً-ٰٟ]/g,'').replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ');
-    body.innerHTML = `<h2 style="margin-top:14px">مواقيت الصلاة</h2>
+    body.innerHTML = `<div class="prayer-ui"><h2 class="deeni-head">${deeniIcon('prayerClock')} مواقيت الصلاة</h2>
       <div class="flex"><input id="pr-city" placeholder="المدينة، مثال: أبو حمص" value="أبو حمص" style="flex:2">
       <button class="btn small" id="pr-go">هات المواقيت</button>
       <button class="btn small gold" id="pr-gps">📍 موقعي</button></div>
-      <div id="pr-out" class="muted" style="margin-top:10px"></div><div id="ad-box"></div>`;
+      <div id="pr-out" class="muted" style="margin-top:10px"></div><div id="ad-box"></div></div>`;
     adhanUI($('#ad-box'));
     const names = { Fajr:'الفجر', Sunrise:'الشروق', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
     let timer = null;
@@ -1856,45 +2065,46 @@ SECTIONS.deeni = function () {
         else { next = 'Fajr'; left = 1440 - cur + mins('Fajr'); }
         const h = Math.floor(left/60), m = Math.floor(left%60);
         const el = $('#pr-next');
-        if (el) el.innerHTML = `🕌 الصلاة الجاية: <b>${names[next]}</b> الساعة ${t[next].slice(0,5)} — باقي ${h ? h + ' ساعة و' : ''}${m} دقيقة`;
+        if (el) el.innerHTML = `الصلاة الجاية: <b>${names[next]}</b> الساعة ${t[next].slice(0,5)} — باقي ${h ? h + ' ساعة و' : ''}${m} دقيقة`;
       };
-      $('#pr-out').innerHTML =
-        `<div><b>${esc(label)}</b> — ${d.data.date.hijri.day} ${d.data.date.hijri.month.ar} ${d.data.date.hijri.year} هـ — الطريقة المصرية</div>
-         <div id="pr-next" style="margin:8px 0;color:var(--green)"></div>` +
-        Object.keys(names).map(k => `<div class="surah"><span>${names[k]}</span><b>${t[k].slice(0,5)}</b></div>`).join('');
+      const prayerIcons={Fajr:'sunrise',Sunrise:'sun',Dhuhr:'sun',Asr:'sunset',Maghrib:'sunset',Isha:'moon'};
+      setHTML('#pr-out',
+        `<div class="prayer-date"><b>${esc(label)}</b> — ${d.data.date.hijri.day} ${d.data.date.hijri.month.ar} ${d.data.date.hijri.year} هـ — الطريقة المصرية</div>
+         <div id="pr-next" class="prayer-next"></div>` +
+        Object.keys(names).map(k => `<div class="prayer-row ${k.toLowerCase()}"><span class="prayer-name">${deeniIcon(prayerIcons[k])}${names[k]}</span><b>${t[k].slice(0,5)}</b></div>`).join(''));
       renderNext();
       clearInterval(timer); timer = setInterval(renderNext, 30000);
     };
     const byCoords = async (lat, lon, label) => {
-      $('#pr-out').textContent = 'بنجيب المواقيت…';
+      setText('#pr-out', 'بنجيب المواقيت…');
       try {
         const ts = Math.floor(Date.now()/1000);
         const r = await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lon}&method=5`);
         const d = await r.json();
         if (!d.data || !d.data.timings) throw new Error('bad');
         show(d, label); adhanUI($('#ad-box'), lat, lon, label);
-      } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'; }
+      } catch (e) { setText('#pr-out', 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'); }
     };
     $('#pr-go').onclick = async () => {
       const city = $('#pr-city').value.trim();
       const hit = CITIES[norm(city)];
       if (hit) return byCoords(hit[0], hit[1], city);
-      $('#pr-out').textContent = 'بندوّر على المدينة…';
+      setText('#pr-out', 'بندوّر على المدينة…');
       try {
         const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=1&language=ar&countryCode=EG')).json();
         if (g.results && g.results.length) return byCoords(g.results[0].latitude, g.results[0].longitude, g.results[0].name);
-        $('#pr-out').textContent = 'مش لاقي المدينة دي، جرّب اسم مدينة قريبة أو دوس «موقعي».';
-      } catch (e) { $('#pr-out').textContent = 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'; }
+        setText('#pr-out', 'مش لاقي المدينة دي، جرّب اسم مدينة قريبة أو دوس «موقعي».');
+      } catch (e) { setText('#pr-out', 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'); }
     };
     $('#pr-gps').onclick = async () => {
       const askCityOrRetry = async (title, intro) => {
         const choice = await locationModal({ title, intro, primaryLabel: 'جرّب تاني' });
         if (choice && choice.action === 'city') { $('#pr-city').value = choice.city; $('#pr-go').click(); }
         else if (choice && choice.action === 'primary') $('#pr-gps').click();
-        else { $('#pr-out').textContent = 'ما قدرناش نحدد موقعك، هنعرض مواقيت أبو حمص:'; byCoords(31.106, 30.309, 'أبو حمص'); }
+        else { setText('#pr-out', 'ما قدرناش نحدد موقعك، هنعرض مواقيت أبو حمص:'); byCoords(31.106, 30.309, 'أبو حمص'); }
       };
       if (!navigator.geolocation) return askCityOrRetry('تحديد الموقع مش متاح هنا', 'المتصفح ده مش بيدعم تحديد الموقع، بس تقدر تكتب مدينتك يدويًا.');
-      $('#pr-out').textContent = 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.';
+      setText('#pr-out', 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.');
       navigator.geolocation.getCurrentPosition(
         pos => byCoords(pos.coords.latitude, pos.coords.longitude, 'موقعك الحالي 📍'),
         () => askCityOrRetry('مش قادر أحدد موقعك', 'غالبًا إذن الموقع مقفول عن زرعة. فعّله بالخطوات دي، أو اكتب مدينتك يدويًا.'),
@@ -1903,26 +2113,33 @@ SECTIONS.deeni = function () {
     byCoords(31.106, 30.309, 'أبو حمص');
   }
   function quran() {
-    body.innerHTML = `<h2 style="margin-top:14px">القرآن الكريم</h2>
-      <p class="muted">القراءة من مصدر موثّق (Quran.com) والسماع بصوت مشاري راشد العفاسي. النص القرآني لا يُعدَّل داخل التطبيق.</p>
-      <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div>`;
+    body.innerHTML = `<div class="quran-ui"><h2 class="deeni-head">${deeniIcon('quranBook')} القرآن الكريم</h2>
+      <p class="muted">القراءة من مصدر موثّق (Quran.com)، والسماع بصوت مشاري راشد العفاسي من مشغل زرعة اللي بيكمل وانت بتتنقل بين الأقسام. النص القرآني لا يُعدَّل داخل التطبيق.</p>
+      <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div></div>`;
     const render = () => {
       const q = $('#q-q').value.trim();
       $('#q-list').innerHTML = SURAHS.map((s, i) => ({ s, n: i + 1 })).filter(x => x.s.includes(q))
-        .map(x => `<div class="surah"><span>${x.n}. سورة ${x.s}</span>
-          <span><a href="https://quran.com/${x.n}" target="_blank" rel="noopener">اقرأ</a> •
-          <a href="https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${x.n}.mp3" target="_blank" rel="noopener">اسمع 🎧</a></span></div>`).join('');
+        .map(x => `<div class="quran-row"><span class="surah-name">${deeniIcon('quranBook')}${x.n}. سورة ${x.s}</span>
+          <span class="quran-actions"><a href="https://quran.com/${x.n}" target="_blank" rel="noopener">اقرأ</a>
+          <button type="button" class="quran-play" data-quran-play="${x.n}" data-quran-name="${esc(x.s)}">اسمع 🎧</button></span></div>`).join('');
+      $('#q-list').querySelectorAll('[data-quran-play]').forEach(b=>b.onclick=()=>playQuranSurah(+b.dataset.quranPlay,b.dataset.quranName));
+      renderQuranMini();
     };
     $('#q-q').oninput = render; render();
   }
-  body.parentElement.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
-    const d = b.dataset.d;
+  let currentDeeni = new Date().getHours() < 15 ? 'azkar-morning' : 'azkar-evening';
+  const openDeeni = (d, fromBack) => {
+    const prev = currentDeeni;
+    if (!fromBack && prev !== d) registerBackLayer('deeni-tab', () => openDeeni(prev, true));
+    currentDeeni = d;
+    body.parentElement.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x.dataset.d===d));
     if (d === 'azkar-morning') azkar('morning');
     else if (d === 'azkar-evening') azkar('evening');
     else if (d === 'prayer') prayer();
     else quran();
-  });
-  azkar(new Date().getHours() < 15 ? 'morning' : 'evening');
+  };
+  body.parentElement.querySelectorAll('[data-d]').forEach(b => b.onclick = () => openDeeni(b.dataset.d));
+  openDeeni(currentDeeni, true);
 };
 
 // ---------- ورقة A4 للطباعة / PDF ----------
@@ -2687,10 +2904,17 @@ function renderCallSpeaker() {
 async function applyCallSpeaker(on) {
   const native = window.Zar3aNative;
   if (native && typeof native.setSpeakerphone === 'function') {
-    const ok = native.setSpeakerphone(!!on);
-    if (ok === false) throw new Error('مش قادر أشغّل الاسبيكر على الموبايل ده');
+    let ok = false;
+    try { ok = native.setSpeakerphone(!!on); } catch (e) { ok = false; }
+    if (ok === false && on) {
+      // إعادة محاولة بعد لحظة: وضع الصوت في أندرويد أحيانًا يحتاج المكالمة تستقر
+      await new Promise(r=>setTimeout(r,350));
+      try { ok = native.setSpeakerphone(true); } catch (e) {}
+    }
+    if (ok === false) throw new Error(IN_APP ? 'حدّث تطبيق زرعة من رابط التحميل عشان الاسبيكر يشتغل على موبايلك' : 'مش قادر أشغّل الاسبيكر على الموبايل ده');
     return true;
   }
+  if (IN_APP) throw new Error('حدّث تطبيق زرعة من رابط التحميل عشان الاسبيكر يشتغل على موبايلك');
   const el = document.getElementById(callState && callState.video ? 'call-remote' : 'call-remote-audio');
   if (el && typeof el.setSinkId === 'function' && navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
     const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
@@ -2786,9 +3010,9 @@ function showCallUI(title, status, video, photo) {
   const ml = ov.querySelector('#call-mute-label'); if (ml) ml.textContent = 'كتم';
   const cl = ov.querySelector('#call-cam-label'); if (cl) cl.textContent = 'الكاميرا';
   // v56: الفيديو يبدأ بالاسبيكر شغال، والصوت يبدأ على سماعة الأذن — والمستخدم يبدّل براحته
-  callSpeakerOn = !!video;
+  callSpeakerOn = true; // v62: الاسبيكر شغال افتراضيًا صوت وفيديو عشان الطرفين يسمعوا
   renderCallSpeaker();
-  applyCallSpeaker(callSpeakerOn).catch(() => { if (callSpeakerOn) { callSpeakerOn = false; renderCallSpeaker(); } });
+  applyCallSpeaker(callSpeakerOn).catch(() => { /* سيب الحالة شغالة؛ المستخدم يقدر يبدّل، ومفيش تحذير متصفح جوه التطبيق */ });
 }
 function markCallConnected() {
   if (!callState) return;
@@ -2801,6 +3025,12 @@ function markCallConnected() {
 }
 function playRemote(fromTap) {
   if (!callState) return;
+  const remoteAudio = document.getElementById('call-remote-audio');
+  if (remoteAudio && callState.remoteStream) {
+    if (remoteAudio.srcObject !== callState.remoteStream) remoteAudio.srcObject = callState.remoteStream;
+    remoteAudio.muted = false; remoteAudio.volume = 1;
+    remoteAudio.play().catch(()=>{});
+  }
   const v = document.getElementById(callState.video ? 'call-remote' : 'call-remote-audio');
   if (!v || !v.srcObject) return;
   if (callState.video) {
@@ -2810,7 +3040,7 @@ function playRemote(fromTap) {
     if (rv) { rv.style.display = 'none'; rv.style.visibility = 'hidden'; rv.style.opacity = '0'; }
   }
   const p = v.play();
-  const ok = () => { v.muted = false; const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'none'; };
+  const ok = () => { if (!callState.video) v.muted = false; const tap = document.getElementById('call-tap'); if (tap) tap.style.display = 'none'; };
   if (p && p.catch) p.then(ok).catch(() => {
     // autoplay blocked: keep muted picture if possible, show tap-to-play
     v.muted = true;
@@ -2835,20 +3065,20 @@ function playRingTone(freq, at, dur, gainPeak, type) {
 }
 function ringBeep(kind) {
   const mode = kind || ringKind || 'incoming';
-  if (navigator.vibrate) navigator.vibrate(mode === 'incoming' ? [420, 180, 420, 180, 650] : [180, 700, 180]);
+  if (navigator.vibrate) navigator.vibrate(mode === 'incoming' ? [220,120,220,120,420,900] : [140,900,140]);
   unlockAudio().then(() => {
     if (!audioCtx || audioCtx.state !== 'running' || !ringKind) return;
     const t = audioCtx.currentTime + 0.03;
     if (mode === 'incoming') {
-      // جرس لطيف: نغمتين دافيتين مع هارموني خفيف، مش صفارة مزعجة
-      [659.25, 880, 659.25].forEach((f, i) => {
-        playRingTone(f, t + i * 0.34, 0.34, 0.16, 'sine');
-        playRingTone(f * 2, t + i * 0.34, 0.22, 0.035, 'triangle');
+      // v62: تشايم عصري هادي C–E–G–B مع هارموني خفيف وذيل ناعم، مش جرس حاد
+      [[523.25,0],[659.25,.22],[783.99,.44],[987.77,.66],[783.99,1.05]].forEach(([f,off]) => {
+        playRingTone(f, t + off, 0.72, 0.11, 'sine');
+        playRingTone(f * 2, t + off, 0.38, 0.022, 'triangle');
       });
     } else {
-      // رنة صادر كلاسيكية ناعمة 440+480 لمدة ثانية
-      playRingTone(440, t, 1.0, 0.075, 'sine');
-      playRingTone(480, t, 1.0, 0.075, 'sine');
+      // رنة صادر ناعمة قصيرة
+      playRingTone(659.25, t, 0.55, 0.055, 'sine');
+      playRingTone(523.25, t + 0.62, 0.55, 0.05, 'sine');
     }
   }).catch(() => {});
 }
@@ -2856,7 +3086,7 @@ function startRinging(kind, onTimeout) {
   stopRinging();
   ringKind = kind;
   ringBeep(kind);
-  ringTimer = setInterval(() => ringBeep(kind), kind === 'incoming' ? 2400 : 3000);
+  ringTimer = setInterval(() => ringBeep(kind), kind === 'incoming' ? 2600 : 2400);
   ringTimeout = setTimeout(() => {
     stopRinging();
     if (onTimeout) onTimeout();
@@ -2917,20 +3147,58 @@ const ICE_SERVERS = [
   { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
   { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
 ];
+let callDiagTimer = null;
+function startCallDiagnostics() {
+  if (callDiagTimer || !callState || !callState.pc) return;
+  let lastBytes = 0, silentRounds = 0;
+  callDiagTimer = setInterval(async () => {
+    if (!callState || !callState.pc) { clearInterval(callDiagTimer); callDiagTimer = null; return; }
+    try {
+      const stats = await callState.pc.getStats();
+      let inbound = 0, outbound = 0, pair = null, localType = '', remoteType = '';
+      stats.forEach(r => {
+        if (r.type === 'inbound-rtp' && r.kind === 'audio') inbound += r.bytesReceived || 0;
+        if (r.type === 'outbound-rtp' && r.kind === 'audio') outbound += r.bytesSent || 0;
+        if (r.type === 'candidate-pair' && (r.selected || r.nominated) && r.state === 'succeeded') pair = r;
+      });
+      if (pair) {
+        const l = stats.get(pair.localCandidateId), rem = stats.get(pair.remoteCandidateId);
+        localType = l?.candidateType || ''; remoteType = rem?.candidateType || '';
+      }
+      callState.diag = { ice: callState.pc.iceConnectionState, conn: callState.pc.connectionState,
+        localType, remoteType, inbound, outbound, at: Date.now() };
+      console.info('[zar3a call]', callState.diag);
+      if (callState.connected && inbound <= lastBytes) silentRounds++; else silentRounds = 0;
+      lastBytes = inbound;
+      if (silentRounds >= 3) {
+        silentRounds = 0;
+        setCallStatus('الصوت مش واصل… بنحاول نوصل تاني');
+        playRemote(false);
+        if (callState.isCaller) iceRestart();
+      }
+    } catch (e) {}
+  }, 3000);
+}
 function makePeer() {
-  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 6, bundlePolicy:'max-bundle', rtcpMuxPolicy:'require', iceTransportPolicy:'all' });
   pc.ontrack = e => {
     if (!callState) return;
     if (!callState.remoteStream) callState.remoteStream = new MediaStream();
     const stream = (e.streams && e.streams[0]) || callState.remoteStream;
     if (stream !== callState.remoteStream) callState.remoteStream = stream;
     if (e.track && !callState.remoteStream.getTracks().includes(e.track)) callState.remoteStream.addTrack(e.track);
+    if (e.track) { e.track.enabled = true; e.track.onunmute = () => playRemote(false); }
+    // الصوت دايمًا من عنصر audio مستقل حتى في الفيديو، عشان ما يضيعش مع كتم الفيديو
+    const av = document.getElementById('call-remote-audio');
+    if (av && av.srcObject !== callState.remoteStream) av.srcObject = callState.remoteStream;
+    if (av) { av.muted = false; av.volume = 1; av.play().catch(()=>{}); }
     const v = document.getElementById(callState.video ? 'call-remote' : 'call-remote-audio');
     if (v) {
       if (v.srcObject !== callState.remoteStream) v.srcObject = callState.remoteStream;
-      if (callState.video) v.controls = false;
+      if (callState.video) { v.controls = false; v.muted = true; }
       playRemote(false);
     }
+    startCallDiagnostics();
     if (callState.video && e.track && e.track.kind === 'video') {
       const av = document.getElementById('call-avatar-wrap'); if (av) av.style.display = 'none';
     } else if (!callState.video) {
@@ -3008,6 +3276,7 @@ async function drainPendingSignals(callId) {
   for (const sig of queued) await handleCallSignal({ id: callId }, sig, true);
 }
 function cleanupCall(statusMsg) {
+  if (callDiagTimer) { clearInterval(callDiagTimer); callDiagTimer = null; }
   stopRinging();
   resetCallSpeaker(); // v56: رجّع صوت الموبايل لطبيعته بعد المكالمة
   stopCallTimer(false); // العدّاد يقف على آخر مدة لحد ما الشاشة تقفل
@@ -3047,7 +3316,7 @@ async function startCall(username, video, peerName, peerPhoto) {
   const lv1 = document.getElementById('call-local'); lv1.srcObject = stream; lv1.play().catch(() => {});
   try {
     callState.pc = makePeer();
-    stream.getTracks().forEach(t => callState.pc.addTrack(t, stream));
+    stream.getTracks().forEach(t => { t.enabled = true; callState.pc.addTrack(t, stream); });
     tuneSenders(callState.pc);
     callState.makingOffer = true;
     const offer = await callState.pc.createOffer();
@@ -3075,7 +3344,7 @@ async function acceptCall() {
   const lv2 = document.getElementById('call-local'); lv2.srcObject = stream; lv2.play().catch(() => {});
   try {
     callState.pc = makePeer();
-    stream.getTracks().forEach(t => callState.pc.addTrack(t, stream));
+    stream.getTracks().forEach(t => { t.enabled = true; callState.pc.addTrack(t, stream); });
     tuneSenders(callState.pc);
     await callState.pc.setRemoteDescription(call.offer);
     await flushIce(); // ICE that arrived while ringing, queued in pendingIce
@@ -3396,6 +3665,7 @@ SECTIONS.friends = async function (opts) {
   };
   async function openChat(username, peerName) {
     const token = ++chatToken;
+    registerBackLayer('chat', () => { document.body.classList.remove('chat-open'); SECTIONS.messages(); });
     if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
     let pendingAtt = null;
     let replyTo = null;   // {kind, blob, name, size, url} — أي حجم، بيترفع بأجزاء
@@ -3417,19 +3687,19 @@ SECTIONS.friends = async function (opts) {
       <div id="ch-pending"></div>
       <div class="err" id="ch-err"></div>
       <div id="ch-reply-bar"></div>
-      <div class="chat-quick">
-        <button class="quick-chip" id="ch-quick-cam">${icon('camera','sm')}<span>صورة المحصول</span></button>
-        <button class="quick-chip" id="ch-quick-voice">${icon('mic','sm')}<span>رسالة صوتية</span></button>
-        <button class="quick-chip" id="ch-quick-loc">${icon('pin','sm')}<span>موقعي</span></button>
+      <div class="attach-menu" id="ch-attach-menu" hidden>
+        <button class="attach-item cam" id="ch-cam"><span>${icon('camera')}</span><b>كاميرا</b></button>
+        <button class="attach-item img" id="ch-img"><span>${icon('image')}</span><b>صورة</b></button>
+        <button class="attach-item vid" id="ch-vid"><span>${icon('film')}</span><b>فيديو</b></button>
+        <button class="attach-item file" id="ch-attach"><span>${icon('file')}</span><b>ملف</b></button>
+        <button class="attach-item loc" id="ch-quick-loc"><span>${icon('pin')}</span><b>موقعي</b></button>
+        <button class="attach-item voice" id="ch-quick-voice"><span>${icon('mic')}</span><b>فويس</b></button>
       </div>
       <div class="chat-composer">
         <div class="composer-pill">
+          <button class="composer-ic attach-toggle" id="ch-attach-toggle" title="المرفقات" aria-label="المرفقات" aria-expanded="false">${icon('paperclip')}</button>
           <input id="ch-in" placeholder="اكتب رسالتك...">
           <button class="composer-ic" id="ch-mic" title="سجّل فويس" aria-label="سجّل فويس">${icon('mic')}</button>
-          <button class="composer-ic" id="ch-cam" title="صوّر بالكاميرا" aria-label="صوّر بالكاميرا">${icon('camera')}</button>
-          <button class="composer-ic" id="ch-img" title="ابعت صورة من المعرض" aria-label="ابعت صورة من المعرض">${icon('image')}</button>
-          <button class="composer-ic" id="ch-vid" title="ابعت فيديو" aria-label="ابعت فيديو">${icon('film')}</button>
-          <button class="composer-ic" id="ch-attach" title="ابعت ملف PDF أو Word أو Excel أو أي مرفق" aria-label="ابعت ملف">${icon('paperclip')}</button>
         </div>
         <button class="chat-send" id="ch-send" title="ابعت" aria-label="ابعت">${icon('arrowLeft')}</button>
       </div>
@@ -3502,8 +3772,11 @@ SECTIONS.friends = async function (opts) {
       const att = !a ? '' : a.kind === 'file' ? fileCard(a, m.id) : a.kind === 'image' ? `<img class="chat-img" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" alt="صورة — دوس للتكبير والحفظ" title="دوس للتكبير والحفظ" loading="lazy" style="cursor:pointer">`
         : a.kind === 'video' ? `<video class="chat-video" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" controls preload="metadata" playsinline></video>`
         : `<div class="voice-bubble"><button class="voice-play" data-voice="${esc(m.id)}" title="شغّل الفويس" aria-label="شغّل الفويس">${icon('play')}</button><span class="voice-wave" data-wave="${esc(m.id)}">${waveBars(m.id)}</span><span class="voice-dur" data-dur="${esc(m.id)}">0:00</span><audio class="chat-audio-el" data-audio="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" preload="metadata" hidden></audio></div>`;
+      const tickSvg = double => `<svg viewBox="0 0 20 12" aria-hidden="true"><path d="M1 7l3.2 3.2L10.5 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>${double?'<path d="M8 10.2L15.5 3M12.2 10.2L19.5 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(-3.5 0)"/>':''}</svg>`;
       const receipt = m.mine
-        ? (m.seenAt ? ` <span class="ticks seen" title="اتشافت ${fmtTime(m.seenAt)}">✓✓</span>` : ' <span class="ticks" title="اتبعتت">✓</span>') : '';
+        ? (m.seenAt ? ` <span class="ticks seen" title="اتشافت ${fmtTime(m.seenAt)}" aria-label="اتشافت">${tickSvg(true)}</span>`
+          : m.deliveredAt ? ` <span class="ticks delivered" title="وصلت ${fmtTime(m.deliveredAt)}" aria-label="وصلت">${tickSvg(true)}</span>`
+          : ` <span class="ticks sent" title="اتبعتت ولسه ما وصلتش" aria-label="اتبعتت">${tickSvg(false)}</span>`) : '';
       const meta = `<div class="msg-meta"><span class="msg-time">${fmtTime(m.at)}${receipt}</span><span class="msg-actions">
           <button class="mini-icon-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف" aria-label="لاف">${icon('heart')}${m.loveCount ? '<span>' + m.loveCount + '</span>' : ''}</button>
           ${a ? saveBtnHTML('حفظ', `data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : a.kind === 'file' ? 'الملف' : 'الصورة'}"`) : ''}
@@ -3528,7 +3801,10 @@ SECTIONS.friends = async function (opts) {
       if (token !== chatToken || !$('#ch-msgs')) return;
       try {
         const d = await api('/api/chat/' + username);
-        const sig = d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0) + ':' + (m.deleted ? 1 : 0)).join('|');
+        const dot = $('#ch-online-dot'); if (dot) dot.style.display = d.peer?.online ? 'inline-block' : 'none';
+        const spec = $('#ch-peer-spec');
+        if (spec && d.peer) spec.dataset.presence = d.peer.online ? 'متصل دلوقتي' : '';
+        const sig = (d.peer?.online ? 'on' : 'off') + '|' + d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + (m.deliveredAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0) + ':' + (m.deleted ? 1 : 0)).join('|');
         if (!force && sig === lastSig) return; // don't restart playing media
         const box = $('#ch-msgs');
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
@@ -3758,7 +4034,7 @@ SECTIONS.friends = async function (opts) {
         const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
         if (blob.size < 500) { err('الفويس قصير أوي، سجّل تاني'); return; }
         clearPending();
-        pendingAtt = { kind: 'audio', blob, name: 'voice', size: blob.size, url: URL.createObjectURL(blob) };
+        pendingAtt = { kind: 'audio', blob, name: 'voice.' + ((blob.type||'').includes('mp4')?'m4a':(blob.type||'').includes('ogg')?'ogg':(blob.type||'').includes('aac')?'aac':'webm'), size: blob.size, url: URL.createObjectURL(blob) };
         showPending();
       };
       recorder.start();
@@ -3818,7 +4094,13 @@ SECTIONS.friends = async function (opts) {
           if (prog) prog.innerHTML = `<div class="upload-progress"><div style="width:100%"></div></div><div class="muted">اترفع ١٠٠٪ ✅ بيتبعت دلوقتي…</div>`;
           attachment.uploadId = uploadId;
         }
-        await api('/api/chat/' + username, { method: 'POST', body: { text: t, attachment, replyToId: replyTo ? replyTo.id : undefined } });
+        const clientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2,10);
+        let sent = null, sendErr = null;
+        for (let attempt = 0; attempt < 3 && !sent; attempt++) {
+          try { sent = await api('/api/chat/' + username, { method: 'POST', body: { text: t, attachment, clientId, replyToId: replyTo ? replyTo.id : undefined } }); }
+          catch (e) { sendErr = e; await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); }
+        }
+        if (!sent) throw sendErr || new Error('الرسالة ما اتبعتتش، جرّب تاني');
         replyTo = null; const rb = $('#ch-reply-bar'); if (rb) rb.innerHTML = '';
         $('#ch-in').value = ''; clearPending(); showPending();
         await load(true);
@@ -3831,7 +4113,14 @@ SECTIONS.friends = async function (opts) {
     $('#ch-call-video').onclick = () => startCall(username, true, peerName, peerPhoto);
     $('#ch-back').onclick = () => { document.body.classList.remove('chat-open'); SECTIONS.messages(); };
     $('#ch-more').onclick = () => openUserProfile(username);
-    $('#ch-quick-cam').onclick = () => $('#ch-cam').click();
+    const attachMenu = $('#ch-attach-menu'), attachToggle = $('#ch-attach-toggle');
+    const closeAttachMenu = () => { if (attachMenu) attachMenu.hidden = true; if (attachToggle) attachToggle.setAttribute('aria-expanded','false'); };
+    if (attachToggle) attachToggle.onclick = () => {
+      const open = attachMenu.hidden; attachMenu.hidden = !open;
+      attachToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) registerBackLayer('attach-menu', closeAttachMenu);
+    };
+    attachMenu?.querySelectorAll('button').forEach(b => b.addEventListener('click', closeAttachMenu));
     $('#ch-quick-voice').onclick = () => $('#ch-mic').click();
     $('#ch-quick-loc').onclick = async () => {
       const sendLocation = () => {
@@ -4057,9 +4346,11 @@ SECTIONS.notifications = async function () {
 
 // حسابي
 SECTIONS.account = async function () {
+  const myNavSeq = navSeq;
   section(`<div class="card"><h2>👤 حسابي</h2><p class="muted">بنجيب بياناتك…</p></div>`);
   let counts = { plans: 0, reports: 0, notes: 0, friends: 0 };
   try { const d = await api('/api/me'); ME = d.user; counts = d.counts || counts; syncThemeFromAccount(); paintAvatar(); } catch (e) {}
+  if (myNavSeq !== navSeq || !ME) return; // المستخدم اتنقل لشاشة تانية قبل ما البيانات توصل
   section(`<div class="card" style="text-align:center">
     ${ME.photo ? `<img class="avatar-big" id="ac-photo" src="${ME.photo}" alt="صورتي">`
                : `<div class="avatar-big" id="ac-photo" style="display:flex;align-items:center;justify-content:center;font-size:3rem">👤</div>`}
@@ -4182,8 +4473,8 @@ SECTIONS.account = async function () {
         specialisation: $('#ac-spec').value, governorate: $('#ac-gov').value,
         bio: $('#ac-bio').value, photo: photoData } });
       ME = d.user; paintAvatar(); paintGreeting(); renderIdentityPrompt();
-      ok.textContent = 'اتحفظت بياناتك يا ' + userTitle() + ' ✅'; ok.style.display = 'block';
-    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+      const okNow=$('#ac-ok'); if(okNow){okNow.textContent='اتحفظت بياناتك يا '+userTitle()+' ✅'; okNow.style.display='block';}
+    } catch (e) { const errNow=$('#ac-err'); if(errNow){errNow.textContent=e.message; errNow.style.display='block';} }
   };
   $('#ac-cv-public').onchange = async e => {
     if (!ME.cv) return;
@@ -4239,7 +4530,7 @@ SECTIONS.account = async function () {
     if (!await confirmModal('توليد كود جديد هيلغي أي كود قديم. أكمل؟')) return;
     try {
       const d = await api('/api/profile/recovery', { method: 'POST' });
-      $('#ac-rec-out').textContent = d.code;
+      setText('#ac-rec-out', d.code);
       await noticeModal('كود الاستعادة بتاعك: ' + d.code + '\nاحفظه في مكان أمان، مش هيظهر تاني.', 'كود الاستعادة 🔐', '🔐');
     } catch (e) { toast(e.message); }
   };
@@ -4391,6 +4682,7 @@ async function loadAdhanTimes() {
   } catch (e) {}
 }
 function playAdhan(voiceId) {
+  if (!quranAudio.paused) quranAudio.pause();
   const v = ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0];
   if (adhanAudio) { adhanAudio.pause(); }
   adhanAudio = new Audio(v[2]);
@@ -4417,7 +4709,8 @@ setInterval(() => {
 function adhanUI(container, lat, lon, label) {
   const s = adhanSettings();
   if (typeof lat === 'number') { s.lat = lat; s.lon = lon; s.label = label || s.label; }
-  container.innerHTML = `<h2 style="margin-top:18px">🕌 تفعيل الأذان</h2>
+  container.classList.add('adhan-ui');
+  container.innerHTML = `<h2 class="deeni-head">${deeniIcon('adhan')} تفعيل الأذان</h2>
     <p class="muted">الأذان بيشتغل والتطبيق مفتوح على موبايلك. الأذان والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</p>
     <label>صوت المؤذن</label>
     <div class="flex"><select id="ad-voice" style="flex:2">${ADHAN_VOICES.map(v =>
@@ -4495,10 +4788,11 @@ setInterval(() => {
 function salawatUI(container) {
   if (!container) return;
   const on = salawatEnabled(), mins = salawatMinutes();
-  container.innerHTML = `<h2 style="margin-top:18px">🔔 صلي على محمد</h2>
+  container.classList.add('salawat-ui');
+  container.innerHTML = `<h2 class="deeni-head">${deeniIcon('mosque')} صَلِّ على محمد</h2>
     <p class="muted">لو فعّلتها، موبايلك هيقول بصوت «صَلِّ على محمد» ${salawatEveryLabel(mins)}. هي مقفولة وانت اللي بتفعّلها بنفسك من هنا وتختار كل قد إيه، وتقدر تقفلها في أي وقت.
     ${IN_APP ? 'في التطبيق المثبت هتشتغل حتى والتطبيق مقفول.' : 'في المتصفح هتشتغل وزرعة مفتوحة بس؛ عشان تشتغل والتطبيق مقفول ثبّت زرعة APK.'}</p>
-    <div class="switch-row"><span>🔔 صلي على محمد ${salawatEveryLabel(mins)}<br><span class="muted">${on ? 'مفعّلة دلوقتي ✅' : 'مقفولة دلوقتي'}</span></span>
+    <div class="switch-row"><span>صَلِّ على محمد ${salawatEveryLabel(mins)}<br><span class="muted">${on ? 'مفعّلة دلوقتي ✅' : 'مقفولة دلوقتي'}</span></span>
       <input type="checkbox" id="salawat-toggle" ${on ? 'checked' : ''}></div>
     <label>كل قد إيه؟</label>
     <select id="salawat-mins">
@@ -4607,8 +4901,9 @@ function notifPrefsUI(container) {
   container.querySelector('#np-test').onclick = () => { unlockAudio(); playChime('notif'); };
   const pushBtn = container.querySelector('#np-push');
   const pushStatus = container.querySelector('#np-push-status');
-  if (IN_APP) { pushBtn.textContent = '📲 إشعارات الشاشة شغالة من التطبيق ✓'; pushStatus.textContent = 'إشعارات الشاشة شغالة من التطبيق، هتوصلك من فوق حتى والتطبيق مقفول.'; }
+  if (IN_APP && pushBtn && pushStatus) { pushBtn.textContent = '📲 إشعارات الشاشة شغالة من التطبيق ✓'; pushStatus.textContent = 'إشعارات الشاشة شغالة من التطبيق، هتوصلك من فوق حتى والتطبيق مقفول.'; }
   else pushState().then(st => {
+    if (!pushBtn || !pushStatus || !container.isConnected) return;
     if (!st.supported) pushStatus.textContent = 'المتصفح ده مش بيدعم إشعارات الشاشة، جرّب Chrome.';
     else if (st.subscribed && st.permission === 'granted') { pushBtn.textContent = '📲 إشعارات الشاشة مفعّلة ✓ (ابعت تجريبي)'; }
   }).catch(() => {});
@@ -4621,7 +4916,7 @@ function notifPrefsUI(container) {
     if (ME) ME.notifPrefs = next;
     try { localStorage.setItem('zr3a_notif_sound', next.sound === false ? '0' : '1'); } catch (e) {}
     try { await api('/api/profile', { method: 'POST', body: { notifPrefs: next } }); } catch (e) {}
-    const ok = container.querySelector('#np-ok'); ok.style.display = 'block';
+    const ok = container.querySelector('#np-ok'); if(ok) ok.style.display = 'block';
     setTimeout(() => ok.style.display = 'none', 2000);
     refreshBadge();
   };
@@ -4706,6 +5001,18 @@ async function zar3aIntro(loggedIn) {
   }
 }
 
+// ---------- v62: لف كل الأقسام في مكدس الرجوع ----------
+for (const name of Object.keys(SECTIONS)) {
+  const orig = SECTIONS[name];
+  SECTIONS[name] = function (...args) {
+    navSeq++;
+    if (!navRestoring) pushNav({ kind:'section', name, args });
+    else navCurrent = { kind:'section', name, args };
+    document.querySelectorAll('#bottomnav button').forEach(b=>b.classList.toggle('on', b.dataset.go===name));
+    return orig.apply(this, args);
+  };
+}
+
 // ---------- boot ----------
 (async () => {
   let __loggedIn = false;
@@ -4717,7 +5024,7 @@ async function zar3aIntro(loggedIn) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '61' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '62' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -4729,7 +5036,7 @@ async function zar3aIntro(loggedIn) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=61', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=62', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
