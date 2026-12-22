@@ -90,6 +90,7 @@ async function loadDb() {
   }
   for (const k of ['users','plans','reports','notes','sheets','friends','chats','calls','chatUploads','cvUploads','notifications','reminders','diagnoses','pushSubs']) if (!Array.isArray(db[k])) db[k] = [];
   for (const u of db.users) if (!u.deletedChats || typeof u.deletedChats !== 'object' || Array.isArray(u.deletedChats)) u.deletedChats = {};
+  for (const u of db.users) if (!Array.isArray(u.blocked)) u.blocked = [];
   for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (!Array.isArray(m.starredBy)) m.starredBy = []; if (m.seenAt === undefined) m.seenAt = null; if (m.deliveredAt === undefined) m.deliveredAt = m.seenAt || null; if (m.attachment === undefined) m.attachment = null; if (!Array.isArray(m.deletedFor)) m.deletedFor = []; if (m.deletedAll === undefined) m.deletedAll = false; }
   if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
   const owner = db.users.find(u => u.username === 'mahmoudreda1');
@@ -156,6 +157,10 @@ const isOwner = u => db.users.length && db.users[0].id === u.id;
 // مؤسس التطبيق: محمود رضا (@mahmoudreda1)، ولو الحساب مش موجود يبقى أول مستخدم
 const founderId = () => { const f = db.users.find(u => u.username === 'mahmoudreda1') || db.users[0]; return f ? f.id : null; };
 const isFounder = u => !!u && u.id === founderId();
+// البلوك (v93): قائمة IDs في user.blocked — بتمنع الشات في الاتجاهين وتخفي الطرفين عن بعض
+const blocksOf = u => (u && Array.isArray(u.blocked) ? u.blocked : []);
+const hasBlocked = (a, b) => !!(a && b && blocksOf(a).includes(b.id));
+const blockedEitherWay = (a, b) => hasBlocked(a, b) || hasBlocked(b, a);
 // النوع والصفة: مهندس/مهندسة زراعية أو مهتم/مهتمة بالزراعة، واللقب حسب الاختيار
 const GENDERS = ['male', 'female'];
 const ROLES = ['engineer', 'interested'];
@@ -2658,7 +2663,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   if (p === '/api/users' && method === 'GET') {
     if (needAuth()) return;
     const q = (url.searchParams.get('q') || '').toLowerCase();
-    const list = db.users.filter(u => u.id !== me.id && (u.username.includes(q) || u.name.toLowerCase().includes(q)))
+    const list = db.users.filter(u => u.id !== me.id && !blockedEitherWay(me, u) && (u.username.includes(q) || u.name.toLowerCase().includes(q)))
       .slice(0, 20).map(u => ({ username: u.username, name: u.name, ...publicIdentity(u), bio: u.bio || '', photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', isFounder: isFounder(u) }));
     return sendJson(res, 200, { users: list });
   }
@@ -2668,6 +2673,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (needAuth()) return;
     const u = db.users.find(x => x.username === decodeURIComponent(profMatch[1]).toLowerCase());
     if (!u) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
+    if (u.id !== me.id && blockedEitherWay(me, u)) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
     let status = u.id === me.id ? 'self' : 'none', since = null;
     for (const f of db.friends) {
       if (!((f.a === me.id && f.b === u.id) || (f.a === u.id && f.b === me.id))) continue;
@@ -2700,6 +2706,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const nameOf = id => { const u = db.users.find(x => x.id === id); return u ? { username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '', isFounder: isFounder(u), online: !!(u.lastActive && Date.now() - u.lastActive < 120000) } : null; };
     const friends = [], incoming = [], outgoing = [];
     for (const f of db.friends) {
+      const other = db.users.find(x => x.id === (f.a === me.id ? f.b : f.a));
+      if (other && blockedEitherWay(me, other)) continue;
       if (f.status === 'accepted' && (f.a === me.id || f.b === me.id)) friends.push(Object.assign(nameOf(f.a === me.id ? f.b : f.a), { since: f.since }));
       else if (f.status === 'pending' && f.b === me.id) incoming.push(nameOf(f.a));
       else if (f.status === 'pending' && f.a === me.id) outgoing.push(nameOf(f.b));
@@ -2731,7 +2739,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       return n;
     };
     const all = db.users
-      .filter(u => u.id !== me.id && rel.get(u.id) !== 'friend')
+      .filter(u => u.id !== me.id && rel.get(u.id) !== 'friend' && !blockedEitherWay(me, u))
       .filter(u => !q || [u.name, u.username, u.specialisation, u.governorate, u.bio]
         .some(v => norm(v).includes(q)))
       .map(u => ({
@@ -2790,7 +2798,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       rel.set(other, f.status === 'accepted' ? 'friend' : (f.a === me.id ? 'pending_sent' : 'pending_received'));
     }
     const users = db.users
-      .filter(u => u.id !== me.id && u.nearbyOptIn && u.nearbyLat != null && u.nearbyLon != null)
+      .filter(u => u.id !== me.id && !blockedEitherWay(me, u) && u.nearbyOptIn && u.nearbyLat != null && u.nearbyLon != null)
       .map(u => ({ username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '',
         specialisation: u.specialisation || '', governorate: u.governorate || '',
         bio: String(u.bio || '').slice(0, 120), isFounder: isFounder(u),
@@ -2804,6 +2812,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const b = await readBody(req);
     const target = db.users.find(u => u.username === String(b.username || '').toLowerCase());
     if (!target || target.id === me.id) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
+    if (blockedEitherWay(me, target)) return sendJson(res, 403, { error: 'مش قادر تبعت طلب لليوزر ده دلوقتي' });
     if (db.friends.some(f => (f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id)))
       return sendJson(res, 409, { error: 'في طلب أو صداقة موجودة أصلًا' });
     db.friends.push({ a: me.id, b: target.id, status: 'pending', since: null });
@@ -2815,7 +2824,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (needAuth()) return;
     const b = await readBody(req);
     const from = db.users.find(u => u.username === String(b.username || '').toLowerCase());
-    const f = from && db.friends.find(x => x.a === from.id && x.b === me.id && x.status === 'pending');
+    const f = from && !blockedEitherWay(me, from) && db.friends.find(x => x.a === from.id && x.b === me.id && x.status === 'pending');
     if (!f) return sendJson(res, 404, { error: 'مفيش طلب من اليوزر ده' });
     if (b.accept) { f.status = 'accepted'; f.since = Date.now();
       await pushNew([notify(from.id, 'friendacc-' + me.id + '-' + Date.now(), '🤝', 'طلب الصداقة اتقبل', `${me.name} (@${me.username}) قبل طلب صداقتك، ابدأوا كلام 💬`, 'friends')]); }
@@ -2837,11 +2846,39 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     return sendJson(res, 200, { ok: true });
   }
 
+  // ----- البلوك: بيقفل الشات في الاتجاهين ويخفي الطرفين عن بعض (v93) -----
+  if (p === '/api/friends/block' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const target = db.users.find(u => u.username === String(b.username || '').toLowerCase());
+    if (!target) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
+    if (target.id === me.id) return sendJson(res, 400, { error: 'مش ممكن تحظر نفسك' });
+    if (!Array.isArray(me.blocked)) me.blocked = [];
+    if (!me.blocked.includes(target.id)) me.blocked.push(target.id);
+    save();
+    return sendJson(res, 200, { ok: true, blocked: true });
+  }
+  if (p === '/api/friends/unblock' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const target = db.users.find(u => u.username === String(b.username || '').toLowerCase());
+    if (!target) return sendJson(res, 404, { error: 'اليوزر مش موجود' });
+    me.blocked = blocksOf(me).filter(id => id !== target.id);
+    save();
+    return sendJson(res, 200, { ok: true, blocked: false });
+  }
+  if (p === '/api/friends/blocked' && method === 'GET') {
+    if (needAuth()) return;
+    const list = blocksOf(me).map(id => db.users.find(u => u.id === id)).filter(Boolean)
+      .map(u => ({ username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '' }));
+    return sendJson(res, 200, { blocked: list });
+  }
+
   if (p === '/api/friends/heart' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
     const target = db.users.find(u => u.username === String(b.username || '').toLowerCase());
-    const areFriends = target && db.friends.some(f => f.status === 'accepted' &&
+    const areFriends = target && !blockedEitherWay(me, target) && db.friends.some(f => f.status === 'accepted' &&
       ((f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id)));
     if (!areFriends) return sendJson(res, 403, { error: 'القلب للأصدقاء بس' });
     await pushNew([notify(target.id, 'heart-' + me.id + '-' + Date.now(), '❤️', 'قلب من صديقك',
@@ -2868,7 +2905,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     for (const f of db.friends) {
       if (f.status !== 'accepted' || (f.a !== me.id && f.b !== me.id)) continue;
       const peer = db.users.find(u => u.id === (f.a === me.id ? f.b : f.a));
-      if (!peer) continue;
+      if (!peer || blockedEitherWay(me, peer)) continue;
       const msgs = allMsgs72.filter(m =>
         ((m.from === me.id && m.to === peer.id) || (m.from === peer.id && m.to === me.id)) &&
         chatVisibleToMe(m));
@@ -2892,6 +2929,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   const friendOther = username => {
     const other = db.users.find(u => u.username === String(username || '').toLowerCase());
     if (!other) return { error: [404, 'اليوزر مش موجود'] };
+    if (hasBlocked(me, other)) return { error: [403, 'الشات مع اليوزر ده مقفول'] };
+    if (hasBlocked(other, me)) return { error: [403, 'مش قادر تكمل المحادثة دي دلوقتي'] };
     const areFriends = db.friends.some(f => f.status === 'accepted' &&
       ((f.a === me.id && f.b === other.id) || (f.a === other.id && f.b === me.id)));
     if (!areFriends) return { error: [403, 'الشات للأصدقاء بس'] };

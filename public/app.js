@@ -4547,7 +4547,7 @@ SECTIONS.friends = async function (opts) {
     <div id="fr-chat"></div>`);
 
   // ---------- حالة القسم + الرسم (تصميم التبويبات) ----------
-  const frState = { friends: [], incoming: [], outgoing: [], near: { enabled: false, users: [] }, tab: 'all' };
+  const frState = { friends: [], incoming: [], outgoing: [], blocked: [], near: { enabled: false, users: [] }, tab: 'all' };
   const arNum = n => Number(n || 0).toLocaleString('ar-EG');
   const frDate = d => { try { return d ? new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d)) : ''; } catch (e) { return ''; } };
   const frDist = km => (km == null ? '' : km < 1 ? 'أقل من ١ كم منك' : 'على بعد ' + arNum(Math.round(km)) + ' كم منك');
@@ -4597,6 +4597,7 @@ SECTIONS.friends = async function (opts) {
         <button type="button" class="fr-sheet-row" data-sheet="chat"><span class="fr-sheet-ic">${frBubble}</span><b>شات</b></button>
         <button type="button" class="fr-sheet-row" data-sheet="heart"><span class="fr-sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.3s-7.4-4.6-7.4-9.9A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.4 3.1c0 5.3-7.4 9.9-7.4 9.9z"/></svg></span><b>ابعت قلب</b></button>
         <button type="button" class="fr-sheet-row danger" data-sheet="remove"><span class="fr-sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 19.5v-1.4a4 4 0 0 0-4-4H6.2a4 4 0 0 0-4 4v1.4"/><circle cx="8.3" cy="7.4" r="3.6"/><path d="M17.6 8.6l4 4m0-4l-4 4"/></svg></span><b>إلغاء الصداقة</b></button>
+        <button type="button" class="fr-sheet-row danger" data-sheet="block"><span class="fr-sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M6.3 17.7 17.7 6.3"/></svg></span><b>بلوك</b></button>
       </div>
       <button type="button" class="fr-sheet-close" data-sheet="close">إغلاق</button>
     </div>`;
@@ -4614,6 +4615,18 @@ SECTIONS.friends = async function (opts) {
         try { await api('/api/friends/heart', { method: 'POST', body: { username: u.username } });
           b.querySelector('b').textContent = 'اتبعت القلب 💖'; }
         catch (e) { b.disabled = false; toast(e.message); }
+        return;
+      }
+      if (k === 'block') {
+        closeFriendSheet();
+        if (!await confirmModal('تحظر @' + u.username + '؟ مش هيقدر يبعتلك رسايل ولا يبعتلك طلب صداقة، ومش هتشوفه في الأصدقاء ولا في الشات — وتقدر تلغي الحظر في أي وقت من «المحظورين» تحت في قايمة الأصدقاء.',
+          { title: 'حظر الصديق؟', okLabel: 'أيوه، احظره', iconText: '🚫' })) return;
+        try {
+          await api('/api/friends/block', { method: 'POST', body: { username: u.username } });
+          const ch = $('#fr-chat'); if (ch) ch.innerHTML = '';
+          toast('اتحظر @' + u.username);
+          refresh();
+        } catch (e) { toast(e.message); }
         return;
       }
       if (k === 'remove') {
@@ -4685,9 +4698,18 @@ SECTIONS.friends = async function (opts) {
       listBox.innerHTML = sorted.length
         ? `<div class="fr-sec"><b>كل الأصدقاء</b><span>مرتّبين بالأحدث</span></div>
            <div class="fr-list-card">${sorted.map(u => frRow(u, frChatBtn(u))).join('')}</div>
-           <div class="fr-foot">… لكل صديق: من «⋯» — شات · ابعت قلب · إلغاء الصداقة</div>`
+           <div class="fr-foot">… لكل صديق: من «⋯» — شات · ابعت قلب · إلغاء الصداقة · بلوك</div>`
         : `<div class="fr-sec"><b>كل الأصدقاء</b><span>مرتّبين بالأحدث</span></div>
            <div class="fr-empty">لسه معندكش أصدقاء — ابحث تحت أو ابعت طلب صداقة لأي حد في زرعة 🌱</div>`;
+      if (frState.blocked.length) listBox.innerHTML +=
+        `<div class="fr-sec"><b>المحظورون</b><span>${arNum(frState.blocked.length)}</span></div>
+         <div class="fr-list-card">${frState.blocked.map(u => `<div class="fr-row">
+           ${frAva(u)}
+           <span class="fr-main"><b class="fr-name">${esc(u.name)}</b>
+             <span class="fr-user" dir="ltr">@${esc(u.username)}</span>
+             <span class="fr-since">محظور — مش بيشوفك ومش شايفه</span></span>
+           <span class="fr-acts"><button type="button" class="fr-chat" data-fr-unblock="${esc(u.username)}">إلغاء الحظر</button></span>
+         </div>`).join('')}</div>`;
       return;
     }
     if (frState.tab === 'near') {
@@ -4708,13 +4730,15 @@ SECTIONS.friends = async function (opts) {
   };
 
   const refresh = async () => {
-    const [fd, nd] = await Promise.all([
+    const [fd, nd, bd] = await Promise.all([
       api('/api/friends').catch(() => ({ friends: [], incoming: [], outgoing: [] })),
-      api('/api/friends/nearby').catch(() => ({ enabled: false, users: [] }))
+      api('/api/friends/nearby').catch(() => ({ enabled: false, users: [] })),
+      api('/api/friends/blocked').catch(() => ({ blocked: [] }))
     ]);
     frState.friends = fd.friends || [];
     frState.incoming = fd.incoming || [];
     frState.outgoing = fd.outgoing || [];
+    frState.blocked = (bd && bd.blocked) || [];
     frState.near = { enabled: !!nd.enabled, users: nd.users || [] };
     paint();
   };
@@ -4798,6 +4822,15 @@ SECTIONS.friends = async function (opts) {
       const u = frState.friends.find(x => x.username === more.dataset.frMore) ||
         frState.near.users.find(x => x.username === more.dataset.frMore);
       if (u) openFriendSheet(u);
+      return;
+    }
+    const unblock = hit('[data-fr-unblock]');
+    if (unblock) {
+      unblock.disabled = true;
+      try { await api('/api/friends/unblock', { method: 'POST', body: { username: unblock.dataset.frUnblock } });
+        toast('اتشال الحظر عن @' + unblock.dataset.frUnblock);
+        refresh(); if (suggLoaded) loadSugg(true); }
+      catch (err) { unblock.disabled = false; toast(err.message); }
       return;
     }
     const acc = hit('[data-fr-acc]'), rej = hit('[data-fr-rej]');
