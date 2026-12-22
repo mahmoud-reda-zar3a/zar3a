@@ -1,5 +1,5 @@
 // زرعة service worker v124: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
-const CACHE = 'zar3a-v124';
+const CACHE = 'zar3a-v125';
 const SHELL = ['/', '/index.html', '/app.js?v=94', '/data.js?v=94', '/manifest.json?v=94', '/icon.svg', '/houka.svg?v=94', '/houka-plain.svg?v=94', '/prayer-times.svg?v=94', '/mushaf.svg?v=94', '/crop-camera.svg?v=94', '/crop-camera-plain.svg?v=94', '/nav-camera.svg?v=94', '/azkar-morning.svg?v=94', '/azkar-evening.svg?v=94', '/friends.svg?v=94', '/friends-plain.svg?v=94', '/deeni.svg?v=94', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
@@ -29,26 +29,30 @@ self.addEventListener('fetch', e => {
 });
 
 // Web Push: Android/Chrome owns the final card background, lock-screen layout and grouping;
-// we supply زرعة icon, clean title/body, timestamp and افتح/تم actions.
+// we supply زرعة icon, clean title/body, timestamp and actions.
+// v125: إشعار المكالمة كارت رنة — بيقعد على الشاشة (requireInteraction) وبيعيد التنبيه مع كل رنة،
+// وفيه زرارين «رد» و«رفض»، والضغط عليه بيفتح التطبيق على شاشة المكالمة نفسها.
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  const isCall = d.kind === 'call' || d.target === 'call';
+  const callId = (d.meta && d.meta.callId) || '';
   const title = d.title || 'إشعار جديد';
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || '',
     icon: '/icon-512.png',
     badge: '/icon-192.png',
-    image: undefined,
     dir: 'rtl', lang: 'ar',
-    tag: d.id ? 'zar3a-' + d.id : 'zar3a-notification',
+    tag: d.tag || (d.id ? 'zar3a-' + d.id : 'zar3a-notification'),
     renotify: true,
+    requireInteraction: isCall ? true : false,
     timestamp: d.at || Date.now(),
-    vibrate: [200, 100, 200],
-    actions: [
-      { action: 'open', title: 'افتح' },
-      { action: 'done', title: 'تم' }
-    ],
-    data: { id: d.id || '', target: d.target || 'notifications', meta: d.meta || null, url: '/' }
+    vibrate: isCall ? [600, 300, 600, 300, 600, 300, 900] : [200, 100, 200],
+    actions: isCall
+      ? [{ action: 'answer', title: 'رد' }, { action: 'reject', title: 'رفض' }]
+      : [{ action: 'open', title: 'افتح' }, { action: 'done', title: 'تم' }],
+    data: { id: d.id || '', target: d.target || 'notifications', meta: d.meta || null, url: '/',
+            call: isCall ? callId : '', kind: isCall ? 'call' : 'notif' }
   }));
 });
 self.addEventListener('notificationclick', e => {
@@ -56,6 +60,16 @@ self.addEventListener('notificationclick', e => {
   const data = e.notification.data || {};
   const target = data.target || 'notifications';
   const meta = data.meta || null;
+  const callId = data.call || '';
+  // v125: «رفض» من الإشعار → بلّغ السيرفر إن المكالمة اترفضت من غير ما يفتح التطبيق
+  if (callId && e.action === 'reject') {
+    e.waitUntil(fetch('/api/call/signal', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ callId, type: 'reject' })
+    }).catch(() => {}));
+    return;
+  }
   if (e.action === 'done') {
     const isPlan = meta && meta.kind === 'plan-step';
     const endpoint = isPlan ? '/api/notifications/action' : '/api/notifications/read';
@@ -68,7 +82,7 @@ self.addEventListener('notificationclick', e => {
     return;
   }
   e.waitUntil((async () => {
-    if (data.id) {
+    if (data.id && !callId) {
       try {
         await fetch('/api/notifications/read', {
           method: 'POST', credentials: 'include',
@@ -77,11 +91,16 @@ self.addEventListener('notificationclick', e => {
         });
       } catch (err) {}
     }
+    // التطبيق مفتوح في تاب؟ خلّيه يجيب شاشة المكالمة فورًا
     const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of list) {
-      if ('focus' in c) { c.postMessage({ type: 'zar3a-open', target, meta }); return c.focus(); }
+      if ('focus' in c) {
+        c.postMessage({ type: 'zar3a-open', target: callId ? 'call' : target, meta: callId ? { kind: 'call', callId } : meta });
+        return c.focus();
+      }
     }
-    let url = '/?v=94&open=' + encodeURIComponent(target);
+    let url = '/?v=95&open=' + encodeURIComponent(callId ? 'call' : target);
+    if (callId) url += '&call=' + encodeURIComponent(callId);
     if (meta && meta.kind === 'plan-step') url += '&plan=' + encodeURIComponent(meta.planId) + '&step=' + encodeURIComponent(meta.stepIndex);
     return clients.openWindow(url);
   })());

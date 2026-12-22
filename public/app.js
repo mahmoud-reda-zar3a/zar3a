@@ -7986,9 +7986,19 @@ async function enableScreenPush(statusEl, opts) {
     if (perm !== 'granted') { say('لازم تسمح بالإشعارات عشان توصلك على الشاشة. فعّلها من إعدادات المتصفح/الموبايل وجرّب تاني.'); return false; }
     const key = await api('/api/push/key');
     if (!key.configured || !key.publicKey) { say('إشعارات الشاشة لسه بتتجهز على السيرفر، جرّب كمان شوية.'); return false; }
+    const wantKey = urlB64ToUint8(key.publicKey);
     let sub = st.sub;
+    if (sub) {
+      // v125: لو السيرفر بقى بمفاتيح VAPID تانية، الاشتراك القديم مايبقاش شغال — نشيله ونعمل واحد جديد
+      let sameKey = false;
+      try {
+        const cur = sub.options && sub.options.applicationServerKey;
+        if (cur) { const a = new Uint8Array(cur); sameKey = a.length === wantKey.length && a.every((v, i) => v === wantKey[i]); }
+      } catch (err) { sameKey = false; }
+      if (!sameKey) { try { await sub.unsubscribe(); } catch (err) {} sub = null; }
+    }
     if (!sub) sub = await st.reg.pushManager.subscribe({
-      userVisibleOnly: true, applicationServerKey: urlB64ToUint8(key.publicKey) });
+      userVisibleOnly: true, applicationServerKey: wantKey });
     await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
     if (opts && opts.sendTest === false) { say('تمام ✅ إشعارات الشاشة اتفعّلت.'); return true; }
     const t = await api('/api/push/test', { method: 'POST', body: {} }).catch(() => null);
@@ -8000,6 +8010,7 @@ async function enableScreenPush(statusEl, opts) {
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
   if (!e.data || e.data.type !== 'zar3a-open') return;
   const t = e.data.target;
+  if (t === 'call' || (e.data.meta && e.data.meta.kind === 'call')) { try { pollCalls(); } catch (err) {} return; }
   if (e.data.meta && e.data.meta.kind === 'plan-step') return SECTIONS.plans(null, e.data.meta);
   if (t && SECTIONS[t]) SECTIONS[t]();
 });
@@ -8462,8 +8473,12 @@ for (const name of Object.keys(SECTIONS)) {
   if (!window.__zar3aSplashSkip) playSplashWaterSound();
   let __loggedIn = false;
   try { ME = (await api('/api/me')).user; __loggedIn = !!ME; enterApp();
+    // v125: لو الإشعارات مسموحة من قبل، نعيد تسجيل الجهاز على مفاتيح السيرفر الحالية من غير ما نسأل تاني
+    if ('Notification' in window && Notification.permission === 'granted')
+      enableScreenPush(null, { sendTest: false }).catch(() => {});
     const q = new URLSearchParams(location.search);
     if (q.get('open') === 'plans' && q.get('plan')) SECTIONS.plans(null, { planId: q.get('plan'), stepIndex: +q.get('step') || 0 });
+    else if (q.get('open') === 'call') { try { pollCalls(); } catch (e) {} }
     else if (q.get('open') && SECTIONS[q.get('open')]) SECTIONS[q.get('open')]();
   } catch (e) {
     // من غير نت: ادخل بالحساب المحفوظ على الجهاز عشان القرآن والأذكار يشتغلوا
@@ -8500,7 +8515,7 @@ for (const name of Object.keys(SECTIONS)) {
       // v102: نفس الحكاية — بعد شاشة الفتح مش قبلها
       zar3aAfterIntro(() => { window.__zar3aSelfReload = true; location.reload(); });
     });
-    navigator.serviceWorker.register('/sw.js?v=95', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=96', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
