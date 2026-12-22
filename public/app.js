@@ -412,14 +412,34 @@ async function fetchWithProgress(url, signal, onProgress) {
   return new Blob(chunks, { type: res.headers.get('content-type') || 'audio/mpeg' });
 }
 // صوت العفاسي الافتراضي من CDN لا يسمح بالتنزيل المباشر، فنبدّل لنسخته على mp3quran
+// v149: أسماء القراء في mp3quran بتتغيّر (بقى «مشاري العفاسي» مش «مشاري راشد العفاسي»)
+// فالمطابقة بقت مرنة، ولو API القراء نفسه وقع بننزّل من نسخة mp3quran الثابتة
+// بدل ما التنزيل كله يفشل ورسالة «التنزيل وقف قبل ما يكمل» تطلع.
+const QURAN_ALAFASY_FALLBACK = { key: 'mp3quran-123-2', name: 'مشاري العفاسي',
+  label: 'مشاري العفاسي — حفص عن عاصم - مرتل',
+  server: 'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/', surahs: null };
 async function ensureDownloadableReciter() {
   if (quranReciter.server) return quranReciter;
-  const list = await loadQuranReciters();
-  const hit = list.find(r => /مشاري راشد العفاسي/.test(r.name) && /حفص/.test(r.label))
-    || list.find(r => /مشاري راشد العفاسي/.test(r.name));
-  if (!hit) throw new Error('reciter-not-found');
-  setQuranReciter(hit, false);
-  return hit;
+  let list = [];
+  try { list = await loadQuranReciters(); } catch (e) { list = []; }
+  const isAlafasy = r => /العفاسي/.test(r.name || '');
+  const hit = list.find(r => isAlafasy(r) && /حفص/.test(r.label || '')) || list.find(isAlafasy);
+  setQuranReciter(hit || { ...QURAN_ALAFASY_FALLBACK }, false);
+  return quranReciter;
+}
+// v149: سورة واحدة بتفشل أحيانًا من الشبكة وحدها — بنعيد المحاولة بدل ما نسيبها
+const isQuotaError = e => !!e && /quota/i.test((e.name || '') + ' ' + (e.message || ''));
+async function withRetry(fn, tries = 3) {
+  let last = null;
+  for (let i = 0; i < tries; i++) {
+    try { return await fn(); }
+    catch (e) {
+      last = e;
+      if (isQuotaError(e)) throw e;
+      if (i < tries - 1) await new Promise(r => setTimeout(r, 900 * (i + 1)));
+    }
+  }
+  throw last || new Error('failed');
 }
 async function downloadSurahAudio(n, opts = {}) {
   await refreshOfflineIndex();
@@ -4134,9 +4154,9 @@ SECTIONS.deeni = function () {
           if (job.cancelled) break;
           if (!offlineAudioMetaFor(n)) {
             try {
-              const meta = await downloadSurahAudio(n, { signal: job.controller.signal,
+              const meta = await withRetry(() => downloadSurahAudio(n, { signal: job.controller.signal,
                 onProgress: (got, total) => setOfflineProgress((done + (total ? got / total : 0)) / list.length * 100,
-                  'بننزّل سورة ' + SURAHS[n - 1] + ' بصوت ' + quranReciter.name + '… ' + fmtBytes(got) + (total ? ' من ' + fmtBytes(total) : '') + ' • خلصنا ' + done + ' من ' + list.length) });
+                  'بننزّل سورة ' + SURAHS[n - 1] + ' بصوت ' + quranReciter.name + '… ' + fmtBytes(got) + (total ? ' من ' + fmtBytes(total) : '') + ' • خلصنا ' + done + ' من ' + list.length) }));
               sessionBytes += meta.bytes || 0;
             } catch (e) {
               if (job.cancelled) break;
@@ -4734,9 +4754,9 @@ SECTIONS.deeni = function () {
         b.disabled = true; b.textContent = 'بينزّل…';
         runOfflineJob('audio-one', async job => {
           await ensureDownloadableReciter(); fillReciters();
-          const meta = await downloadSurahAudio(n, { signal: job.controller.signal,
+          const meta = await withRetry(() => downloadSurahAudio(n, { signal: job.controller.signal,
             onProgress: (got, total) => setOfflineProgress(total ? got / total * 100 : 0,
-              'بننزّل سورة ' + SURAHS[n - 1] + '… ' + fmtBytes(got) + (total ? ' من ' + fmtBytes(total) : '')) });
+              'بننزّل سورة ' + SURAHS[n - 1] + '… ' + fmtBytes(got) + (total ? ' من ' + fmtBytes(total) : '')) }));
           toast('سورة ' + SURAHS[n - 1] + ' بقت على جهازك (' + fmtBytes(meta.bytes) + ')، اسمعها من غير نت 🎧');
         });
       });
