@@ -32,13 +32,35 @@ self.addEventListener('fetch', e => {
 // we supply زرعة icon, clean title/body, timestamp and actions.
 // v125: إشعار المكالمة كارت رنة — بيقعد على الشاشة (requireInteraction) وبيعيد التنبيه مع كل رنة،
 // وفيه زرارين «رد» و«رفض»، والضغط عليه بيفتح التطبيق على شاشة المكالمة نفسها.
+// سجل صغير لآخر الإشعارات الواصلة — بيتكتب من غير ما يعتمد على خدمة إشعارات النظام،
+// عشان يبان إن الـpush وصل فعلًا حتى لو النظام مش قادر يعرض الكارت.
+function pushLog(rec) {
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open('zar3a-pushlog', 1);
+      rq.onupgradeneeded = () => { try { rq.result.createObjectStore('log', { keyPath: 'at' }); } catch (err) {} };
+      rq.onsuccess = () => {
+        try {
+          const db = rq.result, tx = db.transaction('log', 'readwrite');
+          tx.objectStore('log').put(rec);
+          tx.oncomplete = () => { db.close(); res(true); };
+          tx.onerror = () => { db.close(); res(false); };
+        } catch (err) { res(false); }
+      };
+      rq.onerror = () => res(false);
+    } catch (err) { res(false); }
+  });
+}
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
   const isCall = d.kind === 'call' || d.target === 'call';
   const callId = (d.meta && d.meta.callId) || '';
   const title = d.title || 'إشعار جديد';
-  e.waitUntil(self.registration.showNotification(title, {
+  e.waitUntil((async () => {
+  let shown = false, why = '';
+  try {
+  await self.registration.showNotification(title, {
     body: d.body || '',
     icon: '/icon-512.png',
     badge: '/icon-192.png',
@@ -53,7 +75,12 @@ self.addEventListener('push', e => {
       : [{ action: 'open', title: 'افتح' }, { action: 'done', title: 'تم' }],
     data: { id: d.id || '', target: d.target || 'notifications', meta: d.meta || null, url: '/',
             call: isCall ? callId : '', kind: isCall ? 'call' : 'notif' }
-  }));
+  });
+  shown = true;
+  } catch (err) { why = String((err && err.message) || err); }
+  await pushLog({ at: Date.now(), title, kind: isCall ? 'call' : 'notif', shown, why,
+    tag: d.tag || '', callId: callId || '', body: d.body || '' });
+  })());
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
