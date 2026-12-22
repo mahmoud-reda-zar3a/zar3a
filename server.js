@@ -436,6 +436,7 @@ const blocksOf = u => (u && Array.isArray(u.blocked) ? u.blocked : []);
 const hasBlocked = (a, b) => !!(a && b && blocksOf(a).includes(b.id));
 const blockedEitherWay = (a, b) => hasBlocked(a, b) || hasBlocked(b, a);
 // النوع والصفة: مهندس/مهندسة زراعية أو مهتم/مهتمة بالزراعة، واللقب حسب الاختيار
+const SUPPORT_PHONE = '01112506135';
 const GENDERS = ['male', 'female'];
 const ROLES = ['engineer', 'interested'];
 // v130: توحيد صيغة الموبايل — 01112506135 و 201112506135 و +201112506135 كلهم نفس الرقم
@@ -1489,10 +1490,12 @@ async function callVision(system, text, mime, data, maxTokens) {
 }
 function aiErrorReply(res, e, what, user) {
   const title = userTitle(user);
-  if (e.code === 'NO_KEY') return sendJson(res, 503, { error: what + ' لسه بيجهز يا ' + title + ' 🌱 خدمة الذكاء الاصطناعي المجانية مش متوصلة دلوقتي. اللي اخترعني مهندس محمود رضا، ادعيله بالخير 🤲' });
-  const hint = (e.provider ? e.provider + ' ' : '') + (e.status ? 'خطأ ' + e.status : 'مشكلة اتصال');
-  if (e.code === 'RATE' || e.status === 429) return sendJson(res, 429, { error: what + ' وصل لحد الاستخدام المجاني دلوقتي يا ' + title + ' (' + hint + ')، جرّب كمان شوية 🌱' });
-  return sendJson(res, 502, { error: what + ' مش قادر يرد دلوقتي يا ' + title + ' (' + hint + ')، جرّب تاني كمان شوية 🌱' });
+  // v148c: مفيش أكواد خطأ ولا أسماء مزوّدين في وش المستخدم — رسالة ودودة واحدة فيها رقم الدعم
+  const contact = ' لو محتاج حاجة ضروري كلم المهندس محمود رضا على ' + SUPPORT_PHONE;
+  console.error('ai error', what, (e && e.provider) || '', (e && e.status) || '', (e && e.code) || '');
+  if (e.code === 'NO_KEY') return sendJson(res, 503, { error: what + ' لسه بيجهز يا ' + title + ' 🌱 خدمة الذكاء الاصطناعي المجانية مش متوصلة دلوقتي.' + contact });
+  if (e.code === 'RATE' || e.status === 429) return sendJson(res, 429, { error: what + ' مشغول شوية دلوقتي يا ' + title + ' 🌱 جرّب تاني بعد شوية.' + contact });
+  return sendJson(res, 502, { error: what + ' بيتظبط دلوقتي يا ' + title + ' 🌱 بنرجّع الخدمة حالًا.' + contact });
 }
 const geminiErrorReply = aiErrorReply;
 
