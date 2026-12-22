@@ -3539,11 +3539,12 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     await persistCall72(call);
     db.calls = db.calls.filter(c => c.id !== call.id);
     db.calls.push(clone72(call));
-    const callNotif = notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
+    // v126: سطر واحد في جرس التطبيق، وكارت رنة واحد على شاشة الموبايل (pushCall تحت) —
+    // من غير pushNew عشان ما يوصلش إشعارين لنفس المكالمة
+    notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
       (call.video ? 'مكالمة فيديو' : 'مكالمة صوت') + ' من ' + me.name,
       'عندك مكالمة واردة — اضغط للرد', 'call',
       { kind: 'call', callId: call.id, video: !!call.video, from: me.name });
-    await pushNew([callNotif]);
     // v125: إشعار مكالمة على شاشة الموبايل — رنة واهتزاز حتى والتطبيق مقفول، وبتفضل لحد ما يرد أو تخلص
     pushCall(call, me.name).catch(() => {});
     scheduleCallRing(call, me.name);
