@@ -380,7 +380,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=85',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=86',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -785,15 +785,15 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=85" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=85" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=85" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=85" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=85" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=85" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=85" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=85" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=85" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=86" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=86" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=86" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=86" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=86" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=86" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=86" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=86" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=86" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -5285,7 +5285,7 @@ SECTIONS.messages = async function () {
 SECTIONS.notifications = async function () {
   section(`<div class="notifications-shell" aria-labelledby="notifications-title">
     <div class="notifications-topbar"><button type="button" class="notifications-home" id="nt-home"><span>رجوع للرئيسية</span><span aria-hidden="true">←</span></button></div>
-    <div class="notifications-head"><h2 id="notifications-title">الإشعارات</h2><span class="notifications-new-badge" id="nt-new-badge">بنجيب الجديد…</span><button type="button" class="notifications-mark-all" id="nt-all" disabled>تحديد الكل كمقروء</button></div>
+    <div class="notifications-head"><h2 id="notifications-title">الإشعارات</h2><span class="notifications-new-badge" id="nt-new-badge">بنجيب الجديد…</span><span class="notifications-head-actions"><button type="button" class="notifications-mark-all" id="nt-all" disabled>تحديد الكل كمقروء</button><button type="button" class="notifications-delete-all" id="nt-delete-all" disabled>🗑 مسح الكل</button></span></div>
     <p class="notifications-intro">الصلاة والأذكار والطقس والزراعة والوظائف والأصدقاء وتذكيراتك — وفعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>
     <div class="notifications-list" id="nt-list"><div class="notif-empty">بنجيب إشعاراتك…</div></div></div>
     <div class="card"><h2>⏰ تذكير جديد</h2>
@@ -5324,9 +5324,10 @@ SECTIONS.notifications = async function () {
       const d = await api('/api/notifications');
       const list = $('#nt-list'); if (!list) return;
       const unread = Number(d.unread || 0);
-      const badge = $('#nt-new-badge'), markAll = $('#nt-all');
+      const badge = $('#nt-new-badge'), markAll = $('#nt-all'), deleteAll = $('#nt-delete-all');
       if (badge) badge.textContent = unread ? unread + ' جديدة' : 'مفيش جديد';
       if (markAll) markAll.disabled = !unread;
+      if (deleteAll) deleteAll.disabled = !d.items.length;
       const byId = Object.fromEntries(d.items.map(n => [n.id, n]));
       list.innerHTML = d.items.map(n => {
         const isPlan = n.meta && n.meta.kind === 'plan-step';
@@ -5338,6 +5339,7 @@ SECTIONS.notifications = async function () {
            <span class="notif-actions">
              <button class="btn ghost small" data-nt="${n.id}">${isPlan ? '🌱 افتح الخطوة' : 'افتح'}</button>
              ${isPlan ? `<button class="btn small" data-ntdone="${n.id}">✅ تم، خلصتها</button>` : ''}
+             <button class="btn ghost small notif-delete" data-ntdel="${n.id}" aria-label="حذف إشعار ${esc(n.title || 'الإشعار')}">🗑 حذف</button>
            </span></span>
            <time class="when" datetime="${new Date(n.at).toISOString()}" title="${esc(when(n.at))}">${esc(notifWhen(n.at))}</time></article>`;
       }).join('')
@@ -5349,6 +5351,16 @@ SECTIONS.notifications = async function () {
         if (n.meta && n.meta.kind === 'plan-step') return SECTIONS.plans(null, n.meta);
         const t = n.target || 'home';
         if (t === 'home' || !SECTIONS[t]) show('home'); else SECTIONS[t]();
+      });
+      document.querySelectorAll('[data-ntdel]').forEach(b => b.onclick = async () => {
+        const n = byId[b.dataset.ntdel] || {};
+        if (!await confirmModal('تحذف إشعار «' + (n.title || 'الإشعار') + '»؟', { title: 'حذف إشعار', okLabel: 'أيوه، احذف', iconText: '🗑' })) return;
+        b.disabled = true;
+        try {
+          await api('/api/notifications/delete', { method: 'POST', body: { id: b.dataset.ntdel } });
+          toast('اتحذف الإشعار 🗑');
+          await render();
+        } catch (e) { b.disabled = false; toast(e.message); }
       });
       document.querySelectorAll('[data-ntdone]').forEach(b => b.onclick = async () => {
         b.disabled = true;
@@ -5362,6 +5374,16 @@ SECTIONS.notifications = async function () {
     } catch (e) { const list = $('#nt-list'); if (list) list.innerHTML = `<div class="notif-empty">${esc(e.message)}</div>`; }
   };
   $('#nt-all').onclick = async () => { const b = $('#nt-all'); b.disabled = true; try { await api('/api/notifications/read', { method: 'POST', body: { all: true } }); await render(); } catch (e) { b.disabled = false; toast(e.message); } };
+  $('#nt-delete-all').onclick = async () => {
+    const b = $('#nt-delete-all');
+    if (!await confirmModal('تمسح كل الإشعارات الحالية؟ التذكيرات الجاية وإعدادات الإشعارات مش هتتأثر.', { title: 'مسح كل الإشعارات', okLabel: 'أيوه، امسح الكل', iconText: '🗑' })) return;
+    b.disabled = true;
+    try {
+      const r = await api('/api/notifications/delete', { method: 'POST', body: { all: true } });
+      toast(r.deleted ? 'اتمسحت كل الإشعارات 🗑' : 'مفيش إشعارات تتمسح');
+      await render();
+    } catch (e) { b.disabled = false; toast(e.message); }
+  };
   $('#rm-add').onclick = async () => {
     const err = $('#rm-err'); err.style.display = 'none';
     try {
@@ -6075,7 +6097,7 @@ function runOnboarding() {
         <div class="ob-title" tabindex="-1">أهلاً بيك في زرعة</div>
         <p class="ob-text">رفيقك في الحقل من أول البذرة لحد الحصاد، في سطر واحد و٣ مزايا:</p>
         <div class="ob-features">
-          <div><img src="/crop-camera.svg?v=85" alt=""><span><b>صوّر المحصول واعرف علاجه</b><small>تشخيص والمبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.</small></span></div>
+          <div><img src="/crop-camera.svg?v=86" alt=""><span><b>صوّر المحصول واعرف علاجه</b><small>تشخيص والمبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.</small></span></div>
           <div><span class="ob-feature-ic">🌱</span><span><b>معاك خطوة بخطوة</b><small>خطة زراعة وتسميد يوم بيوم، وطقس موقعك وتنبيه لبكرة.</small></span></div>
           <div>${houkaIcon('ob-houka')}<span><b>حوكا AI وأصحابك وركن ديني</b><small>اسأل أي حاجة، وكلّم زمايلك، وأذكار ومواقيت صلاة وأذان.</small></span></div>
         </div>
@@ -6280,7 +6302,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '85' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '86' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -6292,7 +6314,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=85', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=86', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
