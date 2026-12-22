@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='112';
+  var V='113';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1755,6 +1755,10 @@ body.mushaf-open{overflow:hidden}
   background:#f6efd6;font-weight:700;color:#6b5416;font-size:.95rem}
 .mushaf-text{font-family:var(--quran-font);text-align:justify;text-align-last:justify;-webkit-text-align-last:justify;line-height:1.95;width:100%;color:#14261a}
 .mushaf-text .quran-ayah-num{font-size:.62em;color:#8a6a12;margin:0 .18em}
+/* v113: الآية اللي بتتقرأ دلوقتي بتتلوّن وتتحرك مع الصوت (highlight) */
+.mushaf-ayah{-webkit-box-decoration-break:clone;box-decoration-break:clone;border-radius:5px;transition:background-color .22s ease,color .22s ease,box-shadow .22s ease}
+.mushaf-ayah.is-reciting{background:linear-gradient(180deg,rgba(217,162,40,.30),rgba(20,83,47,.15));color:#0c3a20;box-shadow:0 0 0 2px rgba(217,162,40,.32)}
+html[data-theme="dark"] .mushaf-ayah.is-reciting{background:linear-gradient(180deg,rgba(217,162,40,.36),rgba(20,83,47,.30));color:#f4f9ee;box-shadow:0 0 0 2px rgba(217,162,40,.46)}
 .mushaf-msg{padding:18px 6px;text-align:center;color:#5c6b57;font-family:var(--quran-font);font-size:1.1rem}
 .mushaf-anim-next{animation:mushafInNext .26s ease-out both}
 .mushaf-anim-prev{animation:mushafInPrev .26s ease-out both}

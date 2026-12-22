@@ -523,10 +523,12 @@ async function playQuranSurah(n, name) {
   try{ await quranAudio.play(); }catch(e){ renderQuranMini('دوس تشغيل عشان يبدأ'); toast(offlineHit?'مش قادر أشغّل السورة المحفوظة دلوقتي، جرّب تاني':'السورة دي مش متنزلة على الجهاز، فمحتاجة نت — أو نزّلها من خانة القرآن عشان تشتغل من غير نت'); }
   renderQuranMini();
 }
-function stopQuran(){ quranAudio.pause(); try{quranAudio.currentTime=0}catch(e){} quranAudio.removeAttribute('src'); quranAudio.load(); if(quranObjectUrl){try{URL.revokeObjectURL(quranObjectUrl)}catch(e){} quranObjectUrl=null;} quranState={n:0,name:'',playing:false}; renderQuranMini(); }
+function stopQuran(){ try{ if(mushafReciteHook) mushafReciteHook('clear'); }catch(e){} quranAudio.pause(); try{quranAudio.currentTime=0}catch(e){} quranAudio.removeAttribute('src'); quranAudio.load(); if(quranObjectUrl){try{URL.revokeObjectURL(quranObjectUrl)}catch(e){} quranObjectUrl=null;} quranState={n:0,name:'',playing:false}; renderQuranMini(); }
 quranAudio.addEventListener('play',()=>renderQuranMini());
 quranAudio.addEventListener('pause',()=>renderQuranMini());
 quranAudio.addEventListener('timeupdate',()=>renderQuranMini());
+let mushafReciteHook=null; // v113: بيتظبط من شاشة المصحف، وبيحرّك الهايلايت مع الصوت
+quranAudio.addEventListener('timeupdate',()=>{ if(mushafReciteHook){ try{mushafReciteHook()}catch(e){} } });
 quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
 quranAudio.addEventListener('ended',()=>{ const nx=quranState.n?quranNextAvailable(quranState.n):0; if(nx) playQuranSurah(nx); else renderQuranMini('خلصت السورة'); });
 quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini(quranObjectUrl?'الصوت المحفوظ وقف، دوس تشغيل':'الصوت وقف، السورة مش متنزلة فمحتاجة نت'); });
@@ -3876,7 +3878,7 @@ SECTIONS.deeni = function () {
       mushafPage = 0;
     }
     function fitMushaf(box, text) {
-      // v113: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
+      // v111: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
       const availH = box.clientHeight - 2;
       const vw = Math.min(window.innerWidth || 412, 560);
       const base = Math.max(0.95, Math.min(1.32, 1.15 * (vw / 412)));
@@ -3913,6 +3915,70 @@ SECTIONS.deeni = function () {
       }
       return null;
     }
+    // ---------- v113: الهايلايت بيمشي مع التلاوة، والصفحة تتقلب لوحدها ----------
+    // الصوت في التطبيق سورة كاملة (mp3 واحد)، فمفيش أوقات جاهزة لكل آية: بنوزّع مدة الصوت
+    // على الآيات بنسبة طول نص كل آية + وقفة صغيرة بعدها، وبنقرا الموضع الحالي من مشغّل الصوت.
+    let mushafTiming = { n: 0, rows: null }, mushafTimingPending = 0;
+    let mushafReciteKey = '', mushafReciteSurah = 0;
+    const mushafBare = t => String(t || '').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640\s]/g, '');
+    async function mushafTimingRows(n) {
+      if (mushafTiming.n === n) return mushafTiming.rows;
+      let ayahs = null;
+      try { const r = await getSurahText(n); ayahs = (r && r.data && r.data.ayahs) || null; } catch (e) {}
+      if (!ayahs || !ayahs.length) {
+        // أوفلاين: لو نص السورة مش محفوظ، نجمع آياتها من صفحات المصحف المحفوظة
+        try {
+          const pages = await idbAll('textData'), out = [];
+          (pages || []).forEach(rec => { if (rec && rec.p && Array.isArray(rec.ayahs)) rec.ayahs.forEach(a => { if (a && a.surah === n) out.push(a); }); });
+          if (out.length) { out.sort((x, y) => x.num - y.num); ayahs = out; }
+        } catch (e) {}
+      }
+      if (!ayahs || !ayahs.length) { mushafTiming = { n, rows: null }; return null; }
+      const weights = ayahs.map(a => Math.max(8, mushafBare(a.t).length) + 16);
+      const total = weights.reduce((x, y) => x + y, 0) || 1;
+      let acc = 0;
+      const rows = ayahs.map((a, i) => {
+        const start = acc / total; acc += weights[i];
+        return { key: n + ':' + a.num, start, end: acc / total, page: a.page || 0 };
+      });
+      mushafTiming = { n, rows };
+      return rows;
+    }
+    function mushafMarkRecite(key) {
+      if (key === mushafReciteKey) return;
+      const ov = document.getElementById('mushaf-overlay');
+      if (ov) ov.querySelectorAll('.mushaf-ayah.is-reciting').forEach(el => el.classList.remove('is-reciting'));
+      mushafReciteKey = key || '';
+      if (!key || !ov) return;
+      const el = ov.querySelector('.mushaf-ayah[data-k="' + key + '"]');
+      if (el) el.classList.add('is-reciting');
+    }
+    function mushafReciteTick(mode) {
+      const ov = document.getElementById('mushaf-overlay');
+      if (!ov || ov.hidden) return;
+      if (mode === 'clear') { mushafMarkRecite(''); return; }
+      const n = quranState.n, dur = quranAudio.duration;
+      if (!n || !isFinite(dur) || dur <= 0) { mushafMarkRecite(''); return; }
+      if (n !== mushafReciteSurah) { mushafReciteSurah = n; mushafMarkRecite(''); }
+      if (mushafTiming.n !== n || !mushafTiming.rows) {
+        if (mushafTimingPending !== n) {
+          mushafTimingPending = n;
+          mushafTimingRows(n).then(() => { mushafTimingPending = 0; if (quranState.n === n) mushafReciteTick(); }).catch(() => { mushafTimingPending = 0; });
+        }
+        return;
+      }
+      const rows = mushafTiming.rows;
+      const at = Math.min(Math.max(quranAudio.currentTime || 0, 0), dur) / dur;
+      let row = rows[rows.length - 1];
+      for (let i = 0; i < rows.length; i++) { if (at < rows[i].end) { row = rows[i]; break; } }
+      mushafMarkRecite(row.key);
+      // لو إحنا فعلاً على صفحة من نفس السورة، والصوت عدّى آخر آية في الصفحة، نقلب لوحدنا
+      const here = mushafPageMem.get(mushafPage) || [];
+      const follows = here.some(a => a.surah === n);
+      if (follows && row.page && row.page !== mushafPage) openMushaf(row.page, row.page > mushafPage ? 'next' : 'prev');
+    }
+    mushafReciteHook = mushafReciteTick;
+
     async function openMushaf(P, dir) {
       P = Math.max(1, Math.min(MUSHAF_PAGES, P | 0));
       if (mushafBusy) return;
@@ -3954,12 +4020,15 @@ SECTIONS.deeni = function () {
           if (sp && sp.rest) { basmalaLine = '<div class="mushaf-basmala">' + esc(sp.basmala) + '</div>'; t = sp.rest; }
           else basmalaLine = '<div class="mushaf-basmala">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</div>';
         }
-        return esc(t) + ' <span class="quran-ayah-num">﴿' + arabicIndic(a.num) + '﴾</span>';
+        return '<span class="mushaf-ayah" data-k="' + (a.surah || 0) + ':' + a.num + '">' + esc(t) + ' <span class="quran-ayah-num">﴿' + arabicIndic(a.num) + '﴾</span></span>';
       });
       const html = basmalaLine + '<div class="mushaf-text">' + parts.join(' ') + '</div>';
       paint(html, names.length ? esc(names.join(' • ')) : '', dir === 'prev' ? 'mushaf-anim-prev' : 'mushaf-anim-next');
       const box = ov.querySelector('.mushaf-body'), text = ov.querySelector('.mushaf-text');
       if (box && text) fitMushaf(box, text);
+      // الصفحة اتغيرت، فالهايلايت لازم يترسم من جديد على الآية اللي بتتقرأ دلوقتي
+      mushafReciteKey = '';
+      try { mushafReciteTick(); } catch (e) {}
       const first = ayahs[0];
       if (first && first.surah) { try { localStorage.setItem('zar3a_quran_last_read', JSON.stringify({ n: first.surah, page: P, at: Date.now() })); } catch (e) {} }
       mushafBusy = false;
@@ -4423,110 +4492,7 @@ SECTIONS.jobs = function () {
 };
 
 // حوكا AI — صور حقيقية + تصميم + CV + محادثة صوتية (v48)
-// v113: ذاكرة حوكا — المحادثة بتتحفظ على الجهاز، وبتفضل بعد قفل التطبيق، والمواضيع القديمة بتسترجع
-const HOUKA_LOG_MAX = 600;      // آخر ٦٠٠ رسالة محفوظة (كفاية لشهور من الكلام)
-const HOUKA_RENDER_MAX = 40;    // اللي بيترسم على الشاشة عند الفتح
-const HOUKA_STOP = new Set(('من في على عن الى إلى مع يا ايه إيه ازاي إزاي ليه ليش هو هي هم انا أنا احنا إحنا كان كانت كانو كانوا يكون تكون ده دي دا كده كدا بس برضو برضه او أو و ثم لكن كل بعض حاجة حاجه حاجات يعني طيب تمام اوكي أوكي ماشي قولي قولى قولتلي قلتلي عايز عاوز محتاج ممكن دلوقتي دلوقتى النهاردة النهارده بكره بكرة امبارح لسه لسا فيه فيها ازاى اية كمان برده اكتر أكتر اقل أقل جدا جدًا خالص اوى أوي اوي ولا مش لا نعم اة آه اه the a an and or of to in on for is are was were i you it we they me my your what how why when').split(/\s+/).filter(Boolean));
-const HOUKA_NOISE = new Set('كمل كمّل نكمل كملنا اللي كنا كنت بنتكلم اتكلمنا الكلام كلام موضوع موضوعنا فين وقفنا رجعنا ارجع رجعني استرجع فاكر افتكر حاجه حاجة تاني تانيين قبل كده كدا متابع'.split(' ').filter(Boolean));
-const HOUKA_RESUME = /(كمل|كمّل|نكمل|كملنا|فين وقفنا|وقفنا فين|اللي كنا|كنا بنتكلم|استرجع|افتكر|فاكر|نرجع|ارجع|رجعني|موضوع)/;
-function houkaLogKey() { try { return 'zar3a_houka_log_' + ((ME && ME.username) || 'guest'); } catch (e) { return 'zar3a_houka_log_guest'; } }
-function houkaWhen(at) { try { return new Date(at).toLocaleString('ar-EG', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }); } catch (e) { return ''; } }
-// الريكورد لينكه مؤقت (blob) بيموت بعد قفل التطبيق — بنحفظ نصه بس، والصورة/التصميم لينكاتهم ثابتة
-function houkaLiteExtra(extra) {
-  if (!extra || typeof extra !== 'object') return null;
-  const out = {};
-  if (extra.audioUrl || extra.voiceOnly) out.voiceOnly = true;
-  if (Array.isArray(extra.images) && extra.images.length) out.images = extra.images.slice(0, 3)
-    .map(im => ({ url: im.url, fullUrl: im.fullUrl, downloadUrl: im.downloadUrl, title: im.title, sourceUrl: im.sourceUrl }));
-  if (extra.voice && extra.voice.url && !/^blob:/.test(String(extra.voice.url))) out.voice = extra.voice;
-  if (extra.design && extra.design.previewUrl) out.design = extra.design;
-  if (extra.cv && extra.cv.previewUrl) out.cv = extra.cv;
-  return Object.keys(out).length ? out : null;
-}
-function houkaLogRead() {
-  try {
-    const raw = localStorage.getItem(houkaLogKey());
-    const arr = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(arr)) return [];
-    return arr.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text)
-      .slice(-HOUKA_LOG_MAX)
-      .map(m => ({ role: m.role, text: m.text, at: Number(m.at) || 0, extra: houkaLiteExtra(m.extra) }));
-  } catch (e) { return []; }
-}
-function houkaLogSave() {
-  try {
-    let list = houkaHistory.slice(-HOUKA_LOG_MAX)
-      .map(m => ({ role: m.role, text: m.text, at: m.at || 0, extra: houkaLiteExtra(m.extra) }));
-    let raw = JSON.stringify(list);
-    while (raw.length > 900000 && list.length > 20) { list = list.slice(Math.ceil(list.length / 4)); raw = JSON.stringify(list); }
-    localStorage.setItem(houkaLogKey(), raw);
-  } catch (e) { /* مساحة الجهاز اتملت — المحادثة تفضل في الذاكرة لحد ما يقفل */ }
-}
-function houkaRemember(role, text, extra) {
-  houkaHistory.push({ role, text: String(text || ''), at: Date.now(), extra: extra || null });
-  houkaLogSave();
-}
-function houkaNorm(s) {
-  return String(s || '')
-    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
-    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
-    .replace(/[^\w\u0600-\u06FF\s]/g, ' ').toLowerCase();
-}
-function houkaTerms(s) {
-  return houkaNorm(s).split(/\s+/)
-    .map(t => t.replace(/^(وال|بال|كال|فال|لل|ال)/, ''))
-    .filter(t => t.length >= 2 && !HOUKA_STOP.has(t) && !HOUKA_NOISE.has(t));
-}
-// استرجاع الموضوع: بندور في المحادثة المحفوظة عن اللي اتكلمنا فيه ونبعته لحوكا كسياق
-function houkaRecall(text) {
-  const past = houkaHistory;
-  const q = String(text || '');
-  const topicRaw = (q.match(/موضوع\s+(.{2,60})/) || [])[1] || '';
-  const terms = [...new Set(houkaTerms(q))];
-  const resume = HOUKA_RESUME.test(houkaNorm(q));
-  let picked = [];
-  if (terms.length && past.length) {
-    const df = {};
-    past.forEach(m => { const set = new Set(houkaTerms(m.text)); terms.forEach(t => { if (set.has(t)) df[t] = (df[t] || 0) + 1; }); });
-    const scored = [];
-    past.forEach((m, i) => {
-      if (m.role !== 'user') return;
-      const set = new Set(houkaTerms(m.text));
-      let sc = 0;
-      terms.forEach(t => { if (set.has(t)) sc += 1 / Math.max(1, df[t]); });
-      if (sc > 0) scored.push({ i, sc });
-    });
-    scored.sort((a, b) => b.sc - a.sc || b.i - a.i);
-    const idx = new Set();
-    scored.slice(0, 3).forEach(s => {
-      idx.add(s.i);
-      if (past[s.i + 1] && past[s.i + 1].role === 'assistant') idx.add(s.i + 1);
-    });
-    picked = [...idx].sort((a, b) => a - b).map(i => past[i]);
-  }
-  // «كمل اللي كنا بنتكلم فيه» من غير موضوع: آخر كلام قبل ما يفتح الشات دلوقتي
-  if (!picked.length && (resume || !terms.length) && past.length) {
-    const cut = Math.max(0, Math.min(houkaSessionStart || 0, past.length));
-    const tail = cut > 0 ? past.slice(Math.max(0, cut - 10), cut) : past.slice(-8);
-    picked = tail.length ? tail : past.slice(-8);
-  }
-  const recent = new Set(past.slice(-30).map(m => m.text));
-  return {
-    items: picked.filter(m => m && m.text && !recent.has(m.text)).slice(-14)
-      .map(m => ({ role: m.role, text: m.text, at: m.at || 0 })),
-    topic: topicRaw.trim().slice(0, 80)
-  };
-}
 let houkaHistory = [];
-let houkaSessionStart = 0;
-let houkaLoadedKey = '';
-function houkaEnsureLoaded() {
-  const k = houkaLogKey();
-  if (houkaLoadedKey === k) return;
-  houkaHistory = houkaLogRead();
-  houkaLoadedKey = k;
-  houkaSessionStart = houkaHistory.length;   // كل اللي موجود دلوقتي = محادثة قديمة
-}
 let houkaVoiceMode = (() => { try { return localStorage.getItem('zar3a_houka_voice') === '1'; } catch(e){ return false; } })();
 let houkaRec = null, houkaListening = false, houkaSpeaking = false;
 let houkaAudioEl = null;
@@ -4613,7 +4579,6 @@ function houkaVoiceBubble(url, duration, speakText) {
 }
 SECTIONS.houka = function () {
   document.body.classList.add('houka-open');
-  houkaEnsureLoaded();   // v113: المحادثة المحفوظة ترجع زي ما هي
   section(`<div class="houka-shell">
     <div class="houka-head">
       <button type="button" class="houka-back" id="h-back" title="رجوع للرئيسية" aria-label="رجوع للرئيسية">${icon('chevron')}</button>
@@ -4709,9 +4674,6 @@ SECTIONS.houka = function () {
     if (mine && extra && extra.audioUrl) {
       // ريكورد المستخدم يظهر صوت زي ما هو، مش كتابة
       d.appendChild(houkaVoiceBubble(extra.audioUrl, extra.duration || 0, ''));
-    } else if (mine && extra && extra.voiceOnly && text) {
-      // v113: ريكورد قديم اتقفل التطبيق — اللينك المؤقت بيموت، فبنعرض نصه
-      d.textContent = '🎙️ ' + text;
     } else {
       d.textContent = text;
     }
@@ -4736,32 +4698,19 @@ SECTIONS.houka = function () {
     msgs.appendChild(row); row.scrollIntoView({ behavior:'smooth' });
     return d;
   };
-  // v113: لو فيه محادثة محفوظة، بنرجّع آخر جزء منها وبنقول إن الذاكرة شغالة
-  if (houkaHistory.length) {
-    const head = document.createElement('div');
-    head.className = 'muted';
-    head.style.cssText = 'text-align:center;font-size:11.5px;line-height:1.7;opacity:.8;margin:4px 0 10px';
-    const lastAt = houkaHistory[houkaHistory.length - 1].at;
-    head.textContent = '🧠 ذاكرة حوكا — رجّعت المحادثة اللي فاتت' +
-      (lastAt ? ' • آخر كلام ' + houkaWhen(lastAt) : '') +
-      (houkaHistory.length > HOUKA_RENDER_MAX ? ' • فيه كلام أقدم محفوظ، قول «كمل اللي كنا بنتكلم فيه»' : '');
-    msgs.appendChild(head);
-  }
-  houkaHistory.slice(-HOUKA_RENDER_MAX).forEach(m => add(m.text, m.role === 'user', m.extra));
+  houkaHistory.forEach(m => add(m.text, m.role === 'user', m.extra));
   let sending = false;
   async function send(preset, fromVoice) {
     const text = String(preset || $('#h-in').value || '').trim(); if (!text || sending) return;
     sending = true;
     const hw = $('#h-welcome'); if (hw) hw.remove();
     $('#h-in').value = '';
-    const recall = houkaRecall(text);   // v113: بندور في الذاكرة قبل ما نضيف الرسالة الجديدة
-    add(text, true); houkaRemember('user', text);
+    add(text, true); houkaHistory.push({ role:'user', text });
     const wait = add('حوكا بيفكر… 🌱', false);
     try {
       const askedVoice61 = /(بصوتك|بصوت|سمعني صوتك|رد عليا صوت|اتكلم صوت)/.test(text);
       const d = await api('/api/houka', { method:'POST', body:{
         messages: houkaHistory.slice(-30).map(m=>({role:m.role,text:m.text})),
-        memory: recall.items, memoryTopic: recall.topic,
         wantVoice: !!(houkaVoiceMode || fromVoice || askedVoice61) } });
       const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null,
         voice:d.voice || null, autoplayVoice: !!(houkaVoiceMode || fromVoice || askedVoice61) };
@@ -4772,7 +4721,7 @@ SECTIONS.houka = function () {
         if (extra.autoplayVoice) setTimeout(() => vb._play && vb._play(), 350);
       }
       renderExtra(wait, extra);
-      houkaRemember('assistant', d.reply, extra);
+      houkaHistory.push({ role:'assistant', text:d.reply, extra });
     } catch(e) { wait.textContent = e.message; if (houkaVoiceMode || fromVoice) houkaSpeak(e.message); }
     finally { sending = false; }
   }
@@ -4812,8 +4761,8 @@ SECTIONS.houka = function () {
         messages: houkaHistory.slice(-30).map(m=>({role:m.role,text:m.text})),
         audio:{ data, mime, duration }, wantVoice:true } });
       // النص المفرّغ للسياق الداخلي بس — اللي ظاهر للمستخدم هو الريكورد
-      houkaRemember('user', d.userTranscript || '(ريكورد صوت)',
-        { audioUrl, duration, voiceOnly:true });
+      houkaHistory.push({ role:'user', text:d.userTranscript || '(ريكورد صوت)',
+        extra:{ audioUrl, duration } });
       const extra = { images:d.images || [], design:d.design || null, cv:d.cv || null,
         voice:d.voice || null, autoplayVoice:true };
       wait.textContent = d.reply;
@@ -4823,7 +4772,7 @@ SECTIONS.houka = function () {
         setTimeout(() => vb._play && vb._play(), 350);
       }
       renderExtra(wait, extra);
-      houkaRemember('assistant', d.reply, extra);
+      houkaHistory.push({ role:'assistant', text:d.reply, extra });
     } catch(e) {
       wait.textContent = e.message;
       houkaSpeak(e.message);
