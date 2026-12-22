@@ -34,7 +34,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='132';
+  var V='134';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1792,6 +1792,32 @@ nav.bottom.has-glide button.on{color:#f0c44f}
 .hobby-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:4px}
 .hobby-pick{display:flex;flex-direction:column;align-items:center;gap:5px;padding:11px 6px 9px;border:1.5px solid var(--line);border-radius:16px;background:#fff;cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s,transform .12s}
 .hobby-pick:active{transform:scale(.97)}
+.msg-more{width:38px;height:38px;flex:0 0 38px;border-radius:50%;border:1.5px solid var(--line);background:#fff;color:var(--green);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.msg-more .ic{width:20px;height:20px}
+.msg-more.on{background:var(--green);border-color:var(--green);color:#fff}
+.msg-menu-open{border:1.5px solid var(--line);background:#fff;color:var(--green);font-family:inherit;font-size:.85rem;font-weight:700;border-radius:999px;padding:6px 14px;cursor:pointer}
+#msg-sound-box{margin-top:2px}
+#msg-sound-box .sound-group-title{font-size:.9rem;margin:8px 0 2px}
+#msg-sound-box .sound-option{padding:7px 9px}
+#msg-sound-box .sound-preview{display:none}
+#msg-sound-box .sound-ic{font-size:1rem}
+#msg-title{color:#eef5ef}
+#msg-settings-panel,.msg-settings-panel{width:100%;align-self:stretch;box-sizing:border-box}
+.msg-menu{display:flex;flex-direction:column;gap:10px}
+.msg-menu-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.msg-menu-label{font-weight:700;color:var(--green);font-size:.95rem}
+.msg-seg{display:inline-flex;background:#f1ece0;border-radius:999px;padding:3px;gap:2px}
+.msg-seg button{border:0;background:transparent;font-family:inherit;font-size:.85rem;padding:6px 14px;border-radius:999px;color:#5c6553;cursor:pointer}
+.msg-seg button[aria-pressed="true"]{background:var(--green);color:#fff;font-weight:700}
+.msg-menu-head{font-weight:700;color:var(--green);font-size:.95rem;margin-top:2px}
+.msg-star-list{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+.msg-star-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:right;border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 11px;font-family:inherit;cursor:pointer}
+.msg-star-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.msg-star-main b{font-size:.9rem;color:#22301f}
+.msg-star-main .muted{font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:230px}
+.msg-star-time{font-size:.72rem;color:#8a9384;flex:0 0 auto}
+html[data-chat-theme="dark"] .msg-star-row{background:#12251a;border-color:#274434}
+html[data-chat-theme="dark"] .msg-star-main b{color:#e6f1e9}
 .conv.friend-new{border-style:dashed}
 .conv.friend-new .conv-prev{color:var(--gold-deep,#8a6410);font-weight:600}
 .hobby-pick.wide{grid-column:1/-1;flex-direction:row;justify-content:center;gap:9px;padding:12px 10px}
