@@ -23,15 +23,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='79';
+  var V='80';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
-    if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
+    if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k.indexOf('zar3a-offline')!==0;}).map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=79(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','79'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=80(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','80'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -39,7 +39,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=79">
+<link rel="manifest" href="/manifest.json?v=80">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1243,6 +1243,36 @@ nav.bottom button>span:last-child{max-width:100%;overflow:hidden;text-overflow:e
 .prayer-strip-item.next .deeni-ic{margin-top:1px}
 .prayer-row{max-width:100%;min-width:0;scroll-margin-bottom:132px}
 @media(max-width:460px){.prayer-strip-item .deeni-ic{flex-basis:26px}}
+</style><style>/* v80: قرآن أوفلاين + تصغير خطوط الرئيسية شوية */
+#dates{font-size:14px;line-height:1.7}
+#clock{font-size:17px;line-height:1.45}
+.home-hadith{font-size:14px;line-height:1.8}
+#weather-location{font-size:14px;line-height:1.65}
+.home-weather-now,.home-weather-advice{font-size:14px;line-height:1.7}
+.weather-action-btn{font-size:14px;min-height:42px}
+.quran-offline-box{background:linear-gradient(135deg,#eef5e9,#fffaf0);border:1.5px solid rgba(20,83,47,.35);border-radius:18px;padding:12px 14px;margin:12px 0 4px;font-family:var(--quran-font)}
+.quran-offline-box>b{font-size:1.25rem;color:var(--green)}
+.quran-offline-box .muted{margin-top:6px}
+.q-offline-progress{height:10px;background:#e7e0cd;border-radius:999px;overflow:hidden;margin:10px 0 4px}
+.q-offline-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--gold));border-radius:999px;transition:width .25s}
+.q-offline-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.q-offline-actions .btn{width:auto}
+.quran-row{flex-wrap:wrap}
+.quran-actions{flex-wrap:wrap;justify-content:flex-end}
+.quran-play.saved{background:var(--green);color:#fff;border-color:var(--green)}
+.quran-saved{color:var(--green);font-size:.82rem;font-weight:700}
+.quran-resume{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fffaf0;border:1.5px solid rgba(217,162,40,.65);border-radius:14px;padding:10px 12px;margin:10px 0;font-family:var(--quran-font);font-size:1.12rem}
+.quran-reader{background:#fffdf6;border:1.5px solid rgba(217,162,40,.55);border-radius:20px;padding:16px 16px 12px;margin:14px 0;box-shadow:0 10px 28px rgba(20,83,47,.10)}
+.quran-reader-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.quran-reader-head>b{display:flex;align-items:center;gap:8px;font-family:var(--quran-font);font-size:1.5rem;color:var(--green)}
+.quran-reader-tools{display:flex;gap:6px;flex-wrap:wrap}
+.quran-reader-tools button{font-family:var(--quran-font);font-size:1rem;font-weight:700;color:var(--green);background:#eef7ef;border:1px solid #cfe3d4;border-radius:999px;padding:3px 12px;cursor:pointer}
+.quran-reader-text{font-family:var(--quran-font);line-height:2.35;text-align:justify;color:var(--ink);margin-top:10px}
+.quran-ayah-num{color:var(--gold);font-size:.82em;white-space:nowrap}
+.quran-page-mark{display:block;text-align:center;color:var(--muted);font-size:.95rem;margin:14px 0 4px}
+.quran-page-mark:before,.quran-page-mark:after{content:" ✦ ";color:var(--gold)}
+html[data-theme="dark"] .quran-offline-box,html[data-theme="dark"] .quran-reader,html[data-theme="dark"] .quran-resume{background:#10251a;border-color:var(--line)}
+html[data-theme="dark"] .quran-reader-tools button{background:#10251a;color:#a9dcb9;border-color:var(--line)}
 </style></head>
 <body>
 <!-- v44 سبلاش: أول حاجة تظهر كل مرة ثانية أو اتنين وبعدها تختفي لوحدها -->
@@ -1380,7 +1410,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 
 <div id="quran-mini" hidden role="region" aria-label="مشغل القرآن الكريم">
   <div class="qm-row">
-    <span class="qm-ic" aria-hidden="true"><img class="mushaf-icon qm-mushaf" src="/mushaf.svg?v=79" alt=""></span>
+    <span class="qm-ic" aria-hidden="true"><img class="mushaf-icon qm-mushaf" src="/mushaf.svg?v=80" alt=""></span>
     <div class="qm-main"><b id="qm-title">القرآن الكريم</b><span><i class="qm-live" aria-hidden="true"></i><span id="qm-sub">مشاري راشد العفاسي</span></span></div>
     <button type="button" class="qm-btn main" id="qm-toggle" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
     <button type="button" class="qm-btn" id="qm-next" aria-label="السورة اللي بعدها" title="السورة اللي بعدها"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13l8-6.5z"/><path d="M12 5.5v13l8-6.5z"/></svg></button>
@@ -1390,13 +1420,13 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 </div>
 <nav class="bottom" id="bottomnav" style="display:none">
   <button data-go="home" class="on"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>الرئيسية</span></button>
-  <button data-go="deeni"><span class="ni"><img class="deeni-main-icon nav-deeni" src="/deeni.svg?v=79" alt="" aria-hidden="true"></span><span>ديني</span></button>
-  <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><img class="nav-camera-icon" src="/nav-camera.svg?v=79" alt="" aria-hidden="true"></span><span>صوّر المحصول</span></button>
-  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=79" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
+  <button data-go="deeni"><span class="ni"><img class="deeni-main-icon nav-deeni" src="/deeni.svg?v=80" alt="" aria-hidden="true"></span><span>ديني</span></button>
+  <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><img class="nav-camera-icon" src="/nav-camera.svg?v=80" alt="" aria-hidden="true"></span><span>صوّر المحصول</span></button>
+  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=80" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=79"></script>
-<script src="/app.js?v=79"></script>
+<script src="/data.js?v=80"></script>
+<script src="/app.js?v=80"></script>
 </body>
 </html>
