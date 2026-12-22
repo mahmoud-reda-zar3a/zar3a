@@ -14,23 +14,24 @@
   var dark=pref==='dark'||(pref==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.themePreference=pref;
   document.documentElement.dataset.theme=dark?'dark':'light';
+  var chatPref=localStorage.getItem('zar3a_chat_theme'); document.documentElement.dataset.chatTheme=(chatPref==='light'?'light':'dark');
   document.documentElement.style.colorScheme=dark?'dark':'light';
   var m=document.querySelector('meta[name="theme-color"]'); if(m)m.content=dark?'#06150d':'#14532F';
-}catch(e){document.documentElement.dataset.themePreference='light';document.documentElement.dataset.theme='light';}})();
+}catch(e){document.documentElement.dataset.themePreference='light';document.documentElement.dataset.theme='light';document.documentElement.dataset.chatTheme='dark';}})();
 </script>
 
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='66';
+  var V='67';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=66(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','66'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=67(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','67'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -38,7 +39,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=66">
+<link rel="manifest" href="/manifest.json?v=67">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1138,6 +1139,49 @@ html[data-theme="dark"] .prayer-loading{background:#12251a;border-color:var(--li
 }
 @media(prefers-reduced-motion:reduce){.prayer-count-ring .ring-progress,.adhan-master i,.adhan-switch i,.adhan-master i::after,.adhan-switch i::after{transition:none}}
 
+/* ---- v67: نقشة دردشة صغيرة كثيفة + نسخة فاتحة اختيارية بنفس النقشة ---- */
+:root{--chat-doodle-light:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%2314532f' stroke-opacity='.10' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M34 58v-24M34 42c-10 0-16-6-17-16 10 0 16 5 17 16zm0-4c1-10 7-15 17-16-1 10-7 15-17 16z'/%3E%3Ccircle cx='104' cy='38' r='11'/%3E%3Cpath d='M104 18v-7M104 65v-7M84 38h-7M131 38h-7M90 24l-5-5M123 57l-5-5M118 24l5-5M85 57l5-5'/%3E%3Cpath d='M164 48c3-11 18-15 26-7 10-3 20 5 18 15H158c-5-3-2-9 6-8z'/%3E%3Cpath d='M48 88c8 11 12 17 12 23a12 12 0 1 1-24 0c0-6 4-12 12-23z'/%3E%3Cpath d='M126 132V91m0 12c-9-2-13-8-13-17 9 2 13 8 13 17zm0 13c-9-2-13-8-13-17 9 2 13 8 13 17zm0-26c9-2 13-8 13-17-9 2-13 8-13 17zm0 13c9-2 13-8 13-17-9 2-13 8-13 17z'/%3E%3Cpath d='M198 132c-16-2-25-13-26-31 17 1 27 11 26 31zm0 0c-7-10-14-18-24-27'/%3E%3Crect x='22' y='164' width='48' height='34' rx='7'/%3E%3Cpath d='M36 164l5-8h12l5 8'/%3E%3Ccircle cx='46' cy='181' r='9'/%3E%3Cpath d='M112 164h52a10 10 0 0 1 10 10v22a10 10 0 0 1-10 10h-34l-14 12v-12h-4a10 10 0 0 1-10-10v-22a10 10 0 0 1 10-10z'/%3E%3Cpath d='M120 182h38M120 193h25'/%3E%3Cpath d='M202 176c6-8 20-4 20 6 0 10-12 15-20 23-8-8-20-13-20-23 0-10 14-14 20-6z'/%3E%3Cpath d='M78 226c8-5 18-5 27 0M82 218c6-4 14-4 20 0'/%3E%3C/g%3E%3C/svg%3E")}
+.chat-card,.houka-shell{background-size:104px 104px,100% 100%,100% 100%}
+.msg-settings-panel{margin:10px 0 4px;padding:13px;border:1.5px solid var(--line);border-radius:18px;background:var(--card)}
+.msg-settings-panel h3{margin:0 0 4px;color:var(--green)}
+.chat-theme-picker{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}
+.chat-theme-choice{border:2px solid var(--line);border-radius:16px;padding:10px;background:#fff;color:#111b21;font-family:inherit;font-weight:900;cursor:pointer;text-align:center}
+.chat-theme-choice .chat-theme-preview{display:block;height:72px;border-radius:12px;margin-bottom:8px;background-size:52px 52px;border:1px solid rgba(11,20,26,.12)}
+.chat-theme-choice.dark .chat-theme-preview{background-color:#0b141a;background-image:var(--chat-doodle)}
+.chat-theme-choice.light .chat-theme-preview{background-color:#efeae2;background-image:var(--chat-doodle-light)}
+.chat-theme-choice small{display:block;color:#667781;font-weight:700;margin-top:3px}
+.chat-theme-choice.on{border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,162,40,.2)}
+html[data-chat-theme="light"] .chat-card,html[data-chat-theme="light"] .houka-shell{background-color:#efeae2;background-image:var(--chat-doodle-light),radial-gradient(720px 460px at 88% -8%,rgba(0,168,132,.07),transparent 62%),radial-gradient(640px 420px at 4% 104%,rgba(217,162,40,.08),transparent 58%);background-size:104px 104px,100% 100%,100% 100%;color:#111b21;color-scheme:light}
+html[data-chat-theme="light"] #ch-msgs,html[data-chat-theme="light"] #h-msgs{color:#111b21;scrollbar-color:#c3b9a7 transparent}
+html[data-chat-theme="light"] .chat-head{background:#f0f2f5;border-bottom-color:#d9dee2;box-shadow:0 2px 8px rgba(11,20,26,.10)}
+html[data-chat-theme="light"] .chat-peer-name{color:#111b21}html[data-chat-theme="light"] .chat-peer-sub{color:#667781}html[data-chat-theme="light"] .chat-peer-ava{background:#dfe5e7;color:#14532F}
+html[data-chat-theme="light"] .chat-plain-btn,html[data-chat-theme="light"] .chat-tools .chat-plain-btn{background:transparent;color:#54656f}
+html[data-chat-theme="light"] .chat-plain-btn:active,html[data-chat-theme="light"] .chat-tools .chat-plain-btn:active{background:#e2e6e9}
+html[data-chat-theme="light"] .houka-head{background:linear-gradient(135deg,#14532F,#0e4427 62%,#0a3520)}
+html[data-chat-theme="light"] #h-voice-status{background:#fff;color:#14532F;border-bottom-color:#d9dee2}
+html[data-chat-theme="light"] .houka-chips .fchip,html[data-chat-theme="light"] .quick-chip{background:#fff;border-color:#d9dee2;color:#111b21;box-shadow:0 2px 7px rgba(11,20,26,.12)}
+html[data-chat-theme="light"] .day-pill span{background:#fff;color:#54656f;box-shadow:0 1px 3px rgba(11,20,26,.14)}
+html[data-chat-theme="light"] .msg-avatar{background:#dfe5e7;color:#14532F}
+html[data-chat-theme="light"] .chat-card .msg,html[data-chat-theme="light"] .houka-shell .msg{box-shadow:0 1px 2px rgba(11,20,26,.16);color:#111b21}
+html[data-chat-theme="light"] .chat-card .msg.them,html[data-chat-theme="light"] .houka-shell .msg.them{background:#fff;color:#111b21}
+html[data-chat-theme="light"] .chat-card .msg.me,html[data-chat-theme="light"] .houka-shell .msg.me{background:#d9fdd3;color:#111b21}
+html[data-chat-theme="light"] .chat-card .msg-meta,html[data-chat-theme="light"] .houka-shell .msg-meta,html[data-chat-theme="light"] .chat-card .msg.me .msg-meta,html[data-chat-theme="light"] .houka-shell .msg.me .msg-meta{color:#667781}
+html[data-chat-theme="light"] .ticks,html[data-chat-theme="light"] .ticks.sent,html[data-chat-theme="light"] .ticks.delivered{color:#8696a0}html[data-chat-theme="light"] .ticks.seen{color:#53bdeb}
+html[data-chat-theme="light"] .chat-card a,html[data-chat-theme="light"] .houka-shell a{color:#027eb5}
+html[data-chat-theme="light"] .quote{background:rgba(11,20,26,.06)}html[data-chat-theme="light"] .quote b{color:#008069}html[data-chat-theme="light"] .msg.me .quote b{color:#008069}
+html[data-chat-theme="light"] .voice-play{background:#00a884;color:#fff}html[data-chat-theme="light"] .msg.me .voice-play{background:#00a884;color:#fff}
+html[data-chat-theme="light"] .voice-wave i,html[data-chat-theme="light"] .msg.me .voice-wave i{background:#8696a0}html[data-chat-theme="light"] .voice-wave i.played{background:#00a884}
+html[data-chat-theme="light"] .rec-card{background:#fff;border-color:#e3ddd0;color:#111b21}html[data-chat-theme="light"] .rec-prod,html[data-chat-theme="light"] .rec-cell b{color:#111b21}html[data-chat-theme="light"] .rec-time,html[data-chat-theme="light"] .rec-cell span{color:#667781}html[data-chat-theme="light"] .rec-details{color:#3b4a54}html[data-chat-theme="light"] .rec-warn{background:#fdf3d7;color:#6b4e05}
+html[data-chat-theme="light"] .houka-welcome{background:linear-gradient(160deg,#fff,#f7f3e8);border-color:rgba(217,162,40,.5);box-shadow:0 10px 26px rgba(11,20,26,.14)}html[data-chat-theme="light"] .houka-welcome h3{color:#14532F}html[data-chat-theme="light"] .houka-welcome p{color:#3b4a54}html[data-chat-theme="light"] .houka-welcome .hw-feats span{background:#e7f6ec;border-color:#bfe3cc;color:#14532F}
+html[data-chat-theme="light"] .houka-img-card,html[data-chat-theme="light"] .houka-cv{background:#fff;border-color:#e3ddd0;color:#111b21}html[data-chat-theme="light"] .houka-img-cap{color:#111b21}
+html[data-chat-theme="light"] .reply-bar{background:#fff;border-color:#d9dee2;color:#111b21}html[data-chat-theme="light"] .reply-bar-main b{color:#008069}html[data-chat-theme="light"] .reply-bar-main span{color:#54656f}
+html[data-chat-theme="light"] .attach-item{color:#111b21}
+html[data-chat-theme="light"] .composer-pill,html[data-chat-theme="light"] .houka-pill{background:#fff;border-color:#d9dee2;box-shadow:0 2px 8px rgba(11,20,26,.14)}
+html[data-chat-theme="light"] .composer-pill input,html[data-chat-theme="light"] .houka-pill input{color:#111b21!important}html[data-chat-theme="light"] .composer-pill input::placeholder,html[data-chat-theme="light"] .houka-pill input::placeholder{color:#8696a0}
+html[data-chat-theme="light"] .composer-ic{color:#54656f}html[data-chat-theme="light"] .composer-ic:active{background:#e2e6e9}
+html[data-chat-theme="light"] .chat-hint,html[data-chat-theme="light"] .houka-hint{color:#667781}
+html[data-chat-theme="light"] .chat-card .err{background:#fdecea;color:#8c1d18;border-color:#f1b8b3}
+
 </style>
 </head>
 <body>
@@ -1293,7 +1337,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=66"></script>
-<script src="/app.js?v=66"></script>
+<script src="/data.js?v=67"></script>
+<script src="/app.js?v=67"></script>
 </body>
 </html>

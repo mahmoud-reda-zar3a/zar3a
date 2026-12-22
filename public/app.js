@@ -288,6 +288,52 @@ function themeSettingsUI(container) {
     }
   });
 }
+
+// ---------- v67: سمة الدردشات غامقة افتراضيًا + فاتحة اختيارية بنفس النقشة ----------
+const CHAT_THEME_PREFS = ['dark','light'];
+const validChatThemePref = v => CHAT_THEME_PREFS.includes(v) ? v : 'dark';
+let chatThemePref = (() => { try { return validChatThemePref(localStorage.getItem('zar3a_chat_theme')); } catch (e) { return 'dark'; } })();
+function applyChatTheme(pref, { saveDevice = true } = {}) {
+  chatThemePref = validChatThemePref(pref);
+  document.documentElement.dataset.chatTheme = chatThemePref;
+  if (saveDevice) { try { localStorage.setItem('zar3a_chat_theme', chatThemePref); } catch (e) {} }
+  document.querySelectorAll('[data-chat-theme-choice]').forEach(b => {
+    const on = b.dataset.chatThemeChoice === chatThemePref;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  return chatThemePref;
+}
+function syncChatThemeFromAccount() {
+  if (ME && CHAT_THEME_PREFS.includes(ME.chatTheme)) applyChatTheme(ME.chatTheme);
+  else applyChatTheme(chatThemePref, { saveDevice: false });
+}
+applyChatTheme(chatThemePref, { saveDevice: false });
+function chatThemeSettingsUI(container) {
+  if (!container) return;
+  container.innerHTML = `<h3>🎨 سمة الدردشات</h3>
+    <p class="muted">النقشة الصغيرة نفسها في النسختين. الغامقة هي الأساسية، والفاتحة اختيارية، واختيارك بيتحفظ على حسابك وجهازك.</p>
+    <div class="chat-theme-picker" role="group" aria-label="اختيار سمة الدردشات">
+      <button type="button" class="chat-theme-choice dark" data-chat-theme-choice="dark" aria-pressed="false"><span class="chat-theme-preview"></span>🌙 غامقة<small>الأساسية</small></button>
+      <button type="button" class="chat-theme-choice light" data-chat-theme-choice="light" aria-pressed="false"><span class="chat-theme-preview"></span>☀️ فاتحة<small>نفس النقشة بالظبط</small></button>
+    </div>
+    <div class="ok" id="msg-chat-theme-ok"></div><div class="err" id="msg-chat-theme-err"></div>`;
+  applyChatTheme(chatThemePref, { saveDevice: false });
+  container.querySelectorAll('[data-chat-theme-choice]').forEach(btn => btn.onclick = async () => {
+    const next = validChatThemePref(btn.dataset.chatThemeChoice);
+    const previous = chatThemePref;
+    applyChatTheme(next);
+    const ok = container.querySelector('#msg-chat-theme-ok'), err = container.querySelector('#msg-chat-theme-err');
+    if (ok) ok.style.display = 'none'; if (err) err.style.display = 'none';
+    try {
+      const d = await api('/api/profile', { method: 'POST', body: { chatTheme: next } });
+      ME = d.user; applyChatTheme(ME.chatTheme || next);
+      if (ok) { ok.textContent = next === 'light' ? 'اتفعّلت سمة الدردشات الفاتحة ☀️' : 'رجعنا لسمة الدردشات الغامقة 🌙'; ok.style.display = 'block'; }
+    } catch (e) {
+      applyChatTheme(previous);
+      if (err) { err.textContent = e.message || 'ما قدرناش نحفظ سمة الدردشات، جرّب تاني'; err.style.display = 'block'; }
+    }
+  });
+}
 const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>🛠️ الدعم عند الأعطال</h2><p>${SUPPORT_TEXT}</p><div class="flex" style="margin-top:10px"><a class="btn small" style="text-decoration:none;text-align:center" href="tel:${SUPPORT_PHONE}">📞 اتصال</a><a class="btn small gold" style="text-decoration:none;text-align:center" href="https://wa.me/201112506135" target="_blank" rel="noopener">💬 واتساب</a></div></div>`;
 
 // ---------- تنبيهات ونوافذ شيك جوه زرعة (بدل alert/confirm بتاعة المتصفح) ----------
@@ -865,7 +911,7 @@ function renderIdentityPrompt() {
   };
 }
 function enterApp() {
-  syncThemeFromAccount();
+  syncThemeFromAccount(); syncChatThemeFromAccount();
   paintGreeting(); renderIdentityPrompt();
   paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling(); syncSalawatNative();
 }
@@ -4400,7 +4446,8 @@ SECTIONS.friends = async function (opts) {
 // الرسايل — Messenger-style inbox
 SECTIONS.messages = async function () {
   section(`<div class="card"><div class="chat-head"><h2 style="margin:0">💬 الرسايل</h2>
-    <button class="btn small gold" id="msg-new">✏️ رسالة جديدة</button></div>
+    <span style="display:flex;gap:7px"><button class="btn small ghost" id="msg-settings">⚙️ إعدادات الرسايل</button><button class="btn small gold" id="msg-new">✏️ رسالة جديدة</button></span></div>
+    <div id="msg-settings-panel"></div>
     <div style="height:10px"></div>
     <input id="msg-q" placeholder="ابحث في المحادثات بالاسم أو اليوزر…">
     <div id="msg-chooser"></div>
@@ -4473,6 +4520,12 @@ SECTIONS.messages = async function () {
       };
     });
     bindProfileLinks($('#msg-list'));
+  };
+  $('#msg-settings').onclick = () => {
+    const panel = $('#msg-settings-panel');
+    if (panel.innerHTML) { panel.innerHTML = ''; return; }
+    panel.innerHTML = '<div class="msg-settings-panel" id="msg-chat-theme"></div>';
+    chatThemeSettingsUI($('#msg-chat-theme'));
   };
   $('#msg-q').oninput = render;
   $('#msg-new').onclick = () => {
@@ -4576,7 +4629,7 @@ SECTIONS.account = async function () {
   const myNavSeq = navSeq;
   section(`<div class="card"><h2>👤 حسابي</h2><p class="muted">بنجيب بياناتك…</p></div>`);
   let counts = { plans: 0, reports: 0, notes: 0, friends: 0 };
-  try { const d = await api('/api/me'); ME = d.user; counts = d.counts || counts; syncThemeFromAccount(); paintAvatar(); } catch (e) {}
+  try { const d = await api('/api/me'); ME = d.user; counts = d.counts || counts; syncThemeFromAccount(); syncChatThemeFromAccount(); paintAvatar(); } catch (e) {}
   if (myNavSeq !== navSeq || !ME) return; // المستخدم اتنقل لشاشة تانية قبل ما البيانات توصل
   section(`<div class="card" style="text-align:center">
     ${ME.photo ? `<img class="avatar-big" id="ac-photo" src="${ME.photo}" alt="صورتي">`
@@ -5280,7 +5333,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '66' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '67' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -5292,7 +5345,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=66', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=67', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
