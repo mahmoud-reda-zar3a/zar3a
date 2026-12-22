@@ -3876,22 +3876,47 @@ SECTIONS.deeni = function () {
       mushafPage = 0;
     }
     function fitMushaf(box, text) {
-      // أكبر حجم خط يخلي صفحة المصحف كلها تبان كاملة من غير أي سكرول
-      const avail = () => box.clientHeight - 2;
-      let lo = 0.8, hi = 2.6, best = lo;
-      for (let i = 0; i < 14; i++) {
-        const mid = (lo + hi) / 2;
-        text.style.fontSize = mid + 'rem';
-        if (text.scrollHeight <= avail() + 1 && text.scrollWidth <= box.clientWidth + 1) { best = mid; lo = mid; }
-        else hi = mid;
+      // v109: زي الورق — حجم خط شبه ثابت لكل الصفحات (فرق بسيط جدًا)، والسطور ممدودة تملأ ارتفاع الصفحة
+      const availH = box.clientHeight - 2;
+      const vw = Math.min(window.innerWidth || 412, 560);
+      const base = Math.max(1.06, Math.min(1.5, 1.3 * (vw / 412)));
+      const MAXS = base * 1.12, MINS = base * 0.85;
+      text.style.lineHeight = '1.95';
+      text.style.fontSize = base + 'rem';
+      let size = base;
+      if (text.scrollHeight > availH) {
+        let lo = MINS, hi = base, best = MINS;
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          text.style.fontSize = mid + 'rem';
+          if (text.scrollHeight <= availH) { best = mid; lo = mid; } else hi = mid;
+        }
+        size = Math.max(MINS, best);
+      } else {
+        let lo = base, hi = MAXS, best = base;
+        for (let i = 0; i < 12; i++) {
+          const mid = (lo + hi) / 2;
+          text.style.fontSize = mid + 'rem';
+          if (text.scrollHeight <= availH) { best = mid; lo = mid; } else hi = mid;
+        }
+        size = Math.min(MAXS, best);
       }
-      let size = Math.floor(best * 100) / 100;
+      size = Math.round(size * 100) / 100;
       text.style.fontSize = size + 'rem';
-      // تأكيد أخير: أي زيادة بكسر بيكسل ننزّل الخط خطوة صغيرة لحد ما الصفحة تدخل كاملة
       let guard = 0;
-      while ((text.scrollHeight > avail() || text.scrollWidth > box.clientWidth + 1) && guard++ < 40 && size > 0.7) {
+      while (text.scrollHeight > availH && guard++ < 30 && size > MINS) {
         size = Math.round((size - 0.02) * 100) / 100;
         text.style.fontSize = size + 'rem';
+      }
+      // تمديد المسافة بين السطور لحد ما الصفحة تملأ الإطار من فوق لتحت
+      const fsPx = parseFloat(getComputedStyle(text).fontSize) || base * 16;
+      const lines = Math.max(1, Math.round(text.scrollHeight / (fsPx * 1.95)));
+      let lh = Math.max(1.9, Math.min(5.5, (availH / lines) / fsPx));
+      text.style.lineHeight = lh.toFixed(3);
+      let g2 = 0;
+      while (text.scrollHeight > availH && g2++ < 24 && lh > 1.86) {
+        lh = Math.round((lh - 0.02) * 100) / 100;
+        text.style.lineHeight = lh.toFixed(3);
       }
     }
     async function openMushaf(P, dir) {

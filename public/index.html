@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='108';
+  var V='109';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1745,9 +1745,9 @@ body.mushaf-open{overflow:hidden}
 .mushaf-bar b{font-size:1.02rem;font-weight:700;color:var(--green);text-align:center;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mushaf-bar button{background:none;border:0;padding:2px 6px;font-size:1.05rem;color:#5c6b57;cursor:pointer;font-family:var(--quran-font)}
 .mushaf-frame{flex:1 1 auto;min-height:0;margin:6px 0;border:1.5px solid rgba(217,162,40,.6);border-radius:14px;background:#fffdf6;
-  padding:10px 12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 26px rgba(20,83,47,.10)}
-.mushaf-body{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.mushaf-text{font-family:var(--quran-font);text-align:justify;text-align-last:center;line-height:2.05;width:100%;color:#1d2b1f}
+  padding:12px 14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 26px rgba(20,83,47,.10)}
+.mushaf-body{flex:1 1 auto;min-height:0;display:flex;align-items:flex-start;justify-content:center;overflow:hidden}
+.mushaf-text{font-family:var(--quran-font);text-align:justify;text-align-last:justify;-webkit-text-align-last:justify;line-height:1.95;width:100%;color:#1d2b1f}
 .mushaf-text .quran-ayah-num{font-size:.62em;color:#8a6a12;margin:0 .18em}
 .mushaf-foot{flex:0 0 auto;text-align:center;font-family:var(--quran-font);color:#5c6b57;font-size:1.02rem;padding-top:2px}
 .mushaf-num{display:inline-block;min-width:64px;padding:1px 14px;border:1.5px solid rgba(217,162,40,.6);border-radius:999px;background:#fdf6e2;font-weight:700;color:#6b5416}
