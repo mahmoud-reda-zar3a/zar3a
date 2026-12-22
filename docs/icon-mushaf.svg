@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="المصحف">
+  <defs>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b9b97"/>
+      <stop offset=".55" stop-color="#3f8f8b"/>
+      <stop offset="1" stop-color="#357f7c"/>
+    </linearGradient>
+    <pattern id="geo" width="72" height="72" patternUnits="userSpaceOnUse">
+      <path d="M36 4 68 36 36 68 4 36Z" fill="none" stroke="#d9d2c2" stroke-width="2"/>
+      <path d="M36 20 52 36 36 52 20 36Z" fill="none" stroke="#e2dccb" stroke-width="2"/>
+      <circle cx="36" cy="36" r="3" fill="#ddd5c3"/>
+    </pattern>
+  </defs>
+
+  <!-- cream geometric ground, like the reference -->
+  <rect x="4" y="4" width="504" height="504" rx="92" fill="#f7f3ea"/>
+  <rect x="4" y="4" width="504" height="504" rx="92" fill="url(#geo)" opacity=".72"/>
+
+  <!-- teal mihrab -->
+  <path fill="url(#teal)" d="M256 40c31 47 76 72 107 106 29 32 43 66 43 112v152c0 34-20 54-54 54H160c-34 0-54-20-54-54V258c0-46 14-80 43-112 31-34 76-59 107-106Z"/>
+  <path fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" d="M256 76c25 37 62 58 88 86 24 26 36 55 36 96v144c0 22-12 34-34 34H166c-22 0-34-12-34-34V258c0-41 12-70 36-96 26-28 63-49 88-86Z"/>
+
+  <text x="256" y="222" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="43" font-weight="700" letter-spacing="1.5" fill="#fff">AL-QURAN</text>
+
+  <!-- crossed rehal under an open mushaf -->
+  <g stroke="#fff" stroke-linecap="square">
+    <path d="M174 306 340 414" stroke-width="34"/>
+    <path d="M338 306 172 414" stroke-width="34"/>
+  </g>
+  <path fill="#fff" d="M148 272l98 50v34l-98-50Z"/>
+  <path fill="#fff" d="M364 272l-98 50v34l98-50Z"/>
+  <path fill="#3f8f8b" d="M246 322h20v34h-20Z"/>
+</svg>

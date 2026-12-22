@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ديني">
+  <circle cx="256" cy="256" r="236" fill="#e9f6ec" stroke="#1e7a3c" stroke-width="34"/>
+  <defs>
+    <mask id="crescent-cut">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="316" cy="224" r="128" fill="#000"/>
+    </mask>
+    <mask id="minaret-crescent-cut">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="363" cy="143" r="17" fill="#000"/>
+    </mask>
+  </defs>
+  <!-- large crescent cradling the mosque -->
+  <circle cx="255" cy="293" r="150" fill="#1e7a3c" mask="url(#crescent-cut)"/>
+  <!-- dome -->
+  <path d="M202 346c0-52 34-86 76-86s76 34 76 86Z" fill="#1e7a3c"/>
+  <!-- minaret -->
+  <path d="M339 346V207h27v139Z" fill="#1e7a3c"/>
+  <rect x="323" y="220" width="59" height="15" rx="7.5" fill="#1e7a3c"/>
+  <path d="M333 207l19.5-31L372 207Z" fill="#1e7a3c"/>
+  <circle cx="352" cy="151" r="20" fill="#1e7a3c" mask="url(#minaret-crescent-cut)"/>
+  <!-- lime arched doorway -->
+  <path d="M257 346v-39c0-15 9-25 21-25s21 10 21 25v39Z" fill="#a8c61a"/>
+  <!-- pale ground swoosh -->
+  <path d="M232 346c34 13 82 13 116 0-17 17-99 17-116 0Z" fill="#e9f6ec"/>
+</svg>
