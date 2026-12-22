@@ -23,15 +23,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='80';
+  var V='81';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k.indexOf('zar3a-offline')!==0;}).map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=80(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','80'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=81(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','81'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -39,7 +39,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=80">
+<link rel="manifest" href="/manifest.json?v=81">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1273,6 +1273,54 @@ nav.bottom button>span:last-child{max-width:100%;overflow:hidden;text-overflow:e
 .quran-page-mark:before,.quran-page-mark:after{content:" ✦ ";color:var(--gold)}
 html[data-theme="dark"] .quran-offline-box,html[data-theme="dark"] .quran-reader,html[data-theme="dark"] .quran-resume{background:#10251a;border-color:var(--line)}
 html[data-theme="dark"] .quran-reader-tools button{background:#10251a;color:#a9dcb9;border-color:var(--line)}
+<style>/* v81: شكل الإشعارات + فريم رينبو حوالين الشاشة وكروت الإشعارات */
+@property --zar3a-rainbow-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+@keyframes zar3aRainbowSpin{to{--zar3a-rainbow-angle:360deg}}
+body.notifications-open #back{display:none!important}
+body.notifications-open::after{content:"";position:fixed;inset:0;z-index:44;pointer-events:none;border:4px solid transparent;border-image:conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#3b82f6,#8b5cf6,#ec4899,#f97316,#facc15,#22c55e,#22d3ee) 1;filter:drop-shadow(0 0 7px rgba(59,130,246,.45)) drop-shadow(0 0 5px rgba(236,72,153,.32));animation:zar3aRainbowSpin 7s linear infinite}
+@supports ((-webkit-mask-composite:xor) or (mask-composite:exclude)){body.notifications-open::after{border-image:none;border-radius:34px;background:conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#3b82f6,#8b5cf6,#ec4899,#f97316,#facc15,#22c55e,#22d3ee) border-box;-webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);mask-composite:exclude}}
+.notifications-shell{margin-top:12px;padding:4px 2px 2px;color:var(--ink)}
+.notifications-topbar{display:flex;align-items:center;min-height:38px;margin-bottom:4px}
+.notifications-home{background:none;border:0;color:var(--green);font:inherit;font-size:.98rem;font-weight:800;display:inline-flex;align-items:center;gap:7px;padding:7px 2px;cursor:pointer}
+.notifications-home span:last-child{font-size:1.15rem;line-height:1}
+.notifications-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:2px}
+.notifications-head h2{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-size:2rem;line-height:1.25;color:#123d24;margin:0}
+.notifications-new-badge{display:inline-flex;align-items:center;min-height:34px;padding:3px 14px;border:1.5px solid rgba(217,162,40,.72);border-radius:999px;background:#fff8df;color:#8a6410;font-size:.9rem;font-weight:900;box-shadow:inset 0 1px 0 #fff}
+.notifications-mark-all{margin-inline-start:auto;background:none;border:0;color:#4c5548;font:inherit;font-size:.95rem;font-weight:700;padding:8px 2px;cursor:pointer}
+.notifications-mark-all:hover:not(:disabled){color:var(--green);text-decoration:underline;text-underline-offset:4px}
+.notifications-mark-all:disabled{opacity:.45;cursor:default}
+.notifications-intro{color:var(--muted);font-size:.9rem;line-height:1.65;margin:5px 0 14px}
+.notifications-list{display:grid;gap:12px}
+.notifications-list .notif{--notif-rainbow:conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#3b82f6,#8b5cf6,#ec4899,#f97316,#facc15,#22c55e,#22d3ee);position:relative;display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:start;gap:12px;width:100%;margin:0;padding:15px 16px 14px;border:2px solid transparent;border-radius:20px;overflow:hidden;text-align:right;box-shadow:0 7px 20px rgba(20,83,47,.08)}
+.notifications-list .notif:nth-child(3n+2){--zar3a-rainbow-angle:115deg}
+.notifications-list .notif:nth-child(3n){--zar3a-rainbow-angle:230deg}
+.notifications-list .notif.unread{background:linear-gradient(135deg,#eff8f1,#e9f5ec) padding-box,var(--notif-rainbow) border-box}
+.notifications-list .notif.read{background:linear-gradient(135deg,#fff,#fffdf8) padding-box,conic-gradient(from var(--zar3a-rainbow-angle),rgba(34,211,238,.58),rgba(59,130,246,.58),rgba(139,92,246,.58),rgba(236,72,153,.58),rgba(249,115,22,.58),rgba(250,204,21,.58),rgba(34,197,94,.58),rgba(34,211,238,.58)) border-box}
+.notifications-list .notif.unread::after{content:"";position:absolute;top:0;bottom:0;right:0;width:6px;background:linear-gradient(180deg,#2b7a4b,#14532F);border-radius:0 20px 20px 0;z-index:2}
+.notifications-list .notif .ic{width:56px;height:56px;flex:none;display:grid;place-items:center;border-radius:50%;background:#fff;border:1.5px solid #d7e8da;color:var(--green);font-size:1.45rem;line-height:1;overflow:hidden;box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(20,83,47,.08)}
+.notifications-list .notif.read .ic{background:#f4f4f0;border-color:#e4e4dc;color:#737a6d;box-shadow:none}
+.notifications-list .notif .ic img{width:40px!important;height:40px!important;object-fit:contain}
+.notifications-list .notif-main{min-width:0;padding-top:1px}
+.notifications-list .notif-title{display:block;color:#17351f;font-size:1.08rem;font-weight:900;line-height:1.5;overflow-wrap:anywhere}
+.notifications-list .notif.read .notif-title{color:#3d463b}
+.notifications-list .notif-body{display:block;margin-top:2px;color:#687364;font-size:.94rem;line-height:1.65;overflow-wrap:anywhere}
+.notifications-list .notif .when{white-space:nowrap;color:#7a8272;font-size:.82rem;line-height:1.5;padding-top:4px}
+.notifications-list .notif-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
+.notifications-list .notif-actions .btn{min-height:34px;padding:5px 14px;border-radius:999px;font-size:.88rem}
+.notif-empty{padding:22px 16px;border:2px solid transparent;border-radius:20px;background:linear-gradient(#fff,#fffdf8) padding-box,conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#8b5cf6,#ec4899,#facc15,#22c55e,#22d3ee) border-box;text-align:center;color:var(--muted)}
+.notifications-home:focus-visible,.notifications-mark-all:focus-visible,.notifications-list .btn:focus-visible{outline:3px solid rgba(217,162,40,.55);outline-offset:2px}
+html[data-theme="dark"] .notifications-head h2{color:#a9dcb9}
+html[data-theme="dark"] .notifications-new-badge{background:#2a2410;color:#f2cf72}
+html[data-theme="dark"] .notifications-mark-all{color:#cfe3d4}
+html[data-theme="dark"] .notifications-list .notif.unread{background:linear-gradient(135deg,#173723,#102a1a) padding-box,var(--notif-rainbow) border-box}
+html[data-theme="dark"] .notifications-list .notif.read{background:linear-gradient(135deg,#101f16,#0d1a12) padding-box,conic-gradient(from var(--zar3a-rainbow-angle),rgba(34,211,238,.62),rgba(139,92,246,.62),rgba(236,72,153,.62),rgba(250,204,21,.62),rgba(34,197,94,.62),rgba(34,211,238,.62)) border-box}
+html[data-theme="dark"] .notifications-list .notif .ic{background:#172d1f;border-color:#31523a;color:#a9dcb9}
+html[data-theme="dark"] .notifications-list .notif.read .ic{background:#14231a;border-color:#2b4030;color:#aebcae}
+html[data-theme="dark"] .notifications-list .notif-title,html[data-theme="dark"] .notifications-list .notif.read .notif-title{color:#e7f3e8}
+html[data-theme="dark"] .notifications-list .notif-body,html[data-theme="dark"] .notifications-list .notif .when{color:#b8c7b4}
+html[data-theme="dark"] .notif-empty{background:linear-gradient(#101f16,#0d1a12) padding-box,conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#8b5cf6,#ec4899,#facc15,#22c55e,#22d3ee) border-box}
+@media(max-width:420px){.notifications-shell{margin-top:8px}.notifications-head{gap:8px}.notifications-head h2{font-size:1.68rem}.notifications-new-badge{min-height:31px;padding:2px 11px;font-size:.84rem}.notifications-mark-all{font-size:.86rem}.notifications-list{gap:10px}.notifications-list .notif{grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:13px 13px 12px;border-radius:18px}.notifications-list .notif .ic{width:48px;height:48px;font-size:1.28rem}.notifications-list .notif .ic img{width:34px!important;height:34px!important}.notifications-list .notif-title{font-size:1rem}.notifications-list .notif-body{font-size:.9rem}.notifications-list .notif .when{font-size:.76rem}}
+@media(prefers-reduced-motion:reduce){body.notifications-open::after{animation:none}}
 </style></head>
 <body>
 <!-- v44 سبلاش: أول حاجة تظهر كل مرة ثانية أو اتنين وبعدها تختفي لوحدها -->
@@ -1410,7 +1458,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 
 <div id="quran-mini" hidden role="region" aria-label="مشغل القرآن الكريم">
   <div class="qm-row">
-    <span class="qm-ic" aria-hidden="true"><img class="mushaf-icon qm-mushaf" src="/mushaf.svg?v=80" alt=""></span>
+    <span class="qm-ic" aria-hidden="true"><img class="mushaf-icon qm-mushaf" src="/mushaf.svg?v=81" alt=""></span>
     <div class="qm-main"><b id="qm-title">القرآن الكريم</b><span><i class="qm-live" aria-hidden="true"></i><span id="qm-sub">مشاري راشد العفاسي</span></span></div>
     <button type="button" class="qm-btn main" id="qm-toggle" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
     <button type="button" class="qm-btn" id="qm-next" aria-label="السورة اللي بعدها" title="السورة اللي بعدها"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13l8-6.5z"/><path d="M12 5.5v13l8-6.5z"/></svg></button>
@@ -1420,13 +1468,13 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 </div>
 <nav class="bottom" id="bottomnav" style="display:none">
   <button data-go="home" class="on"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>الرئيسية</span></button>
-  <button data-go="deeni"><span class="ni"><img class="deeni-main-icon nav-deeni" src="/deeni.svg?v=80" alt="" aria-hidden="true"></span><span>ديني</span></button>
-  <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><img class="nav-camera-icon" src="/nav-camera.svg?v=80" alt="" aria-hidden="true"></span><span>صوّر المحصول</span></button>
-  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=80" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
+  <button data-go="deeni"><span class="ni"><img class="deeni-main-icon nav-deeni" src="/deeni.svg?v=81" alt="" aria-hidden="true"></span><span>ديني</span></button>
+  <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><img class="nav-camera-icon" src="/nav-camera.svg?v=81" alt="" aria-hidden="true"></span><span>صوّر المحصول</span></button>
+  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=81" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=80"></script>
-<script src="/app.js?v=80"></script>
+<script src="/data.js?v=81"></script>
+<script src="/app.js?v=81"></script>
 </body>
 </html>

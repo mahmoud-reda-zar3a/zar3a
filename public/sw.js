@@ -1,6 +1,6 @@
-// زرعة service worker v80: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
-const CACHE = 'zar3a-v80';
-const SHELL = ['/', '/index.html', '/app.js?v=80', '/data.js?v=80', '/manifest.json?v=80', '/icon.svg', '/houka.svg?v=80', '/houka-plain.svg?v=80', '/prayer-times.svg?v=80', '/mushaf.svg?v=80', '/crop-camera.svg?v=80', '/crop-camera-plain.svg?v=80', '/nav-camera.svg?v=80', '/azkar-morning.svg?v=80', '/azkar-evening.svg?v=80', '/friends.svg?v=80', '/friends-plain.svg?v=80', '/deeni.svg?v=80', '/icon-192.png', '/icon-512.png'];
+// زرعة service worker v81: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
+const CACHE = 'zar3a-v81';
+const SHELL = ['/', '/index.html', '/app.js?v=81', '/data.js?v=81', '/manifest.json?v=81', '/icon.svg', '/houka.svg?v=81', '/houka-plain.svg?v=81', '/prayer-times.svg?v=81', '/mushaf.svg?v=81', '/crop-camera.svg?v=81', '/crop-camera-plain.svg?v=81', '/nav-camera.svg?v=81', '/azkar-morning.svg?v=81', '/azkar-evening.svg?v=81', '/friends.svg?v=81', '/friends-plain.svg?v=81', '/deeni.svg?v=81', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });

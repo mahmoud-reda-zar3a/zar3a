@@ -380,7 +380,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=80',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=81',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -730,15 +730,15 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=80" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=80" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=80" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=80" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=80" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=80" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=80" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=80" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=80" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=81" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=81" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=81" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=81" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=81" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=81" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=81" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=81" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=81" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -984,7 +984,7 @@ async function api(path, opts = {}) {
 }
 function show(view) {
   if (view === 'home' && !navRestoring) { navCurrent = {kind:'home'}; }
-  document.body.classList.remove('chat-open'); document.body.classList.remove('houka-open');
+  document.body.classList.remove('chat-open'); document.body.classList.remove('houka-open'); document.body.classList.remove('notifications-open');
   const bk = $('#back'); if (bk) bk.style.display = '';
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
   $('#view-' + view).classList.add('on');
@@ -5222,18 +5222,29 @@ SECTIONS.messages = async function () {
 
 // الإشعارات
 SECTIONS.notifications = async function () {
-  section(`<div class="card"><h2>🔔 الإشعارات</h2>
-    <p class="muted">كل حاجة: الصلاة والأذكار والطقس والزراعة (ري وتسميد ورش وحصاد وزيارات) والوظائف والأصدقاء وتذكيراتك — بتتحدث كل ما تفتح التطبيق، وعددها على الجرس فوق. فعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>
-    <div style="height:8px"></div><button class="btn ghost small" id="nt-all">علّم الكل كمقروء ✓</button>
-    <div id="nt-list"><p class="muted" style="margin-top:10px">بنجيب إشعاراتك…</p></div></div>
+  section(`<div class="notifications-shell" aria-labelledby="notifications-title">
+    <div class="notifications-topbar"><button type="button" class="notifications-home" id="nt-home"><span>رجوع للرئيسية</span><span aria-hidden="true">←</span></button></div>
+    <div class="notifications-head"><h2 id="notifications-title">الإشعارات</h2><span class="notifications-new-badge" id="nt-new-badge">بنجيب الجديد…</span><button type="button" class="notifications-mark-all" id="nt-all" disabled>تحديد الكل كمقروء</button></div>
+    <p class="notifications-intro">الصلاة والأذكار والطقس والزراعة والوظائف والأصدقاء وتذكيراتك — وفعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>
+    <div class="notifications-list" id="nt-list"><div class="notif-empty">بنجيب إشعاراتك…</div></div></div>
     <div class="card"><h2>⏰ تذكير جديد</h2>
     <label>فكرني بإيه؟</label><input id="rm-text" placeholder="مثال: ري البطاطس / رش المبيد">
     <label>إمتى؟</label><input id="rm-at" type="datetime-local">
     <div style="height:10px"></div><button class="btn" id="rm-add">ضيف التذكير</button>
     <div class="err" id="rm-err"></div><div id="rm-list"></div></div>
     <div class="card" id="np-box"></div>`);
+  document.body.classList.add('notifications-open');
+  $('#nt-home').onclick = () => show('home');
   notifPrefsUI($('#np-box'));
   const when = at => new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' }).format(new Date(at));
+  const notifWhen = at => {
+    const d = new Date(at), now = new Date();
+    const dayKey = x => x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    if (dayKey(d) === dayKey(now)) return new Intl.DateTimeFormat('ar-EG', { hour:'numeric', minute:'2-digit' }).format(d);
+    if (dayKey(d) === dayKey(yesterday)) return 'امبارح';
+    return new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'short' }).format(d);
+  };
   const renderReminders = async () => {
     try {
       const { items } = await api('/api/reminders');
@@ -5250,19 +5261,26 @@ SECTIONS.notifications = async function () {
   const render = async () => {
     try {
       const d = await api('/api/notifications');
+      const list = $('#nt-list'); if (!list) return;
+      const unread = Number(d.unread || 0);
+      const badge = $('#nt-new-badge'), markAll = $('#nt-all');
+      if (badge) badge.textContent = unread ? unread + ' جديدة' : 'مفيش جديد';
+      if (markAll) markAll.disabled = !unread;
       const byId = Object.fromEntries(d.items.map(n => [n.id, n]));
-      $('#nt-list').innerHTML = d.items.map(n => {
+      list.innerHTML = d.items.map(n => {
         const isPlan = n.meta && n.meta.kind === 'plan-step';
-        return `<div class="notif ${n.read ? '' : 'unread'}">
-           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : (n.icon === '👥' || n.icon === '🤝' || /طلب صداقة|طلب الصداقة/.test(n.title || '')) ? friendsIcon('notif-friends-box') : (n.icon === '🌅' || /أذكار الصباح/.test((n.title||'')+(n.body||''))) ? azkarIcon('morning','notif-azkar') : (n.icon === '🌇' || /أذكار المساء/.test((n.title||'')+(n.body||''))) ? azkarIcon('evening','notif-azkar') : (n.icon === '📖' || /سورة الكهف|المصحف|القرآن الكريم/.test((n.title||'')+(n.body||''))) ? mushafIcon('notif-mushaf') : (n.icon === '🌙' || /صلِّ على محمد|صلي على محمد|ركن ديني/.test((n.title||'')+(n.body||''))) ? deeniMainIcon('notif-deeni') : (n.icon === '🕌' || /صلاة|أذان/.test((n.title||'')+(n.body||''))) ? prayerTimesIcon('notif-prayer-times') : esc(n.icon || '🔔')}</span>
-           <span style="flex:1"><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
-           <br><span class="when">${when(n.at)}</span>
+        const iconHtml = (n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : (n.icon === '👥' || n.icon === '🤝' || /طلب صداقة|طلب الصداقة/.test(n.title || '')) ? friendsIcon('notif-friends-box') : (n.icon === '🌅' || /أذكار الصباح/.test((n.title||'')+(n.body||''))) ? azkarIcon('morning','notif-azkar') : (n.icon === '🌇' || /أذكار المساء/.test((n.title||'')+(n.body||''))) ? azkarIcon('evening','notif-azkar') : (n.icon === '📖' || /سورة الكهف|المصحف|القرآن الكريم/.test((n.title||'')+(n.body||''))) ? mushafIcon('notif-mushaf') : (n.icon === '🌙' || /صلِّ على محمد|صلي على محمد|ركن ديني/.test((n.title||'')+(n.body||''))) ? deeniMainIcon('notif-deeni') : (n.icon === '🕌' || /صلاة|أذان/.test((n.title||'')+(n.body||''))) ? prayerTimesIcon('notif-prayer-times') : esc(n.icon || '🔔');
+        return `<article class="notif ${n.read ? 'read' : 'unread'}" aria-label="${n.read ? 'إشعار مقروء' : 'إشعار جديد'}: ${esc(n.title || 'إشعار')}">
+           <span class="ic" aria-hidden="true">${iconHtml}</span>
+           <span class="notif-main"><b class="notif-title">${esc(n.title || 'إشعار')}</b>
+           <span class="notif-body">${esc(n.body || '').replace(/\n/g, '<br>')}</span>
            <span class="notif-actions">
              <button class="btn ghost small" data-nt="${n.id}">${isPlan ? '🌱 افتح الخطوة' : 'افتح'}</button>
              ${isPlan ? `<button class="btn small" data-ntdone="${n.id}">✅ تم، خلصتها</button>` : ''}
-           </span></span></div>`;
+           </span></span>
+           <time class="when" datetime="${new Date(n.at).toISOString()}" title="${esc(when(n.at))}">${esc(notifWhen(n.at))}</time></article>`;
       }).join('')
-        || '<p class="muted" style="margin-top:10px">مفيش إشعارات لسه 🌱</p>';
+        || '<div class="notif-empty">مفيش إشعارات لسه 🌱</div>';
       document.querySelectorAll('[data-nt]').forEach(b => b.onclick = async () => {
         const n = byId[b.dataset.nt] || {};
         await api('/api/notifications/read', { method: 'POST', body: { id: b.dataset.nt } }).catch(() => {});
@@ -5280,9 +5298,9 @@ SECTIONS.notifications = async function () {
         } catch (e) { b.disabled = false; toast(e.message); }
       });
       refreshBadge();
-    } catch (e) { $('#nt-list').innerHTML = `<p class="muted" style="margin-top:10px">${esc(e.message)}</p>`; }
+    } catch (e) { const list = $('#nt-list'); if (list) list.innerHTML = `<div class="notif-empty">${esc(e.message)}</div>`; }
   };
-  $('#nt-all').onclick = async () => { await api('/api/notifications/read', { method: 'POST', body: { all: true } }); render(); };
+  $('#nt-all').onclick = async () => { const b = $('#nt-all'); b.disabled = true; try { await api('/api/notifications/read', { method: 'POST', body: { all: true } }); await render(); } catch (e) { b.disabled = false; toast(e.message); } };
   $('#rm-add').onclick = async () => {
     const err = $('#rm-err'); err.style.display = 'none';
     try {
@@ -5652,7 +5670,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=80' });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=81' });
     }
   }
 }, 20000);
@@ -5908,7 +5926,7 @@ function notifPrefsUI(container) {
 const OB_SCREENS = [
   { cls: 'c1', title: 'صوّر المحصول واعرف علاجه',
     text: 'صوّر أي زرعة، وزرعة تشخّص المشكلة وتقولك على المبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.',
-    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=80" alt="" aria-hidden="true">' },
+    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=81" alt="" aria-hidden="true">' },
   { cls: 'c2', title: 'معاك خطوة بخطوة',
     text: 'خطة زراعة وبرنامج تسميد يوم بيوم، وتذكير بصوت قبل كل خطوة، وطقس موقعك وتنبيه زراعي لبكرة عشان تاخد بالك.',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg>' },
@@ -6011,7 +6029,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '80' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '81' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -6023,7 +6041,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=80', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=81', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
