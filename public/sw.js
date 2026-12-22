@@ -1,6 +1,6 @@
 // زرعة service worker v15: network-first for HTML/JS so updates reach phones immediately.
-const CACHE = 'zar3a-v78';
-const SHELL = ['/', '/index.html', '/app.js?v=78', '/data.js?v=78', '/manifest.json?v=78', '/icon.svg', '/houka.svg?v=78', '/houka-plain.svg?v=78', '/prayer-times.svg?v=78', '/mushaf.svg?v=78', '/crop-camera.svg?v=78', '/crop-camera-plain.svg?v=78', '/nav-camera.svg?v=78', '/azkar-morning.svg?v=78', '/azkar-evening.svg?v=78', '/friends.svg?v=78', '/friends-plain.svg?v=78', '/deeni.svg?v=78', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'zar3a-v79';
+const SHELL = ['/', '/index.html', '/app.js?v=79', '/data.js?v=79', '/manifest.json?v=79', '/icon.svg', '/houka.svg?v=79', '/houka-plain.svg?v=79', '/prayer-times.svg?v=79', '/mushaf.svg?v=79', '/crop-camera.svg?v=79', '/crop-camera-plain.svg?v=79', '/nav-camera.svg?v=79', '/azkar-morning.svg?v=79', '/azkar-evening.svg?v=79', '/friends.svg?v=79', '/friends-plain.svg?v=79', '/deeni.svg?v=79', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });

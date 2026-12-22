@@ -121,6 +121,64 @@ const DEENI_ICON_PATHS = {
 };
 const deeniIcon = (name, cls='') => `<span class="deeni-ic ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${DEENI_ICON_PATHS[name]||''}</svg></span>`;
 
+
+// ---------- v79: اختيار القارئ — كل قراء mp3quran برواياتهم ----------
+const QURAN_DEFAULT_RECITER = { key:'default-alafasy', name:'مشاري راشد العفاسي', label:'مشاري راشد العفاسي', server:'', surahs:null };
+let quranReciter = (() => {
+  try { const r = JSON.parse(localStorage.getItem('zar3a_quran_reciter') || 'null');
+    if (r && r.name && (r.server || r.key === QURAN_DEFAULT_RECITER.key)) return r; } catch (e) {}
+  return { ...QURAN_DEFAULT_RECITER };
+})();
+let quranRecitersCache = null;
+function quranReciterUrl(n) {
+  if (quranReciter.server) return quranReciter.server.replace(/\/?$/, '/') + String(n).padStart(3, '0') + '.mp3';
+  return 'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/' + n + '.mp3';
+}
+function quranSurahAvailable(n) { return !quranReciter.surahs || quranReciter.surahs.includes(n); }
+function quranNextAvailable(n) {
+  for (let i = n + 1; i <= 114; i++) if (quranSurahAvailable(i)) return i;
+  return 0;
+}
+async function loadQuranReciters() {
+  if (quranRecitersCache) return quranRecitersCache;
+  const res = await fetch('https://www.mp3quran.net/api/v3/reciters?language=ar');
+  if (!res.ok) throw new Error('reciters');
+  const data = await res.json();
+  const out = [];
+  (data.reciters || []).forEach(r => {
+    (r.moshaf || []).forEach(m => {
+      if (!m.server) return;
+      const surahs = String(m.surah_list || '').split(',').map(x => +x).filter(x => x >= 1 && x <= 114);
+      out.push({
+        key: 'mp3quran-' + r.id + '-' + m.id,
+        name: r.name,
+        label: r.name + (m.name ? ' — ' + m.name : ''),
+        server: m.server,
+        surahs: surahs.length ? surahs : null
+      });
+    });
+  });
+  if (!out.length) throw new Error('reciters-empty');
+  quranRecitersCache = out;
+  return out;
+}
+function setQuranReciter(rec, restart) {
+  quranReciter = rec;
+  try { localStorage.setItem('zar3a_quran_reciter', JSON.stringify(rec)); } catch (e) {}
+  renderQuranMini();
+  if (restart && quranState.n) {
+    const n = quranState.n, name = quranState.name, at = quranAudio.currentTime || 0, wasPaused = quranAudio.paused;
+    if (!quranSurahAvailable(n)) { toast('السورة دي مش متاحة بصوت ' + rec.name + '، اختار سورة تانية'); stopQuran(); return; }
+    quranState = { n: 0, name: '', playing: false };
+    playQuranSurah(n, name).then(() => {
+      if (at > 3) { const seek = () => { try { quranAudio.currentTime = Math.min(at, (quranAudio.duration || at + 1) - 1); } catch (e) {} };
+        if (isFinite(quranAudio.duration) && quranAudio.duration) seek();
+        else quranAudio.addEventListener('loadedmetadata', seek, { once: true }); }
+      if (wasPaused) quranAudio.pause();
+    });
+  }
+}
+
 // ---------- v62: مشغل قرآن عالمي يكمل وانت بتتنقل ----------
 const quranAudio = new Audio(); quranAudio.preload = 'none';
 let quranState = { n:0, name:'', playing:false };
@@ -132,7 +190,7 @@ function renderQuranMini(status) {
   e.box.hidden=!active; e.box.classList.toggle('paused',quranAudio.paused); document.body.classList.toggle('quran-playing',active);
   if(!active) return;
   setText(e.title,'سورة '+quranState.name);
-  setText(e.sub,'مشاري راشد العفاسي'+(status?' • '+status:(quranAudio.paused?' • واقف مؤقتًا':'')));
+  setText(e.sub,quranReciter.name+(status?' • '+status:(quranAudio.paused?' • واقف مؤقتًا':'')));
   if(e.toggle){ e.toggle.innerHTML=quranAudio.paused
     ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
@@ -150,11 +208,11 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:'مشاري راشد العفاسي',album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=78',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=79',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
-    set('nexttrack',()=>playQuranSurah(Math.min(114,quranState.n+1)));
+    set('nexttrack',()=>{ const nx=quranNextAvailable(quranState.n); if(nx) playQuranSurah(nx); });
     set('seekbackward',d=>{quranAudio.currentTime=Math.max(0,quranAudio.currentTime-(d.seekOffset||10))});
     set('seekforward',d=>{quranAudio.currentTime=Math.min(quranAudio.duration||1e9,quranAudio.currentTime+(d.seekOffset||10))});
     set('seekto',d=>{if(d.seekTime!=null)quranAudio.currentTime=d.seekTime});
@@ -164,8 +222,9 @@ async function playQuranSurah(n, name) {
   n=Math.min(114,Math.max(1,+n||1));
   name=name || (typeof SURAHS!=='undefined' ? SURAHS[n-1] : '') || '';
   if(quranState.n===n && quranAudio.src){ if(quranAudio.paused) await quranAudio.play().catch(()=>toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت')); else quranAudio.pause(); renderQuranMini(); return; }
+  if(!quranSurahAvailable(n)){ toast('سورة '+name+' مش متاحة بصوت '+quranReciter.name+'، اختار قارئ أو سورة تانية'); return; }
   quranState={n,name,playing:true};
-  quranAudio.src='https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/'+n+'.mp3';
+  quranAudio.src=quranReciterUrl(n);
   quranAudio.load(); setQuranMediaSession(); renderQuranMini('بيجهز الصوت…');
   try{ await quranAudio.play(); }catch(e){ renderQuranMini('دوس تشغيل عشان يبدأ'); toast('مش قادر أشغّل السورة دلوقتي، اتأكد من النت ودوس تشغيل'); }
   renderQuranMini();
@@ -175,13 +234,13 @@ quranAudio.addEventListener('play',()=>renderQuranMini());
 quranAudio.addEventListener('pause',()=>renderQuranMini());
 quranAudio.addEventListener('timeupdate',()=>renderQuranMini());
 quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
-quranAudio.addEventListener('ended',()=>{ if(quranState.n&&quranState.n<114) playQuranSurah(quranState.n+1); else renderQuranMini('خلصت السورة'); });
+quranAudio.addEventListener('ended',()=>{ const nx=quranState.n?quranNextAvailable(quranState.n):0; if(nx) playQuranSurah(nx); else renderQuranMini('خلصت السورة'); });
 quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini('الصوت وقف، اتأكد من النت ودوس تشغيل'); });
 document.addEventListener('DOMContentLoaded',()=>{
   const e=quranMiniEls();
   if(e.toggle)e.toggle.onclick=()=>{ if(quranAudio.paused)quranAudio.play().catch(()=>{}); else quranAudio.pause(); };
   const stop=document.getElementById('qm-stop'); if(stop)stop.onclick=stopQuran;
-  const next=document.getElementById('qm-next'); if(next)next.onclick=()=>playQuranSurah(quranState.n>=114?1:quranState.n+1);
+  const next=document.getElementById('qm-next'); if(next)next.onclick=()=>{ const nx=quranNextAvailable(quranState.n); playQuranSurah(nx||(quranSurahAvailable(1)?1:quranState.n)); };
   if(e.seek)e.seek.oninput=()=>{ if(isFinite(quranAudio.duration))quranAudio.currentTime=+e.seek.value/1000*quranAudio.duration; renderQuranMini(); };
 });
 
@@ -495,15 +554,15 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=78" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=78" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=78" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=78" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=78" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=78" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=78" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=78" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=78" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=79" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=79" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=79" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=79" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=79" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=79" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=79" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=79" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=79" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -2507,8 +2566,38 @@ SECTIONS.deeni = function () {
 
   function quran() {
     body.innerHTML = `<div class="quran-ui"><h2 class="deeni-head">${mushafIcon('head-mushaf')} القرآن الكريم</h2>
-      <p class="muted">القراءة من مصدر موثّق (Quran.com)، والسماع بصوت مشاري راشد العفاسي من مشغل زرعة اللي بيكمل وانت بتتنقل بين الأقسام. النص القرآني لا يُعدَّل داخل التطبيق.</p>
+      <div class="quran-reciter-box">
+        <label for="q-reciter">🎧 اختار القارئ</label>
+        <input id="q-reciter-q" placeholder="ابحث عن قارئ…" aria-label="ابحث عن قارئ">
+        <select id="q-reciter" aria-label="اختار القارئ"><option value="${esc(quranReciter.key)}">${esc(quranReciter.label || quranReciter.name)}</option></select>
+        <div class="muted" id="q-reciter-status">بنجهّز قائمة القراء…</div>
+      </div>
+      <p class="muted">القراءة من مصدر موثّق (Quran.com)، والسماع بصوت القارئ اللي تختاره من مشغل زرعة اللي بيكمل وانت بتتنقل بين الأقسام. النص القرآني لا يُعدَّل داخل التطبيق.</p>
       <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div></div>`;
+    const recSel = $('#q-reciter'), recQ = $('#q-reciter-q'), recStatus = $('#q-reciter-status');
+    let allReciters = [];
+    const fillReciters = () => {
+      const q = recQ.value.trim();
+      const list = allReciters.filter(r => !q || r.label.includes(q));
+      const cur = quranReciter;
+      recSel.innerHTML = (list.some(r => r.key === cur.key) ? '' : `<option value="${esc(cur.key)}">${esc(cur.label || cur.name)}</option>`)
+        + list.map(r => `<option value="${esc(r.key)}">${esc(r.label)}</option>`).join('');
+      recSel.value = cur.key;
+      recStatus.textContent = allReciters.length
+        ? 'القارئ الحالي: ' + (cur.label || cur.name) + ' • متاح ' + allReciters.length + ' تلاوة من كل القراء'
+        : 'القارئ الحالي: ' + (cur.label || cur.name);
+    };
+    recQ.oninput = fillReciters;
+    recSel.onchange = () => {
+      const rec = allReciters.find(r => r.key === recSel.value)
+        || (recSel.value === QURAN_DEFAULT_RECITER.key ? { ...QURAN_DEFAULT_RECITER } : null);
+      if (!rec) return;
+      setQuranReciter(rec, true);
+      fillReciters();
+      toast('القارئ بقى ' + rec.name + ' 🎧');
+    };
+    loadQuranReciters().then(list => { allReciters = list; fillReciters(); })
+      .catch(() => { recStatus.textContent = 'مش قادر أجيب قائمة القراء دلوقتي، اتأكد من النت وافتح الخانة تاني. السماع شغال بالقارئ الحالي: ' + quranReciter.name; });
     const render = () => {
       const q = $('#q-q').value.trim();
       $('#q-list').innerHTML = SURAHS.map((s, i) => ({ s, n: i + 1 })).filter(x => x.s.includes(q))
@@ -2525,6 +2614,7 @@ SECTIONS.deeni = function () {
     const prev = currentDeeni;
     if (!fromBack && prev !== d) registerBackLayer('deeni-tab', () => openDeeni(prev, true));
     currentDeeni = d;
+    const salBox = $('#salawat-box'); if (salBox) salBox.hidden = (d === 'quran');
     body.parentElement.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x.dataset.d===d));
     if (d === 'azkar-morning') azkar('morning');
     else if (d === 'azkar-evening') azkar('evening');
@@ -5168,7 +5258,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=78' });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=79' });
     }
   }
 }, 20000);
@@ -5424,7 +5514,7 @@ function notifPrefsUI(container) {
 const OB_SCREENS = [
   { cls: 'c1', title: 'صوّر المحصول واعرف علاجه',
     text: 'صوّر أي زرعة، وزرعة تشخّص المشكلة وتقولك على المبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.',
-    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=78" alt="" aria-hidden="true">' },
+    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=79" alt="" aria-hidden="true">' },
   { cls: 'c2', title: 'معاك خطوة بخطوة',
     text: 'خطة زراعة وبرنامج تسميد يوم بيوم، وتذكير بصوت قبل كل خطوة، وطقس موقعك وتنبيه زراعي لبكرة عشان تاخد بالك.',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg>' },
@@ -5531,7 +5621,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=78', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=79', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
