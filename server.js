@@ -2222,8 +2222,8 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 84 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 84, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 85 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 85, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2311,6 +2311,9 @@ async function api(req, res, url) {
       const okTime = (v, dflt) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : dflt;
       me.notifPrefs.planReminderTime = okTime(b.notifPrefs.planReminderTime, '19:00');
       me.notifPrefs.planMorningTime = okTime(b.notifPrefs.planMorningTime, '07:00');
+      // v85 أول دخول: وقت الري المعتاد + علامة إن إعداد أول مرة خلص
+      me.notifPrefs.irrigationTime = okTime(b.notifPrefs.irrigationTime, me.notifPrefs.planMorningTime || '06:00');
+      me.notifPrefs.onboardingDone = b.notifPrefs.onboardingDone === true;
     }
     if (b.adhan && typeof b.adhan === 'object') {
       const voices = ['alafasy','minshawy','abdulbasit','qatami','alimulla'];
