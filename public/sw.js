@@ -1,6 +1,6 @@
-// زرعة service worker v92: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
-const CACHE = 'zar3a-v92';
-const SHELL = ['/', '/index.html', '/app.js?v=92', '/data.js?v=92', '/manifest.json?v=92', '/icon.svg', '/houka.svg?v=92', '/houka-plain.svg?v=92', '/prayer-times.svg?v=92', '/mushaf.svg?v=92', '/crop-camera.svg?v=92', '/crop-camera-plain.svg?v=92', '/nav-camera.svg?v=92', '/azkar-morning.svg?v=92', '/azkar-evening.svg?v=92', '/friends.svg?v=92', '/friends-plain.svg?v=92', '/deeni.svg?v=92', '/icon-192.png', '/icon-512.png'];
+// زرعة service worker v93: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
+const CACHE = 'zar3a-v93';
+const SHELL = ['/', '/index.html', '/app.js?v=93', '/data.js?v=93', '/manifest.json?v=93', '/icon.svg', '/houka.svg?v=93', '/houka-plain.svg?v=93', '/prayer-times.svg?v=93', '/mushaf.svg?v=93', '/crop-camera.svg?v=93', '/crop-camera-plain.svg?v=93', '/nav-camera.svg?v=93', '/azkar-morning.svg?v=93', '/azkar-evening.svg?v=93', '/friends.svg?v=93', '/friends-plain.svg?v=93', '/deeni.svg?v=93', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });
@@ -81,7 +81,7 @@ self.addEventListener('notificationclick', e => {
     for (const c of list) {
       if ('focus' in c) { c.postMessage({ type: 'zar3a-open', target, meta }); return c.focus(); }
     }
-    let url = '/?v=92&open=' + encodeURIComponent(target);
+    let url = '/?v=93&open=' + encodeURIComponent(target);
     if (meta && meta.kind === 'plan-step') url += '&plan=' + encodeURIComponent(meta.planId) + '&step=' + encodeURIComponent(meta.stepIndex);
     return clients.openWindow(url);
   })());
