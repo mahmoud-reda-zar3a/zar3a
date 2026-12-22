@@ -8569,10 +8569,18 @@ function zar3aAfterIntro(fn) {
     setTimeout(() => zar3aIntroFinished(false), 9000);
   }
 }
-// الفتحة اتقفلت فعلًا (مش reload التطبيق لنفسه): العلامة تتمسح، فالفتحة الجديدة تعرض الشاشة من الأول
-addEventListener('pagehide', () => {
-  if (window.__zar3aSelfReload) return;
-  try { sessionStorage.removeItem('zar3a_splash_done'); } catch (e) {}
+// v131: العلامة ما بتتمسحش لما التطبيق يروح لتطبيق تاني أو يتوقف (pagehide كان بيمسحها،
+// فكانت شاشة الفتح بترجع تظهر عند الرجوع). دلوقتي بتفضل طول الفتحة: سبلاش واحد لكل فتحة.
+// رجوع من الخلفية أو من bfcache: نقفل شاشة الفتح فورًا لو لسه ظاهرة، وما نعملش أي حاجة تانية.
+addEventListener('pageshow', (e) => {
+  if (!e.persisted && !window.__zar3aSplashSkip) return;
+  const sp = document.getElementById('zar3a-splash');
+  if (sp) sp.remove();
+  const op = document.getElementById('zar3a-opening');
+  if (op) op.hidden = true;
+  document.documentElement.removeAttribute('data-reloading');
+  document.documentElement.setAttribute('data-no-splash', '1');
+  window.__zar3aIntroDone = true;
 });
 // v104: صوت ماية هادي مع ظهور شعار زرعة في شاشة الفتح — محاولة واحدة بس،
 // ولو المتصفح منع التشغيل قبل لمسة من المستخدم بنسكت (من غير أي retry أو تعليق الصوت على ضغطة تانية).
