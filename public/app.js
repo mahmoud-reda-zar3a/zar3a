@@ -497,7 +497,8 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=70" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=71" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=71" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -2143,7 +2144,7 @@ SECTIONS.deeni = function () {
     <div class="deeni-tabs" role="tablist" aria-label="أقسام ديني">
       <button class="deeni-tab morning" data-d="azkar-morning">${deeniIcon('sunrise')}<span>أذكار الصباح</span></button>
       <button class="deeni-tab evening" data-d="azkar-evening">${deeniIcon('sunset')}<span>أذكار المساء</span></button>
-      <button class="deeni-tab prayer" data-d="prayer">${deeniIcon('prayerClock')}<span>مواقيت الصلاة</span></button>
+      <button class="deeni-tab prayer" data-d="prayer">${prayerTimesIcon('tab-prayer-times')}<span>مواقيت الصلاة</span></button>
       <button class="deeni-tab quran" data-d="quran">${deeniIcon('quranBook')}<span>القرآن الكريم</span></button>
     </div><div id="salawat-box"></div><div id="d-body"></div></div>`);
   salawatUI($('#salawat-box'));
@@ -2242,7 +2243,7 @@ SECTIONS.deeni = function () {
           </g>
         </svg>
         <div class="prayer-hero-copy">
-          <div class="prayer-brand"><span class="prayer-sprout" aria-hidden="true">🌱</span><span>زرعة</span></div>
+          <div class="prayer-brand">${prayerTimesIcon('hero-prayer-times')}<span>زرعة</span></div>
           <h2>مواقيت الصلاة والأذان</h2>
           <p>${greeting} · ${azkarHint}</p>
         </div>
@@ -4671,7 +4672,7 @@ SECTIONS.notifications = async function () {
       $('#nt-list').innerHTML = d.items.map(n => {
         const isPlan = n.meta && n.meta.kind === 'plan-step';
         return `<div class="notif ${n.read ? '' : 'unread'}">
-           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : esc(n.icon || '🔔')}</span>
+           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : (n.icon === '🕌' || /صلاة|أذان/.test((n.title||'')+(n.body||''))) ? prayerTimesIcon('notif-prayer-times') : esc(n.icon || '🔔')}</span>
            <span style="flex:1"><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
            <br><span class="when">${when(n.at)}</span>
            <span class="notif-actions">
@@ -5069,7 +5070,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('🕌 حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || '') });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=71' });
     }
   }
 }, 20000);
@@ -5084,7 +5085,7 @@ function adhanUI(container, lat, lon, label) {
   container.classList.add('adhan-ui');
   container.innerHTML = `<section class="adhan-settings" aria-label="إعدادات الأذان">
     <div class="adhan-settings-head">
-      <div><h2 class="deeni-head">${deeniIcon('adhan')} إعدادات الأذان</h2>
+      <div><h2 class="deeni-head">${prayerTimesIcon('head-prayer-times')} إعدادات الأذان</h2>
       <p class="muted">${deeniIcon('pin')}<span>${esc(s.label || 'أبو حمص')} · الطريقة المصرية</span></p></div>
       <label class="adhan-master" aria-label="تشغيل أو إيقاف الأذان">
         <span id="ad-master-label">${masterOn ? 'الأذان مفعّل' : 'الأذان متوقف'}</span>
@@ -5264,7 +5265,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 
 // ---------- إعدادات الإشعارات ----------
 const NOTIF_CATS = [
- ['prayer','🕌 الصلاة','هل صليت؟ وتذكير بوقت الصلاة'],
+ ['prayer','الصلاة','هل صليت؟ وتذكير بوقت الصلاة'],
  ['azkar','🌅 الأذكار','أذكار الصباح والمساء وسورة الكهف الجمعة'],
  ['weather','🌤️ الطقس','طقس بكرة وتنبيهات الصقيع والحر والمطر والرياح'],
  ['agriculture','🌱 الزراعة','ري وتسميد ورش وخطوات الخطة وزيارات التقارير والحصاد'],
@@ -5276,7 +5277,7 @@ function notifPrefsUI(container) {
   const prefs = (ME && ME.notifPrefs) || {};
   container.innerHTML = `<h2 style="margin-top:18px">🔔 إعدادات الإشعارات</h2>
     <p class="muted">الإشعارات بتوصلك جوه التطبيق وعددها بيظهر على الجرس. فعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>` +
-    NOTIF_CATS.map(c => `<div class="switch-row"><span>${c[1]}<br><span class="muted">${c[2]}</span></span>
+    NOTIF_CATS.map(c => `<div class="switch-row"><span>${c[0]==='prayer' ? prayerTimesIcon('notif-prayer-times')+' ' : ''}${c[1]}<br><span class="muted">${c[2]}</span></span>
       <input type="checkbox" data-np="${c[0]}" ${prefs[c[0]] !== false ? 'checked' : ''}></div>`).join('') +
     `<div class="switch-row"><span>🔊 صوت الإشعارات<br><span class="muted">صوت مسموع واهتزاز لما يوصلك إشعار جديد والتطبيق مفتوح، ونغمة أهدى للصلاة. وإشعارات الشاشة تحت بتوصلك والتطبيق مقفول بعد ما تفعّلها وتسمح بالإشعارات.</span></span>
       <input type="checkbox" data-np="sound" ${prefs.sound !== false ? 'checked' : ''}></div>

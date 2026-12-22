@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="مواقيت الصلاة">
+  <defs>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b2a4a"/><stop offset=".55" stop-color="#07182e"/><stop offset="1" stop-color="#04101f"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6d67c"/><stop offset=".5" stop-color="#d9a62e"/><stop offset="1" stop-color="#9a6b12"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b7f8c"/><stop offset="1" stop-color="#0b4a63"/>
+    </linearGradient>
+    <radialGradient id="face" cx=".5" cy=".42" r=".75">
+      <stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#f3e3bd"/>
+    </radialGradient>
+  </defs>
+  <rect x="6" y="6" width="500" height="500" rx="104" fill="url(#navy)"/>
+  <!-- ornate golden crescent wrapping the clock -->
+  <path fill="url(#gold)" d="M286 54a205 205 0 1 0 118 342A232 232 0 0 1 286 54Z" opacity=".96"/>
+  <path fill="none" stroke="#07182e" stroke-width="5" stroke-dasharray="2 17" stroke-linecap="round" d="M258 78a184 184 0 1 0 128 318" opacity=".55"/>
+  <g fill="#07182e" opacity=".5">
+    <circle cx="150" cy="150" r="7"/><circle cx="112" cy="226" r="7"/><circle cx="112" cy="310" r="7"/>
+    <circle cx="150" cy="386" r="7"/><circle cx="216" cy="434" r="7"/><circle cx="300" cy="446" r="7"/>
+  </g>
+  <!-- minaret -->
+  <g>
+    <path fill="url(#teal)" stroke="url(#gold)" stroke-width="7" stroke-linejoin="round" d="M382 300V176h44v124Z"/>
+    <path fill="url(#gold)" d="M372 182h64l-10-26h-44Z"/>
+    <path fill="url(#teal)" stroke="url(#gold)" stroke-width="6" stroke-linejoin="round" d="M404 84c22 24 30 42 30 66h-60c0-24 8-42 30-66Z"/>
+    <path fill="url(#gold)" d="M404 52c3 14 10 22 24 26-14 4-21 12-24 26-3-14-10-22-24-26 14-4 21-12 24-26Z"/>
+    <rect x="396" y="206" width="16" height="42" rx="8" fill="#f6d67c"/>
+  </g>
+  <!-- mosque dome behind the clock -->
+  <g>
+    <path fill="url(#teal)" stroke="url(#gold)" stroke-width="8" stroke-linejoin="round" d="M256 92c48 42 72 78 72 124H184c0-46 24-82 72-124Z"/>
+    <path fill="none" stroke="#f6d67c" stroke-width="5" opacity=".75" d="M256 112c-22 34-34 68-38 104M256 112c22 34 34 68 38 104"/>
+    <rect x="176" y="212" width="160" height="18" rx="9" fill="url(#gold)"/>
+    <path fill="url(#gold)" d="M256 38c4 18 13 29 32 34-19 5-28 16-32 34-4-18-13-29-32-34 19-5 28-16 32-34Z"/>
+  </g>
+  <!-- clock -->
+  <circle cx="256" cy="322" r="126" fill="url(#face)" stroke="url(#gold)" stroke-width="16"/>
+  <circle cx="256" cy="322" r="104" fill="none" stroke="#d9a62e" stroke-width="3" opacity=".65"/>
+  <g stroke="#8a6508" stroke-width="6" stroke-linecap="round">
+    <path d="M256 228v16M256 400v16M162 322h16M334 322h16"/>
+    <path d="M190 256l11 11M311 377l11 11M322 256l-11 11M201 377l-11 11" stroke-width="5"/>
+  </g>
+  <g stroke="#12365e" stroke-linecap="round">
+    <path d="M256 322 196 282" stroke-width="15"/>
+    <path d="M256 322 326 262" stroke-width="12"/>
+  </g>
+  <circle cx="256" cy="322" r="15" fill="#12365e" stroke="url(#gold)" stroke-width="6"/>
+</svg>
