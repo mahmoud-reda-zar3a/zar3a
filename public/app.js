@@ -7603,17 +7603,43 @@ function runOnboarding() {
   box.classList.add('show');
 }
 
+// v102: شاشة الفتح مرة واحدة بس في الفتحة.
+// علامة zar3a_splash_done بتتكتب بعد ما الشاشة تتعرض فعلًا (سبلاش + أنيميشن الفتح)،
+// وأي reload التطبيق بيعمله بنفسه بيستنى لحد ما تخلص بدل ما يقطعها ويعيدها.
 let __zar3aOpeningPlayed = false;
+let __zar3aIntroWaiters = [];
+let __zar3aIntroCapSet = false;
+function zar3aIntroFinished(shown) {
+  if (window.__zar3aIntroFinished) return;
+  window.__zar3aIntroFinished = true;
+  if (shown) { try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {} }
+  const waiters = __zar3aIntroWaiters; __zar3aIntroWaiters = [];
+  waiters.forEach(fn => { try { fn(); } catch (e) {} });
+}
+function zar3aAfterIntro(fn) {
+  if (window.__zar3aIntroFinished) return fn();
+  __zar3aIntroWaiters.push(fn);
+  if (!__zar3aIntroCapSet) {
+    __zar3aIntroCapSet = true;
+    // سقف: لو الشاشة ما خلصتش لأي سبب (إعداد أول دخول طويل، خطأ في السكربت) ما نعلّقش التحديث
+    setTimeout(() => zar3aIntroFinished(false), 9000);
+  }
+}
+// الفتحة اتقفلت فعلًا (مش reload التطبيق لنفسه): العلامة تتمسح، فالفتحة الجديدة تعرض الشاشة من الأول
+addEventListener('pagehide', () => {
+  if (window.__zar3aSelfReload) return;
+  try { sessionStorage.removeItem('zar3a_splash_done'); } catch (e) {}
+});
 function runOpeningAnimation() {
   if (__zar3aOpeningPlayed) return;
   __zar3aOpeningPlayed = true;
   const box = document.getElementById('zar3a-opening');
-  if (!box) return;
+  if (!box) { zar3aIntroFinished(true); return; }
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   box.hidden = false;
   // إعادة تشغيل الأنيميشن من أوله كل فتح للتطبيق
   box.querySelectorAll('.op-stage > *').forEach(el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
-  setTimeout(() => { box.hidden = true; }, reduced ? 950 : 3000);
+  setTimeout(() => { box.hidden = true; zar3aIntroFinished(true); }, reduced ? 950 : 3000);
 }
 async function zar3aIntro(loggedIn) {
   // v94: لو دي إعادة تحميل عملها التطبيق بنفسه (تحديث نسخة/سيرفس وركر) السبلاش اتعرض خلاص
@@ -7621,11 +7647,12 @@ async function zar3aIntro(loggedIn) {
   const resumed = !!window.__zar3aSplashSkip;
   const splash = document.getElementById('zar3a-splash');
   if (resumed) {
-    // الفتحة دي هي نفس الفتحة اللي السبلاش اتعرض فيها قبل الـ reload: نستهلك العلامة وخلاص
-    try { sessionStorage.removeItem('zar3a_splash_done'); } catch (e) {}
+    // نفس الفتحة: العلامة بتفضل موجودة (لو حصل reload تاني في نفس الفتحة ما تتكررش)،
+    // وبتتمسح لوحدها لما الفتحة تتقفل فعلًا أو تعدي ١٥ ثانية
     window.__zar3aIntroDone = true;
     if (splash) splash.remove();
     document.documentElement.removeAttribute('data-no-splash');
+    document.documentElement.removeAttribute('data-reloading');
   } else {
     // السبلاش يقعد ثانية ونص على الأقل من لحظة فتح التطبيق، وبعدين يختفي لوحده
     const shownAt = window.__zar3aSplashShownAt || Date.now();
@@ -7638,11 +7665,13 @@ async function zar3aIntro(loggedIn) {
   // واختيارات أول دخول المحفوظة تتطبق على حسابه أول ما يدخل
   if (!obSeen() && !loggedIn) {
     setTimeout(runOnboarding, 350); // بعد ما يخلص الإعداد يشتغل أنيميشن الفتح
+    if (resumed) zar3aIntroFinished(false);
   } else {
     if (!obSeen()) obMarkSeen();
     if (loggedIn) applyPendingOnboarding();
     document.getElementById('zar3a-onboard')?.remove();
-    if (!resumed) setTimeout(runOpeningAnimation, 180); // الرئيسية/الدخول ظهرت: البرعم يطلع ويتروي
+    if (resumed) zar3aIntroFinished(false);
+    else setTimeout(runOpeningAnimation, 180); // الرئيسية/الدخول ظهرت: البرعم يطلع ويتروي
   }
 }
 
@@ -7682,10 +7711,11 @@ for (const name of Object.keys(SECTIONS)) {
     // مع كل فتحة للتطبيق على الموبايل، فالـ reload كان بيتكرر كل فتحة ويعيد السبلاش.
     if (sv && sv !== '88' && localStorage.getItem('zar3a_server_version') !== sv) {
       localStorage.setItem('zar3a_server_version', sv);
-      try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {}
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', sv); u.searchParams.set('_r', Date.now());
-      location.replace(u.toString()); return;
+      // v102: الـ reload بيستنى شاشة الفتح تخلص — عشان ما يقطعهاش ويعيدها تاني
+      zar3aAfterIntro(() => { window.__zar3aSelfReload = true; location.replace(u.toString()); });
+      return;
     }
   } catch (e) {}
   if ('serviceWorker' in navigator) {
@@ -7696,8 +7726,8 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded || !hadController) return;
       reloaded = true;
-      try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {}
-      location.reload();
+      // v102: نفس الحكاية — بعد شاشة الفتح مش قبلها
+      zar3aAfterIntro(() => { window.__zar3aSelfReload = true; location.reload(); });
     });
     navigator.serviceWorker.register('/sw.js?v=95', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }

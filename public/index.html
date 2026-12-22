@@ -21,26 +21,31 @@
 </script>
 
 <script>
-/* v94 سبلاش مرة واحدة: لو التطبيق عمل reload بنفسه (تحديث نسخة/سيرفس وركر) ما نعرضش السبلاش تاني في نفس الفتحة */
+/* v94/v102 سبلاش مرة واحدة: لو التطبيق عمل reload بنفسه (تحديث نسخة/سيرفس وركر) الشاشة اتعرضت خلاص في نفس الفتحة */
 window.__zar3aSplashSkip=false;
 (function(){try{
   var t=+(sessionStorage.getItem('zar3a_splash_done')||0);
-  if(t && Date.now()-t < 20000){ window.__zar3aSplashSkip=true; document.documentElement.setAttribute('data-no-splash','1'); }
+  if(t && Date.now()-t < 15000){ window.__zar3aSplashSkip=true; document.documentElement.setAttribute('data-no-splash','1'); }
+  else if(t){ sessionStorage.removeItem('zar3a_splash_done'); }
 }catch(e){}})();
 </script>
 
 <script>
-/* v46 force-update: clear old service workers/caches once, reload fresh (v94: من غير سبلاش تاني) */
+/* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='101';
+  var V='102';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
-    try{ sessionStorage.setItem('zar3a_splash_done',String(Date.now())); }catch(e){}
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k.indexOf('zar3a-offline')!==0;}).map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
       if(!new RegExp('[?&]v='+V+'(&|$)').test(location.search)){
+        /* v102: الصفحة دي هتتشال، فما نعرضش عليها شاشة الفتح — الصفحة الجديدة هي اللي بتعرضها مرة واحدة.
+           العلامة zar3a_splash_done ما بتتكتبش هنا خالص: بتتكتب بس بعد ما الشاشة تتعرض فعلًا (app.js). */
+        window.__zar3aSplashSkip=true;
+        window.__zar3aSelfReload=true;
+        document.documentElement.setAttribute('data-reloading','1');
         var u=new URL(location.href); u.searchParams.set('v',V); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
@@ -479,6 +484,9 @@ body.app-modal-open{overflow:hidden}
 /* v94: نفس الفتحة عملت reload بنفسها — السبلاش ما يتعرضش تاني */
 html[data-no-splash] #zar3a-splash{display:none!important}
 html[data-no-splash] #zar3a-opening{display:none!important}
+/* v102: الصفحة دي هتتشال بـ reload التطبيق — شاشة الفتح تتعرض على اللي بعدها */
+html[data-reloading] #zar3a-splash{display:none!important}
+html[data-reloading] #zar3a-opening{display:none!important}
 #zar3a-splash .sp-sprout{width:min(38vw,150px);height:auto;animation:spIn .45s ease-out both}
 #zar3a-splash .sp-name{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-weight:700;color:#14532F;font-size:2.6rem;line-height:1.5;margin-top:26px;animation:spIn .45s .06s ease-out both}
 #zar3a-splash .sp-tag{color:#6b7563;font-size:1.02rem;margin-top:2px;animation:spIn .45s .12s ease-out both}
