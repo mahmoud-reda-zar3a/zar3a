@@ -100,6 +100,22 @@ function save() {
   });
   return pendingSave;
 }
+// v145: نسخة احتياطية يومية من ملف البيانات على نفس الـvolume، بآخر ١٤ يوم.
+function backupOnce() {
+  if (usePg) return;
+  try {
+    if (!fs.existsSync(DATA_FILE)) return;
+    const dir = path.join(path.dirname(DATA_FILE), 'backups');
+    fs.mkdirSync(dir, { recursive: true });
+    const day = new Date().toISOString().slice(0, 10);
+    fs.copyFileSync(DATA_FILE, path.join(dir, 'zar3a-' + day + '.json'));
+    const files = fs.readdirSync(dir).filter(f => /^zar3a-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+    while (files.length > 14) { try { fs.unlinkSync(path.join(dir, files.shift())); } catch (e) {} }
+  } catch (e) { console.error('backup failed', e.message); }
+}
+setTimeout(backupOnce, 20000);
+setInterval(backupOnce, 6 * 60 * 60 * 1000);
+
 async function saveCritical() {
   await save();
   if (lastSaveError) throw lastSaveError;
@@ -201,10 +217,108 @@ function setSession(res, user, req) {
   res.setHeader('Set-Cookie', 'zr3a=' + encodeURIComponent(token) +
     '; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax' + (secure ? '; Secure' : ''));
 }
-const isOwner = u => db.users.length && db.users[0].id === u.id;
+// v145: صاحب التطبيق = أول مستخدم، أو أي حساب من حسابات محمود المعروفة (بيفضل صاحب التطبيق حتى لو حد سبقه بالتسجيل)
+const OWNER_USERNAMES = ['mahmoudreda1'];  // المؤسس الوحيد. reda1 مستخدم عادي زي أي حد.
+const isOwner = u => !!u && ((db.users.length > 0 && db.users[0].id === u.id) || OWNER_USERNAMES.includes(String(u.username || '')));
 // مؤسس التطبيق: محمود رضا (@mahmoudreda1)، ولو الحساب مش موجود يبقى أول مستخدم
-const founderId = () => { const f = db.users.find(u => u.username === 'mahmoudreda1') || db.users[0]; return f ? f.id : null; };
+const founderId = () => { const f = OWNER_USERNAMES.map(n => db.users.find(u => u.username === n)).find(Boolean) || db.users[0]; return f ? f.id : null; };
 const isFounder = u => !!u && u.id === founderId();
+
+// ---------- صفحة بيانات المؤسس (v146) ----------
+function backupsDir(){ return path.join(path.dirname(DATA_FILE), 'backups'); }
+function listBackups(){
+  try {
+    const dir = backupsDir();
+    return fs.readdirSync(dir).filter(f => /\.json$/.test(f)).map(f => {
+      const st = fs.statSync(path.join(dir, f));
+      return { name: f, size: st.size, at: st.mtimeMs };
+    }).sort((a, b) => b.at - a.at);
+  } catch (e) { return []; }
+}
+function adminDataInfo(){
+  const live = (!usePg && fs.existsSync(DATA_FILE)) ? fs.statSync(DATA_FILE) : null;
+  const mediaKeys = Object.keys(db.mediaStore || {});
+  let mediaBytes = 0;
+  for (const k of mediaKeys) mediaBytes += String(db.mediaStore[k] || '').length;
+  const bks = listBackups();
+  return {
+    ok: true,
+    storage: usePg ? 'postgres' : 'file',
+    dataFile: usePg ? null : DATA_FILE,
+    liveSize: usePg ? Buffer.byteLength(JSON.stringify(db)) : (live ? live.size : 0),
+    liveUpdated: live ? live.mtimeMs : Date.now(),
+    users: (db.users || []).length,
+    chats: (db.chats || []).length,
+    mediaCount: mediaKeys.length,
+    mediaBytes,
+    backup: bks[0] ? { name: bks[0].name, size: bks[0].size, at: bks[0].at } : null,
+    backups: bks.length,
+    serverTime: Date.now()
+  };
+}
+function fmtBytes(n){
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' بايت';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' كيلو';
+  return (n / (1024 * 1024)).toFixed(2) + ' ميجا';
+}
+function adminPageHtml(u){
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>بيانات زرعة</title>
+<style>
+:root{--g:#1e7a4d;--g2:#13553a;--bg:#f4f7f4;--ink:#12261c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,Arial,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:22px 16px 40px}
+header{background:linear-gradient(160deg,var(--g),var(--g2));color:#fff;border-radius:18px;padding:20px;margin-bottom:18px}
+header h1{margin:0 0 6px;font-size:22px}header p{margin:0;opacity:.9;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.card b{display:block;font-size:20px;color:var(--g2);margin-bottom:2px}
+.card span{font-size:13px;color:#5b6b62}
+.actions{display:grid;gap:10px;margin-top:18px}
+.btn{display:block;text-align:center;background:var(--g);color:#fff;text-decoration:none;padding:14px;border-radius:14px;font-weight:700;font-size:15px}
+.btn.ghost{background:#fff;color:var(--g2);border:1.5px solid var(--g)}
+.note{margin-top:14px;font-size:12.5px;color:#5b6b62;line-height:1.7}
+.foot{margin-top:22px;text-align:center;font-size:12px;color:#7d8c84}
+</style></head><body><main class="wrap">
+<header><h1>بيانات زرعة</h1><p>صفحة المؤسس — ${u.name || u.username}</p></header>
+<div class="grid" id="cards"><div class="card"><b>…</b><span>جاري التحميل</span></div></div>
+<div class="actions">
+<a class="btn" href="/api/admin/data/download?which=live">⬇️ تنزيل ملف البيانات الحالي</a>
+<a class="btn ghost" href="/api/admin/data/download?which=backup">⬇️ تنزيل أحدث نسخة احتياطية</a>
+</div>
+<p class="note" id="note"></p>
+<p class="foot">الصفحة دي للمؤسس بس. الملف فيه بيانات كل المستخدمين، خليه في مكان آمن.</p>
+</main>
+<script>
+fetch('/api/admin/data', {credentials:'same-origin'}).then(r => r.json()).then(d => {
+  if (!d.ok) throw new Error(d.error || 'مش قادر أجيب البيانات');
+  const dt = t => t ? new Date(t).toLocaleString('ar-EG') : '—';
+  const cards = [
+    ['المستخدمين', d.users],
+    ['الرسايل', d.chats],
+    ['المرفقات', d.mediaCount + ' (' + (d.mediaBytes > 1024*1024 ? (d.mediaBytes/1048576).toFixed(2)+' ميجا' : (d.mediaBytes/1024).toFixed(0)+' كيلو') + ')'],
+    ['حجم ملف البيانات', (d.liveSize > 1048576 ? (d.liveSize/1048576).toFixed(2)+' ميجا' : (d.liveSize/1024).toFixed(0)+' كيلو')],
+    ['آخر تحديث للبيانات', dt(d.liveUpdated)],
+    ['أحدث نسخة احتياطية', d.backup ? dt(d.backup.at) : 'لسه مفيش'],
+  ];
+  document.getElementById('cards').innerHTML = cards.map(c => '<div class="card"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>').join('');
+  document.getElementById('note').textContent = d.backup
+    ? 'أحدث نسخة: ' + d.backup.name + ' — حجمها ' + (d.backup.size/1024).toFixed(0) + ' كيلو. عندك ' + d.backups + ' نسخة محفوظة.'
+    : 'مفيش نسخة احتياطية لسه. النسخة اليومية بتتعمل تلقائيًا.';
+}).catch(e => { document.getElementById('cards').innerHTML = '<div class="card"><b>خطأ</b><span>'+e.message+'</span></div>'; });
+</script></body></html>`;
+}
+function sendAdminPage(req, res){
+  const u = sessionUser(req);
+  if (!u || !isFounder(u)) {
+    res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="font-family:Tahoma,Arial;background:#f4f7f4;color:#12261c;padding:40px;text-align:center"><h2>الصفحة دي للمؤسس بس</h2><p><a href="/" style="color:#1e7a4d">رجوع للتطبيق</a></p></body></html>');
+  }
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate' });
+  res.end(adminPageHtml(u));
+}
+
 // البلوك (v93): قائمة IDs في user.blocked — بتمنع الشات في الاتجاهين وتخفي الطرفين عن بعض
 const blocksOf = u => (u && Array.isArray(u.blocked) ? u.blocked : []);
 const hasBlocked = (a, b) => !!(a && b && blocksOf(a).includes(b.id));
@@ -2467,6 +2581,32 @@ async function api(req, res, url) {
     await storeGet('chatmsg:' + id).catch(() => null);
 
   if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 88 });
+  if (p === '/api/admin/data' && method === 'GET') {
+    if (needAuth()) return;
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
+    return sendJson(res, 200, adminDataInfo());
+  }
+  if (p === '/api/admin/data/download' && method === 'GET') {
+    if (needAuth()) return;
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
+    const which = url.searchParams.get('which') === 'backup' ? 'backup' : 'live';
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    if (usePg || !fs.existsSync(DATA_FILE)) {
+      const body = JSON.stringify(db);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': "attachment; filename*=UTF-8''zar3a-" + (which === 'backup' ? 'backup' : 'data') + "-" + stamp + ".json", 'Cache-Control': 'no-store' });
+      return res.end(body);
+    }
+    let file = DATA_FILE;
+    if (which === 'backup') {
+      const b = listBackups()[0];
+      if (!b) return sendJson(res, 404, { error: 'مفيش نسخة احتياطية لسه' });
+      file = path.join(backupsDir(), b.name);
+    }
+    const name = 'zar3a-' + (which === 'backup' ? 'backup' : 'data') + '-' + stamp + '.json';
+    const st = fs.statSync(file);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
+    return fs.createReadStream(file).pipe(res);
+  }
   if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 88, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
@@ -4195,7 +4335,8 @@ async function handler(req, res) {
       apiQueue72 = task.catch(() => {});
       await task;
     }
-  } else serveStatic(req, res, url.pathname);
+  } else if (url.pathname === '/admin' || url.pathname === '/admin/') sendAdminPage(req, res);
+  else serveStatic(req, res, url.pathname);
 }
 
 if (require.main === module) {
