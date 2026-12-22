@@ -7431,8 +7431,9 @@ SECTIONS.messages = async function () {
 SECTIONS.notifications = async function () {
   section(`<div class="notifications-shell" aria-labelledby="notifications-title">
     <div class="notifications-topbar"><button type="button" class="notifications-home" id="nt-home"><span>رجوع للرئيسية</span><span aria-hidden="true">←</span></button></div>
+    <div class="notif-push-top" id="nt-push-top" hidden><button type="button" class="notif-push-btn" id="nt-push">🔔 فعّل إشعارات الشاشة</button><span class="notif-push-status" id="nt-push-status"></span></div>
     <div class="notifications-head"><h2 id="notifications-title">الإشعارات</h2><span class="notifications-new-badge" id="nt-new-badge">بنجيب الجديد…</span><span class="notifications-head-actions"><button type="button" class="notifications-mark-all" id="nt-all" disabled>تحديد الكل كمقروء</button><button type="button" class="notifications-delete-all" id="nt-delete-all" disabled>🗑 مسح الكل</button></span></div>
-    <p class="notifications-intro">الصلاة والأذكار والطقس والزراعة والوظائف والأصدقاء وتذكيراتك — وفعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>
+    <p class="notifications-intro">الصلاة والأذكار والطقس والزراعة والوظائف والأصدقاء وتذكيراتك — وفعّل «إشعارات الشاشة» من الزرار اللي فوق عشان توصلك من فوق حتى والتطبيق مقفول.</p>
     <div class="notifications-list" id="nt-list"><div class="notif-empty">بنجيب إشعاراتك…</div></div></div>
     <div class="card"><h2>⏰ تذكير جديد</h2>
     <label>فكرني بإيه؟</label><input id="rm-text" placeholder="مثال: ري البطاطس / رش المبيد">
@@ -7441,6 +7442,29 @@ SECTIONS.notifications = async function () {
     <div class="err" id="rm-err"></div><div id="rm-list"></div></div>
     <div class="card" id="np-box"></div>`);
   document.body.classList.add('notifications-open');
+  // v137: زرار تفعيل إشعارات الشاشة بقى أول حاجة فوق في شاشة الإشعارات، صغير، وبيختفي لما تكون مفعّلة
+  const ntPushWrap = $('#nt-push-top'), ntPushBtn = $('#nt-push'), ntPushStatus = $('#nt-push-status');
+  if (ntPushWrap && ntPushBtn) {
+    const ntPushHide = () => { ntPushWrap.hidden = true; };
+    if (IN_APP) ntPushHide();
+    else pushState().then(st => {
+      if (!ntPushWrap.isConnected) return;
+      if (!st.supported) return ntPushHide();
+      if (st.subscribed && st.permission === 'granted') return ntPushHide();
+      ntPushWrap.hidden = false;
+      if (st.permission === 'denied' && ntPushStatus)
+        ntPushStatus.textContent = 'الإشعارات مرفوضة من إعدادات المتصفح/الموبايل — اسمح بيها وجرّب تاني.';
+    }).catch(() => {});
+    ntPushBtn.onclick = async () => {
+      ntPushBtn.disabled = true;
+      const ok = await enableScreenPush(ntPushStatus);
+      ntPushBtn.disabled = false;
+      if (ok) {
+        ntPushBtn.textContent = '🔔 إشعارات الشاشة اتفعّلت ✓';
+        setTimeout(() => { ntPushWrap.hidden = true; if (ntPushStatus) ntPushStatus.textContent = ''; }, 2500);
+      }
+    };
+  }
   $('#nt-home').onclick = () => show('home');
   notifPrefsUI($('#np-box'));
   const when = at => new Intl.DateTimeFormat('ar-EG', { day:'numeric', month:'long', hour:'numeric', minute:'2-digit' }).format(new Date(at));
