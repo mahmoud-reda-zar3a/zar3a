@@ -3876,49 +3876,27 @@ SECTIONS.deeni = function () {
       mushafPage = 0;
     }
     function fitMushaf(box, text) {
-      // v109: زي الورق — حجم خط شبه ثابت لكل الصفحات (فرق بسيط جدًا)، والسطور ممدودة تملأ ارتفاع الصفحة
+      // v111: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
       const availH = box.clientHeight - 2;
       const vw = Math.min(window.innerWidth || 412, 560);
       const base = Math.max(0.95, Math.min(1.32, 1.15 * (vw / 412)));
-      const MAXS = base * 1.3, MINS = base * 0.85;
+      const MAXS = base * 1.9, MINS = base * 0.8;
       text.style.lineHeight = '1.95';
-      text.style.fontSize = base + 'rem';
-      let size = base;
-      if (text.scrollHeight > availH) {
-        let lo = MINS, hi = base, best = MINS;
-        for (let i = 0; i < 12; i++) {
-          const mid = (lo + hi) / 2;
-          text.style.fontSize = mid + 'rem';
-          if (text.scrollHeight <= availH) { best = mid; lo = mid; } else hi = mid;
-        }
-        size = Math.max(MINS, best);
-      } else {
-        let lo = base, hi = MAXS, best = base;
-        for (let i = 0; i < 12; i++) {
-          const mid = (lo + hi) / 2;
-          text.style.fontSize = mid + 'rem';
-          if (text.scrollHeight <= availH) { best = mid; lo = mid; } else hi = mid;
-        }
-        size = Math.min(MAXS, best);
+      let lo = MINS, hi = MAXS, best = MINS;
+      for (let i = 0; i < 16; i++) {
+        const mid = (lo + hi) / 2;
+        text.style.fontSize = mid + 'rem';
+        if (text.scrollHeight <= availH) { best = mid; lo = mid; } else hi = mid;
       }
-      size = Math.round(size * 100) / 100;
+      let size = Math.max(0.7, Math.round(best * 100) / 100);
       text.style.fontSize = size + 'rem';
       let guard = 0;
-      while (text.scrollHeight > availH && guard++ < 30 && size > MINS) {
+      while (text.scrollHeight > availH && guard++ < 30 && size > 0.6) {
         size = Math.round((size - 0.02) * 100) / 100;
         text.style.fontSize = size + 'rem';
       }
-      // تمديد المسافة بين السطور لحد ما الصفحة تملأ الإطار من فوق لتحت
-      const fsPx = parseFloat(getComputedStyle(text).fontSize) || base * 16;
-      const lines = Math.max(1, Math.round(text.scrollHeight / (fsPx * 1.95)));
-      const lhCap = lines <= 8 ? 6 : 3.4; // صفحة فيها سطور قليلة: نمدّد المسافة تملأ الورقة
-      let lh = Math.max(1.9, Math.min(lhCap, (availH / lines) / fsPx));
-      text.style.lineHeight = lh.toFixed(3);
-      let g2 = 0;
-      while (text.scrollHeight > availH && g2++ < 24 && lh > 1.86) {
-        lh = Math.round((lh - 0.02) * 100) / 100;
-        text.style.lineHeight = lh.toFixed(3);
-      }
+      // لو الصفحة لسه مش مليانة بأقصى حجم مسموح، النص يتوسّط رأسيًا والفراغ يفضل تحت
+      box.style.justifyContent = text.scrollHeight < availH - 10 ? 'center' : 'flex-start';
     }
     // v110: البسملة في سطر لوحدها لما السورة تبدأ في الصفحة (زي المصحف المطبوع)
     function splitBasmala(t) {
