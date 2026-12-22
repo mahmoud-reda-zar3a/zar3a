@@ -497,7 +497,7 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=69" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=70" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -543,6 +543,91 @@ async function zar3aCameraPick(fallbackInput, onFile, onError) {
 }
 
 
+
+
+// ---------- v70: ماسح محصول داخل زرعة — كاميرا حية بإطار أخضر ----------
+let __cropScannerClose=null;
+async function openCropScanner(onFile, fallbackInput, onError){
+  document.getElementById('crop-scanner')?.remove();
+  const ov=document.createElement('div'); ov.id='crop-scanner'; ov.className='crop-scanner';
+  ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true'); ov.setAttribute('aria-label','امسح الصورة');
+  ov.innerHTML=`
+    <video id="cs-video" autoplay playsinline muted></video>
+    <div class="cs-shade cs-shade-top"></div><div class="cs-shade cs-shade-bottom"></div>
+    <div class="cs-head">
+      <button type="button" class="cs-icon-btn" id="cs-close" aria-label="إغلاق">✕</button>
+      <div class="cs-title"><b>امسح الصورة</b><span>حط الورقة المصابة جوه الإطار الأخضر</span></div>
+      <button type="button" class="cs-icon-btn" id="cs-flash" aria-label="الفلاش" aria-pressed="false" disabled>⚡</button>
+    </div>
+    <div class="cs-frame" id="cs-frame" aria-hidden="true">
+      <i class="cs-corner tl"></i><i class="cs-corner tr"></i><i class="cs-corner bl"></i><i class="cs-corner br"></i>
+      <i class="cs-scanline"></i>
+    </div>
+    <div class="cs-status" id="cs-status">بنفتح الكاميرا…</div>
+    <div class="cs-controls">
+      <label class="cs-side-btn" aria-label="من المعرض"><span>🖼️</span><small>المعرض</small><input id="cs-gallery" type="file" accept="image/*" hidden></label>
+      <button type="button" class="cs-capture" id="cs-capture" aria-label="التقط الصورة" disabled><i></i></button>
+      <button type="button" class="cs-side-btn" id="cs-native" aria-label="كاميرا الموبايل"><span>📷</span><small>كاميرا الموبايل</small></button>
+    </div>`;
+  document.body.appendChild(ov); document.body.classList.add('crop-scanner-open');
+  const video=ov.querySelector('#cs-video'), status=ov.querySelector('#cs-status'),
+        captureBtn=ov.querySelector('#cs-capture'), flashBtn=ov.querySelector('#cs-flash');
+  let stream=null, track=null, flashOn=false, closed=false;
+  const unregister=typeof registerBackLayer==='function' ? registerBackLayer('crop-scanner',()=>close()) : ()=>{};
+  function stopStream(){ try{stream?.getTracks().forEach(t=>t.stop())}catch(e){} stream=null; track=null; }
+  function close(){ if(closed)return; closed=true; stopStream(); unregister(); ov.remove(); document.body.classList.remove('crop-scanner-open'); if(__cropScannerClose===close)__cropScannerClose=null; }
+  __cropScannerClose=close;
+  ov.querySelector('#cs-close').onclick=close;
+  ov.querySelector('#cs-gallery').onchange=e=>{ const f=e.target.files&&e.target.files[0]; if(f){ close(); onFile(f); } };
+  ov.querySelector('#cs-native').onclick=()=>{ close(); zar3aCameraPick(fallbackInput,onFile,onError); };
+  flashBtn.onclick=async()=>{
+    if(!track)return;
+    try{
+      flashOn=!flashOn;
+      await track.applyConstraints({advanced:[{torch:flashOn}]});
+      flashBtn.classList.toggle('on',flashOn); flashBtn.setAttribute('aria-pressed',String(flashOn));
+      status.textContent=flashOn?'الفلاش شغال ⚡':'الفلاش مقفول';
+    }catch(e){ flashOn=false; flashBtn.disabled=true; status.textContent='الفلاش مش متاح في الكاميرا دي'; }
+  };
+  captureBtn.onclick=()=>{
+    if(!video.videoWidth)return;
+    const frame=ov.querySelector('#cs-frame').getBoundingClientRect();
+    const vw=video.videoWidth, vh=video.videoHeight, dw=innerWidth, dh=innerHeight;
+    const scale=Math.max(dw/vw,dh/vh), renderedW=vw*scale, renderedH=vh*scale;
+    const offsetX=(dw-renderedW)/2, offsetY=(dh-renderedH)/2;
+    // قصّ نفس منطقة الإطار الأخضر من الصورة الأصلية
+    let sx=(frame.left-offsetX)/scale, sy=(frame.top-offsetY)/scale;
+    let sw=frame.width/scale, sh=frame.height/scale;
+    sx=Math.max(0,Math.min(vw-1,sx)); sy=Math.max(0,Math.min(vh-1,sy));
+    sw=Math.min(sw,vw-sx); sh=Math.min(sh,vh-sy);
+    const outScale=Math.min(1,1600/Math.max(sw,sh));
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(sw*outScale)); c.height=Math.max(1,Math.round(sh*outScale));
+    c.getContext('2d').drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height);
+    ov.classList.add('cs-flashing');
+    c.toBlob(blob=>{
+      if(!blob){ status.textContent='مش قادر ألتقط الصورة، جرّب تاني'; ov.classList.remove('cs-flashing'); return; }
+      const file=new File([blob],'zar3a-crop-scan.jpg',{type:'image/jpeg'});
+      close(); onFile(file);
+    },'image/jpeg',0.9);
+  };
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('unsupported');
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    if(closed){ stopStream(); return; }
+    track=stream.getVideoTracks()[0]||null;
+    video.srcObject=stream;
+    await video.play();
+    captureBtn.disabled=false;
+    status.textContent='قرّب من العرض وثبّت إيدك، وبعدين دوس زرار التصوير';
+    const caps=track&&track.getCapabilities?track.getCapabilities():{};
+    if(caps&&caps.torch) flashBtn.disabled=false;
+    else { flashBtn.title='الفلاش مش متاح في الكاميرا دي'; }
+  }catch(e){
+    status.innerHTML='مش قادر أفتح الكاميرا الحية هنا.<br>اختار من المعرض أو افتح كاميرا الموبايل من تحت.';
+    ov.classList.add('cs-error');
+    if(onError && e && e.name==='NotAllowedError') onError('اسمح لزرعة باستخدام الكاميرا وجرّب تاني 📷');
+  }
+}
 
 // ---------- ⬇️ حفظ الصور والفيديو والفويس ----------
 function mediaFileName(kind, name, mime) {
@@ -4877,7 +4962,7 @@ SECTIONS.diagnose = async function () {
       <div class="flex"><button type="button" class="btn gold" id="dg-retake" style="margin:0">صوّر تاني</button>
       <button type="button" class="btn ghost" id="dg-continue" style="margin:0">كمّل كده</button></div>`;
     box.style.display = 'block';
-    $('#dg-retake').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => toast(msg));
+    $('#dg-retake').onclick = () => openCropScanner(onFile, $('#dg-cam'), msg => toast(msg));
     $('#dg-continue').onclick = () => { qualityAck = true; box.style.display = 'none'; };
   };
   const onFile = f => {
@@ -4901,7 +4986,7 @@ SECTIONS.diagnose = async function () {
   $('#dg-img').onclick = () => { if (imageData) openMediaViewer({ kind: 'image', dataUrl: imageData, name: 'zar3a-diagnosis.jpg', mime: 'image/jpeg' }); };
   $('#dg-save').onclick = () => { if (imageData) saveMedia({ kind: 'image', dataUrl: imageData, name: 'zar3a-diagnosis.jpg', mime: 'image/jpeg' }); };
   $('#dg-cam').onchange = e => onFile(e.target.files[0]);
-  $('#dg-cam-btn').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => toast(msg));
+  $('#dg-cam-btn').onclick = () => openCropScanner(onFile, $('#dg-cam'), msg => toast(msg));
   $('#dg-gal').onchange = e => onFile(e.target.files[0]);
   const renderHistory = async () => {
     try {
@@ -4925,7 +5010,7 @@ SECTIONS.diagnose = async function () {
         $('#dg-out').innerHTML = `<div class="card" style="border:2px solid #d9a228;background:#fff8e6"><h2>📸 الصورة مش واضحة، صوّرها كويس</h2>
           <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
           <button type="button" class="btn gold" id="dg-retake2">صوّر تاني</button></div>`;
-        $('#dg-retake2').onclick = () => zar3aCameraPick($('#dg-cam'), onFile, msg => toast(msg));
+        $('#dg-retake2').onclick = () => openCropScanner(onFile, $('#dg-cam'), msg => toast(msg));
       } else {
         $('#dg-out').innerHTML = `<div class="card"><h2>🔍 نتيجة التشخيص المبدئي</h2>
           <p style="white-space:pre-wrap;line-height:1.9">${esc(d.result)}</p>
