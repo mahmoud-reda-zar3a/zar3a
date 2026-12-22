@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='111';
+  var V='112';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1369,8 +1369,6 @@ html[data-theme="dark"] .quran-reader-tools button{background:#10251a;color:#a9d
 @property --zar3a-rainbow-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
 @keyframes zar3aRainbowSpin{to{--zar3a-rainbow-angle:360deg}}
 body.notifications-open #back{display:none!important}
-body.notifications-open::after{content:"";position:fixed;inset:0;z-index:44;pointer-events:none;border:4px solid transparent;border-image:conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#3b82f6,#8b5cf6,#ec4899,#f97316,#facc15,#22c55e,#22d3ee) 1;filter:drop-shadow(0 0 7px rgba(59,130,246,.45)) drop-shadow(0 0 5px rgba(236,72,153,.32));animation:zar3aRainbowSpin 7s linear infinite}
-@supports ((-webkit-mask-composite:xor) or (mask-composite:exclude)){body.notifications-open::after{border-image:none;border-radius:34px;background:conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#3b82f6,#8b5cf6,#ec4899,#f97316,#facc15,#22c55e,#22d3ee) border-box;-webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);mask-composite:exclude}}
 .notifications-shell{margin-top:12px;padding:4px 2px 2px;color:var(--ink)}
 .notifications-topbar{display:flex;align-items:center;min-height:38px;margin-bottom:4px}
 .notifications-home{background:none;border:0;color:var(--green);font:inherit;font-size:.98rem;font-weight:800;display:inline-flex;align-items:center;gap:7px;padding:7px 2px;cursor:pointer}
@@ -1399,9 +1397,9 @@ body.notifications-open::after{content:"";position:fixed;inset:0;z-index:44;poin
 .notifications-list .notif.read .ic{background:#f4f4f0;border-color:#e4e4dc;color:#737a6d;box-shadow:none}
 .notifications-list .notif .ic img{width:40px!important;height:40px!important;object-fit:contain}
 .notifications-list .notif-main{min-width:0;padding-top:1px}
-.notifications-list .notif-title{display:block;color:#17351f;font-size:1.08rem;font-weight:900;line-height:1.5;overflow-wrap:anywhere}
+.notifications-list .notif-title{display:block;color:#17351f;font-family:inherit;font-size:1.05rem;font-weight:900;line-height:1.7;overflow-wrap:anywhere}
 .notifications-list .notif.read .notif-title{color:#3d463b}
-.notifications-list .notif-body{display:block;margin-top:2px;color:#687364;font-size:.94rem;line-height:1.65;overflow-wrap:anywhere}
+.notifications-list .notif-body{display:block;margin-top:2px;color:#687364;font-family:inherit;font-size:1.05rem;font-weight:400;line-height:1.7;overflow-wrap:anywhere}
 .notifications-list .notif .when{white-space:nowrap;color:#7a8272;font-size:.82rem;line-height:1.5;padding-top:4px}
 .notifications-list .notif-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
 .notifications-list .notif-actions .btn{min-height:34px;padding:5px 14px;border-radius:999px;font-size:.88rem}
@@ -1419,8 +1417,8 @@ html[data-theme="dark"] .notifications-list .notif.read .ic{background:#14231a;b
 html[data-theme="dark"] .notifications-list .notif-title,html[data-theme="dark"] .notifications-list .notif.read .notif-title{color:#e7f3e8}
 html[data-theme="dark"] .notifications-list .notif-body,html[data-theme="dark"] .notifications-list .notif .when{color:#b8c7b4}
 html[data-theme="dark"] .notif-empty{background:linear-gradient(#101f16,#0d1a12) padding-box,conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#8b5cf6,#ec4899,#facc15,#22c55e,#22d3ee) border-box}
-@media(max-width:420px){.notifications-shell{margin-top:8px}.notifications-head{gap:8px}.notifications-head h2{font-size:1.68rem}.notifications-new-badge{min-height:31px;padding:2px 11px;font-size:.84rem}.notifications-head-actions{gap:10px}.notifications-mark-all,.notifications-delete-all{font-size:.86rem}.notifications-list{gap:10px}.notifications-list .notif{grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:13px 13px 12px;border-radius:18px}.notifications-list .notif .ic{width:48px;height:48px;font-size:1.28rem}.notifications-list .notif .ic img{width:34px!important;height:34px!important}.notifications-list .notif-title{font-size:1rem}.notifications-list .notif-body{font-size:.9rem}.notifications-list .notif .when{font-size:.76rem}}
-@media(prefers-reduced-motion:reduce){body.notifications-open::after{animation:none}}
+@media(max-width:420px){.notifications-shell{margin-top:8px}.notifications-head{gap:8px}.notifications-head h2{font-size:1.68rem}.notifications-new-badge{min-height:31px;padding:2px 11px;font-size:.84rem}.notifications-head-actions{gap:10px}.notifications-mark-all,.notifications-delete-all{font-size:.86rem}.notifications-list{gap:10px}.notifications-list .notif{grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:13px 13px 12px;border-radius:18px}.notifications-list .notif .ic{width:48px;height:48px;font-size:1.28rem}.notifications-list .notif .ic img{width:34px!important;height:34px!important}.notifications-list .notif .when{font-size:.76rem}}
+
 
 /* ---- v97: مهام النهاردة ---- */
 .today-hero h2{display:flex;align-items:center;gap:8px}
