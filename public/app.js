@@ -7292,12 +7292,11 @@ SECTIONS.friends = async function (opts) {
 
 // الرسايل — Messenger-style inbox
 SECTIONS.messages = async function () {
-  section(`<div class="card"><div class="chat-head"><h2 style="margin:0">💬 الرسايل</h2>
-    <span style="display:flex;gap:7px"><button class="btn small ghost" id="msg-settings">⚙️ إعدادات الرسايل</button><button class="btn small gold" id="msg-new">✏️ رسالة جديدة</button></span></div>
-    <div id="msg-settings-panel"></div>
+  section(`<div class="card"><div class="chat-head"><h2 id="msg-title" style="margin:0">💬 الرسايل</h2>
+    <button type="button" class="msg-more" id="msg-more" aria-label="إعدادات الرسايل" aria-expanded="false" title="إعدادات الرسايل">${uiIcon('dots')}</button></div>
     <div style="height:10px"></div>
     <input id="msg-q" placeholder="ابحث في المحادثات بالاسم أو اليوزر…">
-    <div id="msg-chooser"></div>
+    <div id="msg-settings-panel"></div>
     <div id="msg-list"><p class="muted" style="margin-top:10px">بنجيب محادثاتك…</p></div></div>`);
   let convs = [];
   // v132: البحث في الرسايل بيدوّر كمان في الأصدقاء نفسهم، مش في المحادثات الموجودة بس —
@@ -7396,25 +7395,72 @@ SECTIONS.messages = async function () {
     });
     const hc = document.querySelector('[data-houka-conv]'); if (hc) hc.onclick = () => SECTIONS.houka();
   };
-  $('#msg-settings').onclick = () => {
+  // v133: إعدادات الرسايل بقت منيو تلات نقط في الهيدر (زي واتساب) بدل زرار مكتوب
+  // v134: منيو الرسايل — سمة فاتحة/غامقة صغيرة + الرسائل المميزة بالنجمة من كل المحادثات
+  const msgMenu = async (panel) => {
+    panel.innerHTML = `<div class="msg-menu">
+      <div class="msg-menu-row">
+        <span class="msg-menu-label">سمة الرسايل</span>
+        <span class="msg-seg" role="group" aria-label="سمة الرسايل">
+          <button type="button" data-msgtheme="light" aria-pressed="false">فاتحة</button>
+          <button type="button" data-msgtheme="dark" aria-pressed="false">غامقة</button>
+        </span>
+      </div>
+      <div class="msg-menu-row msg-menu-row-btn">
+        <span class="msg-menu-label">إعدادات الإشعارات</span>
+        <button type="button" class="msg-menu-open" id="msg-sound-open" aria-expanded="false">الأصوات</button>
+      </div>
+      <div id="msg-sound-box" hidden></div>
+      <div class="msg-menu-head">الرسائل المميزة بالنجمة</div>
+      <div id="msg-star-list" class="msg-star-list"><p class="muted">بنجيب…</p></div>
+    </div>`;
+    const seg = panel.querySelectorAll('[data-msgtheme]');
+    const mark = () => seg.forEach(b => b.setAttribute('aria-pressed', b.dataset.msgtheme === chatThemePref ? 'true' : 'false'));
+    mark();
+    seg.forEach(b => b.onclick = async () => {
+      const next = validChatThemePref(b.dataset.msgtheme), prev = chatThemePref;
+      applyChatTheme(next); mark();
+      try { const d = await api('/api/profile', { method: 'POST', body: { chatTheme: next } }); ME = d.user; applyChatTheme(ME.chatTheme || next); mark(); }
+      catch (e) { applyChatTheme(prev); mark(); toast(e.message || 'ما قدرناش نحفظ السمة'); }
+    });
+    const soundBtn = panel.querySelector('#msg-sound-open'), soundBox = panel.querySelector('#msg-sound-box');
+    soundBtn.onclick = () => {
+      const open = soundBox.hidden;
+      soundBox.hidden = !open;
+      soundBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      soundBtn.textContent = open ? 'اقفل' : 'الأصوات';
+      if (open) { soundBox.innerHTML = '<div id="msg-sound-ui"></div>'; soundSettingsUI(soundBox.querySelector('#msg-sound-ui')); }
+      else soundBox.innerHTML = '';
+    };
+    const list = panel.querySelector('#msg-star-list');
+    try {
+      const d = await api('/api/chat/starred-all');
+      const items = d.items || [];
+      list.innerHTML = items.length ? items.map(m => {
+        const t = m.deletedAll ? 'رسالة محذوفة' : (m.attachment && !m.text ? ({ image:'صورة', video:'فيديو', audio:'فويس', file:'ملف' })[m.attachment.kind] || 'مرفق' : (m.text || ''));
+        return `<button type="button" class="msg-star-row" data-star-open="${esc(m.peer.username)}" data-star-msg="${esc(m.id)}">
+          <span class="msg-star-main"><b>${esc(m.peer.name)}</b><span class="muted">${esc(String(t).slice(0, 70))}</span></span>
+          <span class="msg-star-time">${when(m.at)}</span></button>`;
+      }).join('') : `<p class="muted">لسه مفيش رسايل مميزة. دوس نجمة على أي رسالة وهتلاقيها هنا.</p>`;
+      list.querySelectorAll('[data-star-open]').forEach(b => b.onclick = () => {
+        const c = convs.find(x => x.username === b.dataset.starOpen) || { username: b.dataset.starOpen, name: b.dataset.starOpen };
+        open(c);
+      });
+    } catch (e) {
+      list.innerHTML = `<p class="muted">${esc(e.message || 'مش قادر أجيب الرسايل المميزة دلوقتي')}</p>`;
+    }
+  };
+  $('#msg-more').onclick = e => {
+    e.stopPropagation();
     const panel = $('#msg-settings-panel');
-    if (panel.innerHTML) { panel.innerHTML = ''; return; }
-    panel.innerHTML = '<div class="msg-settings-panel" id="msg-chat-theme"></div>';
-    chatThemeSettingsUI($('#msg-chat-theme'));
+    const opening = !panel.innerHTML;
+    panel.setAttribute('style', 'flex:1 1 100%;width:100%;max-width:none;align-self:stretch;display:block');
+    panel.innerHTML = opening ? '<div class="msg-settings-panel" id="msg-menu-box" style="flex:1 1 100%;width:100%;max-width:none;align-self:stretch;display:block"></div>' : '';
+    $('#msg-more').setAttribute('aria-expanded', opening ? 'true' : 'false');
+    $('#msg-more').classList.toggle('on', opening);
+    if (opening) msgMenu($('#msg-menu-box'));
   };
   $('#msg-q').oninput = render;
-  $('#msg-new').onclick = () => {
-    const box = $('#msg-chooser');
-    if (box.innerHTML) { box.innerHTML = ''; return; }
-    box.innerHTML = `<div class="pending-att"><b>اختار صديق تبعتله رسالة:</b>` +
-      (convs.map(c => `<div class="conv" data-new="${esc(c.username)}" role="button" tabindex="0">${profileLink(c, avatar(c))}
-        <span class="conv-main">${profileLink(c, `<b>${esc(c.name)}${founderBadge(c)}</b>`)} <span class="muted" dir="ltr">@${esc(c.username)}</span> ${presence(c)}</span></div>`).join('')
-       || '<p class="muted">لسه معندكش أصدقاء، ضيفهم من خانة الأصدقاء الأول.</p>') + `</div>`;
-    box.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
-      const c = convs.find(x => x.username === b.dataset.new); if (c) open(c);
-    });
-    bindProfileLinks(box);
-  };
   try {
     const d = await api('/api/messages');
     convs = d.conversations || [];
