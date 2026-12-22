@@ -3250,6 +3250,24 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       nextOffset: offset + page.length < filtered.length ? offset + page.length : null,
       peer: { username: other.username, name: other.name } });
   }
+  // v134: كل الرسائل المميزة بالنجمة عندي، من كل المحادثات (لمنيو الرسايل)
+  if (p === '/api/chat/starred-all' && method === 'GET') {
+    if (needAuth()) return;
+    const out = [];
+    for (const f of db.friends) {
+      if (f.status !== 'accepted' || (f.a !== me.id && f.b !== me.id)) continue;
+      const peer = db.users.find(u => u.id === (f.a === me.id ? f.b : f.a));
+      if (!peer || blockedEitherWay(me, peer)) continue;
+      const mine = (await loadChatPair72(peer.id))
+        .filter(m => !m.deletedAll && chatVisibleToMe(m) && (m.starredBy || []).includes(me.id));
+      for (const m of mine) out.push(Object.assign(pubMsg(m), {
+        peer: { username: peer.username, name: peer.name, photo: peer.photo || '' }
+      }));
+    }
+    out.sort((a, b) => (b.at || 0) - (a.at || 0));
+    return sendJson(res, 200, { items: out.slice(0, 200), total: out.length });
+  }
+
   if (p === '/api/chat/star' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
