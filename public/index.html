@@ -23,15 +23,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='71';
+  var V='72';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=71(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','69'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=72(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','72'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -39,7 +39,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=71">
+<link rel="manifest" href="/manifest.json?v=72">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -912,17 +912,29 @@ html[data-theme="dark"] .chat-card .msg.them{background:#1f2c34;color:#e9edef}
 html[data-theme="dark"] .composer-pill{background:#1f2c34}
 html[data-theme="dark"] .day-pill span{background:#1f2c34;color:#aebac1}
 @media(max-width:420px){.attach-menu{grid-template-columns:repeat(3,1fr)}.attach-item span{width:50px;height:50px}}
-#quran-mini{position:fixed;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));max-width:620px;margin:0 auto;z-index:45;background:linear-gradient(145deg,#14532F,#0e3d22);color:#fff;border:1.5px solid rgba(217,162,40,.65);border-radius:20px;padding:10px 12px;box-shadow:0 16px 38px rgba(14,61,34,.42);font-family:var(--quran-font)}
+/* v72: Quran mini player — زرعة cream/deep-green/gold, directly above nav */
+#quran-mini{position:fixed;left:10px;right:10px;bottom:calc(98px + env(safe-area-inset-bottom));max-width:620px;margin:0 auto;z-index:46;color:#17351f;background:linear-gradient(135deg,#fffaf0 0%,#f7f3ea 58%,#eef5e9 100%);border:1.5px solid rgba(217,162,40,.78);border-radius:22px;padding:9px 11px 8px;box-shadow:0 16px 38px rgba(14,61,34,.34),inset 0 1px 0 #fff;font-family:var(--quran-font);overflow:hidden}
+#quran-mini:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--gold),#14532F,var(--gold))}
 #quran-mini[hidden]{display:none}
-.qm-row{display:flex;align-items:center;gap:10px}
-.qm-ic{width:42px;height:42px;flex:0 0 42px;border-radius:50%;background:rgba(217,162,40,.2);border:1.5px solid var(--gold);display:flex;align-items:center;justify-content:center;color:#ffe9a8}
-.qm-ic svg{width:26px;height:26px}
-.qm-main{min-width:0;flex:1;line-height:1.65}.qm-main b{display:block;font-size:1.22rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qm-main span{display:block;font-size:.95rem;color:#d8e8dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.qm-btn{width:42px;height:42px;flex:0 0 42px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.qm-btn.main{background:var(--gold);color:#3a2c05;border-color:#ffe9a8}.qm-btn svg{width:21px;height:21px}
-.qm-progress{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:.9rem;color:#d8e8dc}
-.qm-progress input{flex:1;padding:0;border:0;background:transparent;accent-color:var(--gold)}
-body.quran-playing .wrap{padding-bottom:205px}
+.qm-row{display:flex;align-items:center;gap:9px;direction:rtl}
+.qm-ic{width:46px;height:46px;flex:0 0 46px;border-radius:15px;background:linear-gradient(145deg,#175c36,#0e3d22);border:1.5px solid var(--gold);display:flex;align-items:center;justify-content:center;color:#ffe9a8;box-shadow:0 7px 16px rgba(14,61,34,.28)}
+.qm-ic svg{width:28px;height:28px}
+.qm-main{min-width:0;flex:1;line-height:1.45;text-align:right}
+.qm-main b{display:block;font-size:1.18rem;color:#0e3d22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qm-main span{display:flex;align-items:center;gap:5px;font-size:.88rem;font-weight:700;color:#68735f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qm-live{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#25a55f;box-shadow:0 0 0 3px rgba(37,165,95,.16)}
+#quran-mini.paused .qm-live{background:#b7ad96;box-shadow:none}
+.qm-btn{width:40px;height:40px;flex:0 0 40px;border-radius:50%;border:1.5px solid rgba(20,83,47,.18);background:#fff;color:#14532F;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(20,83,47,.12)}
+.qm-btn:active{transform:scale(.94)}
+.qm-btn.main{width:48px;height:48px;flex-basis:48px;background:linear-gradient(180deg,#f6cf5f,var(--gold));color:#3a2c05;border-color:#ffe9a8;box-shadow:0 0 0 3px rgba(217,162,40,.2),0 8px 18px rgba(217,162,40,.42)}
+.qm-btn.close{width:34px;height:34px;flex-basis:34px;background:transparent;border-color:transparent;box-shadow:none;color:#7b8270}
+.qm-btn svg{width:21px;height:21px}.qm-btn.main svg{width:24px;height:24px}.qm-btn.close svg{width:19px;height:19px}
+.qm-progress{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:.78rem;font-weight:800;color:#68735f;direction:ltr}
+.qm-progress input{flex:1;min-width:0;height:18px;padding:0;border:0;background:transparent;accent-color:var(--gold);cursor:pointer}
+body.quran-playing .wrap{padding-bottom:218px}
+body.quran-playing.chat-open #quran-mini,body.quran-playing.houka-open #quran-mini{bottom:calc(8px + env(safe-area-inset-bottom))}
+body.quran-playing.chat-open .chat-card,body.quran-playing.houka-open .houka-shell{padding-bottom:104px}
+@media(max-width:380px){#quran-mini{left:7px;right:7px;padding-inline:8px}.qm-row{gap:6px}.qm-ic{width:41px;height:41px;flex-basis:41px}.qm-main b{font-size:1.05rem}.qm-btn{width:37px;height:37px;flex-basis:37px}.qm-btn.main{width:44px;height:44px;flex-basis:44px}.qm-btn.close{width:30px;height:30px;flex-basis:30px}}
 html[data-theme="dark"] .deeni-tab{background:#10251a;border-color:var(--line)}
 html[data-theme="dark"] .deeni-tab.on{background:#2a2410}
 html[data-theme="dark"] .deeni-ic{background:#0b1d13}
@@ -1342,11 +1354,10 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 <div id="quran-mini" hidden role="region" aria-label="مشغل القرآن الكريم">
   <div class="qm-row">
     <span class="qm-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-1.8-1.5-4.2-2-7-2v14c2.8 0 5.2.5 7 2 1.8-1.5 4.2-2 7-2V4c-2.8 0-5.2.5-7 2z"/><path d="M12 6v14"/><path d="M15.8 8.2a2.6 2.6 0 1 0 1.7 4.4 3.2 3.2 0 0 1-1.7-4.4z"/></svg></span>
-    <div class="qm-main"><b id="qm-title">القرآن الكريم</b><span id="qm-sub">مشاري راشد العفاسي</span></div>
-    <button type="button" class="qm-btn" id="qm-prev" aria-label="السورة اللي قبلها"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="qm-main"><b id="qm-title">القرآن الكريم</b><span><i class="qm-live" aria-hidden="true"></i><span id="qm-sub">مشاري راشد العفاسي</span></span></div>
     <button type="button" class="qm-btn main" id="qm-toggle" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
-    <button type="button" class="qm-btn" id="qm-next" aria-label="السورة اللي بعدها"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
-    <button type="button" class="qm-btn" id="qm-stop" aria-label="إيقاف القرآن"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <button type="button" class="qm-btn" id="qm-next" aria-label="السورة اللي بعدها" title="السورة اللي بعدها"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13l8-6.5z"/><path d="M12 5.5v13l8-6.5z"/></svg></button>
+    <button type="button" class="qm-btn close" id="qm-stop" aria-label="إغلاق مشغل القرآن" title="إغلاق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="qm-progress"><span id="qm-cur">0:00</span><input id="qm-seek" type="range" min="0" max="1000" value="0" aria-label="تقدم السورة"><span id="qm-dur">0:00</span></div>
 </div>
@@ -1354,11 +1365,11 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="home" class="on"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>الرئيسية</span></button>
   <button data-go="deeni"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/><path d="M17.5 3.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/></svg></span><span>ديني</span></button>
   <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span><span>صوّر المحصول</span></button>
-  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=71" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
+  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=72" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=71"></script>
-<script src="/app.js?v=71"></script>
+<script src="/data.js?v=72"></script>
+<script src="/app.js?v=72"></script>
 </body>
 </html>

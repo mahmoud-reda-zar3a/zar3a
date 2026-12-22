@@ -130,10 +130,10 @@ function quranMiniEls(){ return {box:document.getElementById('quran-mini'),title
 function renderQuranMini(status) {
   const e=quranMiniEls(); if(!e.box) return;
   const active=!!quranState.n;
-  e.box.hidden=!active; document.body.classList.toggle('quran-playing',active);
+  e.box.hidden=!active; e.box.classList.toggle('paused',quranAudio.paused); document.body.classList.toggle('quran-playing',active);
   if(!active) return;
   setText(e.title,'سورة '+quranState.name);
-  setText(e.sub,status || (quranAudio.paused?'واقف مؤقتًا':'بيشتغل دلوقتي')+' • مشاري راشد العفاسي');
+  setText(e.sub,'مشاري راشد العفاسي'+(status?' • '+status:(quranAudio.paused?' • واقف مؤقتًا':'')));
   if(e.toggle){ e.toggle.innerHTML=quranAudio.paused
     ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>'
     : '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
@@ -176,14 +176,13 @@ quranAudio.addEventListener('play',()=>renderQuranMini());
 quranAudio.addEventListener('pause',()=>renderQuranMini());
 quranAudio.addEventListener('timeupdate',()=>renderQuranMini());
 quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
-quranAudio.addEventListener('ended',()=>renderQuranMini('خلصت السورة'));
+quranAudio.addEventListener('ended',()=>{ if(quranState.n&&quranState.n<114) playQuranSurah(quranState.n+1); else renderQuranMini('خلصت السورة'); });
 quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini('الصوت وقف، اتأكد من النت ودوس تشغيل'); });
 document.addEventListener('DOMContentLoaded',()=>{
   const e=quranMiniEls();
   if(e.toggle)e.toggle.onclick=()=>{ if(quranAudio.paused)quranAudio.play().catch(()=>{}); else quranAudio.pause(); };
   const stop=document.getElementById('qm-stop'); if(stop)stop.onclick=stopQuran;
-  const prev=document.getElementById('qm-prev'); if(prev)prev.onclick=()=>playQuranSurah(quranState.n-1);
-  const next=document.getElementById('qm-next'); if(next)next.onclick=()=>playQuranSurah(quranState.n+1);
+  const next=document.getElementById('qm-next'); if(next)next.onclick=()=>playQuranSurah(quranState.n>=114?1:quranState.n+1);
   if(e.seek)e.seek.oninput=()=>{ if(isFinite(quranAudio.duration))quranAudio.currentTime=+e.seek.value/1000*quranAudio.duration; renderQuranMini(); };
 });
 
@@ -497,8 +496,8 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=71" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=71" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=72" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=72" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -661,6 +660,17 @@ async function saveMedia(m) {
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       return;
     }
+    if (!IN_APP && m.url) {
+      const r = await fetch(m.url + (m.url.includes('?') ? '&' : '?') + 'download=1',
+        { credentials:'same-origin', cache:'no-store' });
+      if (!r.ok) throw new Error('download failed');
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = fname;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      return;
+    }
     // رابط السيرفر: ?download=1 بيرجع attachment، وفي تطبيق أندرويد بيتلقط بـDownloadManager وينزل في التنزيلات
     const a = document.createElement('a');
     a.href = m.url + (m.url.includes('?') ? '&' : '?') + 'download=1';
@@ -670,6 +680,16 @@ async function saveMedia(m) {
     if (e && e.name === 'AbortError') return; // المستخدم لغى المشاركة
     toast('مش قادر أحفظ الملف دلوقتي، اتأكد من النت وجرّب تاني ⬇️');
   }
+}
+function retryMedia72(el) {
+  if (!el || el.dataset.retry72) return;
+  el.addEventListener('error', () => {
+    const n = +(el.dataset.retry72 || 0);
+    if (n >= 2 || !el.src || el.src.startsWith('blob:') || el.src.startsWith('data:')) return;
+    el.dataset.retry72 = String(n + 1);
+    const base = el.src.split('#')[0];
+    setTimeout(() => { el.src = base + (base.includes('?') ? '&' : '?') + '_retry=' + Date.now(); if (el.load) el.load(); }, 700 * (n + 1));
+  }, true);
 }
 function openMediaViewer(m) {
   document.getElementById('media-viewer')?.remove();
@@ -696,17 +716,24 @@ function openMediaViewer(m) {
   ov.onclick = e => { if (e.target === ov) close(); };
   ov.querySelector('.profile-x').onclick = close;
   ov.querySelector('#mv-close').onclick = close;
+  ov.querySelectorAll('img,video,audio').forEach(retryMedia72);
   ov.querySelector('#mv-save').onclick = () => saveMedia(m);
 }
 
+const clientUid72 = prefix => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 async function api(path, opts = {}) {
   let r;
+  const { timeout = 30000, ...fetchOpts } = opts;
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl && timeout ? setTimeout(() => ctl.abort(), timeout) : null;
   try {
-    r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts,
-      body: opts.body ? JSON.stringify(opts.body) : undefined });
+    r = await fetch(path, { credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' }, ...fetchOpts,
+      signal: ctl ? ctl.signal : undefined,
+      body: fetchOpts.body ? JSON.stringify(fetchOpts.body) : undefined });
   } catch (e) {
     throw new Error('مش قادر أوصل للسيرفر دلوقتي، اتأكد من النت وجرّب تاني.\n' + SUPPORT_TEXT);
-  }
+  } finally { if (timer) clearTimeout(timer); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
     const msg = data.error || 'حصلت مشكلة، جرّب تاني';
@@ -3478,7 +3505,7 @@ function showIncoming(call) {
   bn.querySelector('#call-accept').onclick = acceptCall;
   bn.querySelector('#call-reject').onclick = async () => {
     const id = incomingCall && incomingCall.id; hideIncoming();
-    if (id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'reject' } }).catch(() => {});
+    if (id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'reject', signalId: clientUid72('sig') } }).catch(() => {});
   };
   startRinging('incoming', () => { if (incomingCall && incomingCall.id === call.id) hideIncoming(); });
 }
@@ -3498,15 +3525,38 @@ async function getCallMedia(video) {
     throw new Error('مش قادر أوصل للمايك' + (video ? '/الكاميرا' : '') + '، ' + permHint(video ? 'الكاميرا والمايك' : 'المايك'));
   }
 }
-// Free public TURN relay (Open Relay / Metered) — documented public credentials
-// (username/credential: openrelayproject) so calls pass mobile NAT/CGNAT on 3G,
-// where STUN-only direct connections fail and the remote picture never appears.
-const ICE_SERVERS = [
-  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302', 'stun:openrelay.metered.ca:80'] },
-  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-  { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
-];
+// v72 ICE: authenticated server endpoint returns short-lived TURN credentials
+// (Metered account if configured, otherwise Open Relay static-auth). The old
+// shared openrelayproject username/password no longer allocates reliably.
+let iceCache72 = null, iceCacheAt72 = 0;
+async function fallbackIce72() {
+  const stun = [{ urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478'] }];
+  try {
+    const username = Math.floor(Date.now()/1000) + 6*3600 + ':zar3a';
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey('raw', enc.encode('openrelayprojectsecret'),
+      { name:'HMAC', hash:'SHA-1' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, enc.encode(username));
+    const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
+    return [...stun, { urls:[
+      'turn:staticauth.openrelay.metered.ca:80?transport=udp',
+      'turn:staticauth.openrelay.metered.ca:80?transport=tcp',
+      'turn:staticauth.openrelay.metered.ca:443?transport=tcp',
+      'turns:staticauth.openrelay.metered.ca:443?transport=tcp'
+    ], username, credential }];
+  } catch (e) { return stun; }
+}
+async function getIceServers72() {
+  if (iceCache72 && Date.now() - iceCacheAt72 < 30*60e3) return iceCache72;
+  try {
+    const d = await api('/api/call/ice', { timeout: 8000 });
+    if (Array.isArray(d.iceServers) && d.iceServers.length) {
+      iceCache72 = d.iceServers; iceCacheAt72 = Date.now(); return iceCache72;
+    }
+  } catch (e) {}
+  iceCache72 = await fallbackIce72(); iceCacheAt72 = Date.now();
+  return iceCache72;
+}
 let callDiagTimer = null;
 function startCallDiagnostics() {
   if (callDiagTimer || !callState || !callState.pc) return;
@@ -3534,13 +3584,13 @@ function startCallDiagnostics() {
         silentRounds = 0;
         setCallStatus('الصوت مش واصل… بنحاول نوصل تاني');
         playRemote(false);
-        if (callState.isCaller) iceRestart();
+        if (callState.isCaller) iceRestart(); else sendCallSignal('restart', null);
       }
     } catch (e) {}
   }, 3000);
 }
-function makePeer() {
-  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 6, bundlePolicy:'max-bundle', rtcpMuxPolicy:'require', iceTransportPolicy:'all' });
+function makePeer(iceServers) {
+  const pc = new RTCPeerConnection({ iceServers: iceServers || [{ urls:'stun:stun.l.google.com:19302' }], iceCandidatePoolSize: 6, bundlePolicy:'max-bundle', rtcpMuxPolicy:'require', iceTransportPolicy:'all' });
   pc.ontrack = e => {
     if (!callState) return;
     if (!callState.remoteStream) callState.remoteStream = new MediaStream();
@@ -3559,12 +3609,12 @@ function makePeer() {
       playRemote(false);
     }
     startCallDiagnostics();
+    if (['connected','completed'].includes(pc.iceConnectionState)) markCallConnected();
     if (callState.video && e.track && e.track.kind === 'video') {
       const av = document.getElementById('call-avatar-wrap'); if (av) av.style.display = 'none';
     } else if (!callState.video) {
       const av = document.getElementById('call-avatar-wrap'); if (av) av.style.display = 'grid';
     }
-    markCallConnected();
   };
   pc.onicecandidate = e => {
     if (!e.candidate || !callState) return;
@@ -3578,17 +3628,21 @@ function makePeer() {
     } else if (pc.iceConnectionState === 'disconnected') {
       setCallStatus('الاتصال بيقطع… بنحاول نوصل تاني');
       clearTimeout(callState.restartTimer);
-      callState.restartTimer = setTimeout(() => iceRestart(), 2500);
+      callState.restartTimer = setTimeout(() => {
+        if (callState && callState.isCaller) iceRestart();
+        else if (callState) sendCallSignal('restart', null);
+      }, 2500);
     } else if (pc.iceConnectionState === 'failed') {
       setCallStatus('بنحاول نوصل تاني…');
-      iceRestart();
+      if (callState.isCaller) iceRestart(); else sendCallSignal('restart', null);
     }
   };
   pc.onconnectionstatechange = () => {
     if (!callState || callState.pc !== pc) return;
     if (pc.connectionState === 'connected') { markCallConnected(); playRemote(false); }
     else if (pc.connectionState === 'connecting' && !callState.connected) setCallStatus('بيتصل…');
-    else if (pc.connectionState === 'failed') { setCallStatus('بنحاول نوصل تاني…'); iceRestart(); }
+    else if (pc.connectionState === 'failed') { setCallStatus('بنحاول نوصل تاني…');
+      if (callState.isCaller) iceRestart(); else sendCallSignal('restart', null); }
     else if (pc.connectionState === 'disconnected') setCallStatus('الاتصال بيقطع…');
   };
   return pc;
@@ -3618,8 +3672,16 @@ function tuneSenders(pc) {
   } catch (e) {}
 }
 async function sendCallSignal(type, data) {
-  if (!callState || !callState.id) return;
-  try { await api('/api/call/signal', { method: 'POST', body: { callId: callState.id, type, data } }); } catch (e) {}
+  if (!callState || !callState.id) return false;
+  const callId = callState.id, signalId = clientUid72('sig');
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      await api('/api/call/signal', { method:'POST', timeout:15000,
+        body:{ callId, type, data, signalId } });
+      return true;
+    } catch (e) { await new Promise(r => setTimeout(r, 700 * (attempt + 1))); }
+  }
+  return false;
 }
 async function flushIce() {
   if (!callState) return;
@@ -3660,7 +3722,7 @@ function cleanupCall(statusMsg) {
 async function endCall(notifyPeer) {
   const id = callState && callState.id;
   cleanupCall('المكالمة خلصت');
-  if (notifyPeer && id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'end' } }).catch(() => {});
+  if (notifyPeer && id) api('/api/call/signal', { method: 'POST', body: { callId: id, type: 'end', signalId: clientUid72('sig') } }).catch(() => {});
 }
 async function startCall(username, video, peerName, peerPhoto) {
   if (callState) { toast('في مكالمة شغالة أصلًا'); return; }
@@ -3675,14 +3737,21 @@ async function startCall(username, video, peerName, peerPhoto) {
   }).catch(() => {});
   const lv1 = document.getElementById('call-local'); lv1.srcObject = stream; lv1.play().catch(() => {});
   try {
-    callState.pc = makePeer();
+    callState.pc = makePeer(await getIceServers72());
     stream.getTracks().forEach(t => { t.enabled = true; callState.pc.addTrack(t, stream); });
     tuneSenders(callState.pc);
     callState.makingOffer = true;
     const offer = await callState.pc.createOffer();
     callState.makingOffer = false;
     await callState.pc.setLocalDescription(offer);
-    const d = await api('/api/call/start', { method: 'POST', body: { username, video, offer: { type: 'offer', sdp: offer.sdp } } });
+    const clientCallId = clientUid72('call');
+    let d = null, startErr = null;
+    for (let attempt = 0; attempt < 4 && !d; attempt++) {
+      try { d = await api('/api/call/start', { method:'POST', timeout:20000,
+        body:{ username, video, clientCallId, offer:{ type:'offer', sdp:offer.sdp } } }); }
+      catch (e) { startErr = e; await new Promise(r => setTimeout(r, 800 * (attempt + 1))); }
+    }
+    if (!d) throw startErr || new Error('المكالمة ما بدأتش، جرّب تاني');
     if (!callState) return; // user ended while starting
     callState.id = d.callId;
     await flushIce();
@@ -3696,14 +3765,14 @@ async function acceptCall() {
   try { stream = await getCallMedia(call.video); }
   catch (e) {
     if (e.message !== 'المكالمة اتلغت') toast(e.message);
-    api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject' } }).catch(() => {});
+    api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject', signalId: clientUid72('sig') } }).catch(() => {});
     return;
   }
   callState = { id: call.id, peer: call.peer && call.peer.username, peerName: call.peer ? call.peer.name : '', peerPhoto: call.peer ? (call.peer.photo || '') : '', video: call.video, pc: null, stream, pendingIce: [], localIce: [], isCaller: false, polite: String((ME && ME.username) || '') < String(call.peer && call.peer.username || ''), makingOffer: false, remoteStream: null, connected: false };
   showCallUI(callState.peerName, 'بيتصل…', call.video, callState.peerPhoto);
   const lv2 = document.getElementById('call-local'); lv2.srcObject = stream; lv2.play().catch(() => {});
   try {
-    callState.pc = makePeer();
+    callState.pc = makePeer(await getIceServers72());
     stream.getTracks().forEach(t => { t.enabled = true; callState.pc.addTrack(t, stream); });
     tuneSenders(callState.pc);
     await callState.pc.setRemoteDescription(call.offer);
@@ -3753,7 +3822,8 @@ async function handleCallSignal(call, sig, fromQueue) {
       if (callState.pc && callState.pc.remoteDescription) {
         try { await callState.pc.addIceCandidate(sig.data); } catch (e) {}
       } else callState.pendingIce.push(sig.data);
-    } else if (sig.type === 'reject') cleanupCall('المكالمة اترفضت');
+    } else if (sig.type === 'restart') { if (callState.isCaller) await iceRestart(); }
+    else if (sig.type === 'reject') cleanupCall('المكالمة اترفضت');
     else if (sig.type === 'end') cleanupCall('المكالمة خلصت');
   } catch (e) {}
 }
@@ -3762,7 +3832,7 @@ async function pollCalls() {
   callPollBusy = true;
   try {
     const d = await api('/api/call/poll?since=' + callPollSince);
-    callPollSince = Math.max(0, (d.serverTime || Date.now()) - 1000); // overlap, deduped by signal id
+    callPollSince = Math.max(0, (d.serverTime || Date.now()) - 5000); // overlap, deduped by signal id
     for (const call of d.calls || []) {
       // Glare: both called each other at once. Polite side (smaller username)
       // drops its outgoing call and answers the incoming one; impolite keeps
@@ -3771,11 +3841,11 @@ async function pollCalls() {
           callState.peer === (call.peer && call.peer.username) && callState.id !== call.id) {
         if (callState.polite) {
           const oldId = callState.id;
-          if (oldId) api('/api/call/signal', { method: 'POST', body: { callId: oldId, type: 'end' } }).catch(() => {});
+          if (oldId) api('/api/call/signal', { method: 'POST', body: { callId: oldId, type: 'end', signalId: clientUid72('sig') } }).catch(() => {});
           cleanupCall();
           showIncoming(call);
         } else {
-          api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject' } }).catch(() => {});
+          api('/api/call/signal', { method: 'POST', body: { callId: call.id, type: 'reject', signalId: clientUid72('sig') } }).catch(() => {});
         }
       } else if (call.incoming && call.status === 'ringing' && !callState &&
           (!incomingCall || incomingCall.id !== call.id)) showIncoming(call);
@@ -4184,6 +4254,7 @@ SECTIONS.friends = async function (opts) {
         box.querySelectorAll('[data-file-save]').forEach(b => b.onclick = e => {
           e.stopPropagation(); const a = attById[b.dataset.fileSave]; if (a) saveMedia(a);
         });
+        box.querySelectorAll('img[data-media],video[data-media],audio[data-audio]').forEach(retryMedia72);
         box.querySelectorAll('img[data-media]').forEach(el => el.onclick = () => {
           const a = attById[el.dataset.media]; if (a) openMediaViewer(a);
         });
@@ -4332,7 +4403,13 @@ SECTIONS.friends = async function (opts) {
             e.stopPropagation();
             box.querySelectorAll('audio').forEach(a2 => { if (a2 !== audio) a2.pause(); });
             box.querySelectorAll('[data-voice]').forEach(b2 => { if (b2 !== btn) b2.innerHTML = icon('play'); });
-            if (audio.paused) { audio.play().catch(() => err('مش قادر أشغّل الفويس دلوقتي')); btn.innerHTML = icon('pause'); }
+            if (audio.paused) {
+              btn.innerHTML = icon('pause');
+              audio.play().catch(async () => {
+                try { audio.load(); await audio.play(); }
+                catch (e) { btn.innerHTML = icon('play'); err('مش قادر أشغّل الفويس دلوقتي، اتأكد من النت وجرّب تاني'); }
+              });
+            }
             else { audio.pause(); btn.innerHTML = icon('play'); }
           };
         });
@@ -4362,7 +4439,21 @@ SECTIONS.friends = async function (opts) {
         if (file.size > 500e6) throw new Error('الملف أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده');
         if (file.size < (kind === 'file' ? 1 : 100)) throw new Error('الملف فاضي أو ناقص، جرّب ملف تاني');
         clearPending();
-        pendingAtt = { kind, blob: file, name: file.name || '', size: file.size, url: URL.createObjectURL(file) };
+        let blob = file, name = file.name || '';
+        const type = String(file.type || '').toLowerCase();
+        if (kind === 'image' && (/heic|heif/.test(type) || /\.(heic|heif)$/i.test(name) || file.size > 12e6)) {
+          try {
+            const bmp = await createImageBitmap(file);
+            const scale = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(bmp.width * scale));
+            c.height = Math.max(1, Math.round(bmp.height * scale));
+            c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+            const jpg = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88));
+            if (jpg && jpg.size >= 100) { blob = jpg; name = (name.replace(/\.[^.]+$/, '') || 'zar3a-image') + '.jpg'; }
+          } catch (e) { /* keep original if this phone cannot decode it */ }
+        }
+        pendingAtt = { kind, blob, name, size: blob.size, url: URL.createObjectURL(blob) };
         showPending();
       } catch (e) { err(e.message || 'مش قادر أجهز الملف'); }
     };
@@ -4382,7 +4473,7 @@ SECTIONS.friends = async function (opts) {
       let stream;
       try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
       catch (e) { err('مش قادر أوصل للمايك، ' + permHint('المايك')); return; }
-      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+      const mime = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']
         .find(t => MediaRecorder.isTypeSupported(t)) || '';
       recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
       recChunks = []; recSecs = 0;
@@ -4431,11 +4522,12 @@ SECTIONS.friends = async function (opts) {
       try {
         let attachment = null;
         if (pendingAtt) {
-          attachment = { kind: pendingAtt.kind, name: pendingAtt.name };
-          // رفع بأجزاء لأي حجم: كل جزء ٦٧٥ ألف بايت (٩٠٠ ألف حرف base64) عشان يعدي حد الاستضافة
-          const RAW = 675000, total = Math.max(1, Math.ceil(pendingAtt.blob.size / RAW));
-          const head = 'data:' + attMime(pendingAtt) + ';base64,';
-          let uploadId = null;
+          const mime = attMime(pendingAtt);
+          attachment = { kind: pendingAtt.kind, name: pendingAtt.name, size: pendingAtt.blob.size, mime };
+          // v72: أجزاء أصغر + uploadId ثابت من أول محاولة، فإعادة أي جزء ما تضيّعش اللي قبله
+          const RAW = 300000, total = Math.max(1, Math.ceil(pendingAtt.blob.size / RAW));
+          const head = 'data:' + mime + ';base64,';
+          const uploadId = clientUid72('up');
           const prog = $('#ch-upload-progress');
           for (let i = 0; i < total; i++) {
             const pct = Math.round(i / total * 100);
@@ -4443,21 +4535,21 @@ SECTIONS.friends = async function (opts) {
             if (prog) prog.innerHTML = `<div class="upload-progress"><div style="width:${pct}%"></div></div><div class="muted">بيترفع ${pct}% — الملفات الكبيرة بتاخد وقت على قد النت، ما تقفلش الشات</div>`;
             const chunk = (i === 0 ? head : '') + await blobChunkB64(pendingAtt.blob, i * RAW, Math.min(pendingAtt.blob.size, (i + 1) * RAW));
             let d = null, lastErr = null;
-            for (let attempt = 0; attempt < 3 && !d; attempt++) {
-              try { d = await api('/api/chat/upload-chunk', { method: 'POST', body: {
-                kind: pendingAtt.kind, uploadId, index: i, total, chunk } }); }
-              catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); }
+            for (let attempt = 0; attempt < 5 && !d; attempt++) {
+              try { d = await api('/api/chat/upload-chunk', { method: 'POST', timeout: 60000, body: {
+                kind: pendingAtt.kind, uploadId, index: i, total, chunk,
+                size: pendingAtt.blob.size, mime, name: pendingAtt.name, rawChunkBytes: RAW } }); }
+              catch (e) { lastErr = e; await new Promise(r => setTimeout(r, Math.min(6000, 900 * (attempt + 1)))); }
             }
             if (!d) throw lastErr || new Error('الرفع وقف، اتأكد من النت وجرّب تبعت تاني');
-            uploadId = d.uploadId;
           }
           if (prog) prog.innerHTML = `<div class="upload-progress"><div style="width:100%"></div></div><div class="muted">اترفع ١٠٠٪ ✅ بيتبعت دلوقتي…</div>`;
-          attachment.uploadId = uploadId;
+          attachment.uploadId = uploadId; attachment.rawChunkBytes = RAW;
         }
-        const clientId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2,10);
+        const clientId = clientUid72('c');
         let sent = null, sendErr = null;
-        for (let attempt = 0; attempt < 3 && !sent; attempt++) {
-          try { sent = await api('/api/chat/' + username, { method: 'POST', body: { text: t, attachment, clientId, replyToId: replyTo ? replyTo.id : undefined } }); }
+        for (let attempt = 0; attempt < 5 && !sent; attempt++) {
+          try { sent = await api('/api/chat/' + username, { method: 'POST', timeout: 60000, body: { text: t, attachment, clientId, replyToId: replyTo ? replyTo.id : undefined } }); }
           catch (e) { sendErr = e; await new Promise(r => setTimeout(r, 1200 * (attempt + 1))); }
         }
         if (!sent) throw sendErr || new Error('الرسالة ما اتبعتتش، جرّب تاني');
@@ -5070,7 +5162,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=71' });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=72' });
     }
   }
 }, 20000);
@@ -5421,7 +5513,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '67' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '72' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -5433,7 +5525,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=67', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=72', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
