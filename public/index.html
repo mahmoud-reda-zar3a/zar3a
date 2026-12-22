@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='117';
+  var V='118';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -487,14 +487,21 @@ html[data-no-splash] #zar3a-opening{display:none!important}
 /* v102: الصفحة دي هتتشال بـ reload التطبيق — شاشة الفتح تتعرض على اللي بعدها */
 html[data-reloading] #zar3a-splash{display:none!important}
 html[data-reloading] #zar3a-opening{display:none!important}
-#zar3a-splash .sp-sprout{width:min(38vw,150px);height:auto;animation:spIn .45s ease-out both}
-#zar3a-splash .sp-name{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-weight:700;color:#14532F;font-size:2.6rem;line-height:1.5;margin-top:26px;animation:spIn .45s .06s ease-out both}
-#zar3a-splash .sp-tag{color:#6b7563;font-size:1.02rem;margin-top:2px;animation:spIn .45s .12s ease-out both}
+#zar3a-splash .sp-sprout{width:min(38vw,150px);height:auto}
+#zar3a-splash .sp-sprout path{transform-box:view-box}
+#zar3a-splash .sp-stem{transform-origin:100px 168px;animation:spStemGrow .5s ease-out both}
+#zar3a-splash .sp-leaf-l{transform-origin:97px 94px;animation:spLeafL .42s cubic-bezier(.3,1.3,.5,1) .38s both}
+#zar3a-splash .sp-leaf-r{transform-origin:103px 92px;animation:spLeafR .42s cubic-bezier(.3,1.3,.5,1) .66s both}
+#zar3a-splash .sp-name{font-family:"Aref Ruqaa","Noto Naskh Arabic",serif;font-weight:700;color:#14532F;font-size:2.6rem;line-height:1.5;margin-top:26px;animation:spIn .34s 1s ease-out both}
+#zar3a-splash .sp-tag{color:#6b7563;font-size:1.02rem;margin-top:2px;animation:spIn .34s 1.12s ease-out both}
 #zar3a-splash .sp-dots{position:absolute;bottom:calc(44px + env(safe-area-inset-bottom));display:flex;gap:9px;direction:ltr}
 #zar3a-splash .sp-dots i{width:9px;height:9px;border-radius:50%;background:#c9cfc0;animation:spDot 1.1s ease-in-out infinite}
 #zar3a-splash .sp-dots i:nth-child(2){background:#14532F;animation-delay:.18s}
 #zar3a-splash .sp-dots i:nth-child(3){animation-delay:.36s}
 @keyframes spIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes spStemGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes spLeafL{from{transform:scale(.08) rotate(-24deg);opacity:.15}to{transform:none;opacity:1}}
+@keyframes spLeafR{from{transform:scale(.08) rotate(24deg);opacity:.15}to{transform:none;opacity:1}}
 @keyframes spDot{0%,100%{transform:scale(1);opacity:.55}50%{transform:scale(1.35);opacity:1}}
 #zar3a-onboard{position:fixed;inset:0;z-index:190;background:#f5efe3;display:none;flex-direction:column;max-width:640px;margin:0 auto;transition:opacity .4s ease}
 #zar3a-onboard.show{display:flex}
@@ -515,7 +522,7 @@ html[data-reloading] #zar3a-opening{display:none!important}
 .ob-dots i.on{width:28px;border-radius:99px;background:#14532F}
 .ob-next{width:100%;background:#14532F;color:#fff;border:0;border-radius:16px;padding:1rem;font-size:1.08rem;font-weight:900;box-shadow:0 8px 22px rgba(20,83,47,.3)}
 .ob-next:active{background:#1d6b3f}
-@media(prefers-reduced-motion:reduce){#zar3a-splash .sp-sprout,#zar3a-splash .sp-name,#zar3a-splash .sp-tag,#zar3a-splash .sp-dots i,.ob-ic,.ob-title,.ob-text{animation:none}}
+@media(prefers-reduced-motion:reduce){#zar3a-splash .sp-sprout path,#zar3a-splash .sp-sprout,#zar3a-splash .sp-name,#zar3a-splash .sp-tag,#zar3a-splash .sp-dots i,.ob-ic,.ob-title,.ob-text{animation:none}}
 /* v85: أول دخول — ترحيب، تنبيهات وري، شيت موقع، شيت إشعارات */
 #zar3a-onboard{background:radial-gradient(760px 520px at 50% 0%,rgba(217,162,40,.16),transparent 62%),#f5efe3}
 .ob-top{flex:0 0 auto;padding:calc(12px + env(safe-area-inset-top)) 18px 8px}
@@ -1806,7 +1813,7 @@ html[data-theme="dark"] .qrec-row.cur{background:#123122}
 <body>
 <!-- v44 سبلاش: أول حاجة تظهر كل مرة ثانية أو اتنين وبعدها تختفي لوحدها -->
 <div id="zar3a-splash" role="status" aria-label="زرعة">
-  <svg class="sp-sprout" viewBox="0 0 200 200" aria-hidden="true"><path d="M97 94 C60 94 32 70 30 28 C42 24 58 28 72 38 C90 51 97 70 97 94Z" fill="#14532F"/><path d="M103 92 C108 64 128 44 164 38 C164 70 140 92 103 92Z" fill="#14532F"/><path d="M87 84 h26 l-2.5 84 a10.5 10.5 0 0 1 -21 0 Z" fill="#14532F"/></svg>
+  <svg class="sp-sprout" viewBox="0 0 200 200" aria-hidden="true"><path class="sp-stem" d="M87 84 h26 l-2.5 84 a10.5 10.5 0 0 1 -21 0 Z" fill="#14532F"/><path class="sp-leaf-l" d="M97 94 C60 94 32 70 30 28 C42 24 58 28 72 38 C90 51 97 70 97 94Z" fill="#14532F"/><path class="sp-leaf-r" d="M103 92 C108 64 128 44 164 38 C164 70 140 92 103 92Z" fill="#14532F"/></svg>
   <div class="sp-name">زرعة</div>
   <div class="sp-tag">معاك من أول ورقة لحد الحصاد</div>
   <div class="sp-dots"><i></i><i></i><i></i></div>

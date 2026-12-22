@@ -8393,6 +8393,8 @@ for (const name of Object.keys(SECTIONS)) {
 
 // ---------- boot ----------
 (async () => {
+  // v118: صوت الماية يبدأ مع أول فريم من نمو الزرعة (نفس لحظة ظهور السبلاش)
+  if (!window.__zar3aSplashSkip) playSplashWaterSound();
   let __loggedIn = false;
   try { ME = (await api('/api/me')).user; __loggedIn = !!ME; enterApp();
     const q = new URLSearchParams(location.search);
