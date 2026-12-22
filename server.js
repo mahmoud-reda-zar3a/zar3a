@@ -41,8 +41,19 @@ async function neonQuery(query, params) {
 async function storeGet(k){ if(usePg){ const d=await neonQuery("SELECT v FROM zar3a_store WHERE k=$1",[k]); const r=d.rows&&d.rows[0]; return r? (typeof r.v==='string'? JSON.parse(r.v): r.v): null; } return (db.mediaStore&&db.mediaStore[k])||null; }
 async function storeSet(k,v){ if(usePg){ await neonQuery("INSERT INTO zar3a_store(k,v) VALUES($1,$2::jsonb) ON CONFLICT(k) DO UPDATE SET v=EXCLUDED.v",[k,JSON.stringify(v)]); } else { if(!db.mediaStore)db.mediaStore={}; db.mediaStore[k]=v; } }
 async function storeDel(k){ try{ if(usePg) await neonQuery("DELETE FROM zar3a_store WHERE k=$1",[k]); else if(db.mediaStore) delete db.mediaStore[k]; }catch(e){} }
+const parseStoreValue = v => typeof v === 'string' ? JSON.parse(v) : v;
+async function storeList(prefix){
+  if(usePg){
+    const esc = prefix.replace(/[\\%_]/g, c => '\\' + c);
+    const d = await neonQuery("SELECT k,v FROM zar3a_store WHERE k LIKE $1 ESCAPE '\\' ORDER BY k",[esc + '%']);
+    return (d.rows || []).map(r => ({ key:r.k, value:parseStoreValue(r.v) }));
+  }
+  return Object.entries(db.mediaStore || {}).filter(([k]) => k.startsWith(prefix)).sort(([a],[b])=>a<b?-1:1)
+    .map(([key,value]) => ({ key, value }));
+}
 
 let pendingSave = Promise.resolve();
+let lastSaveError = null;
 function save() {
   const snapshot = JSON.stringify(db);
   pendingSave = pendingSave.then(async () => {
@@ -55,9 +66,14 @@ function save() {
         fs.writeFileSync(DATA_FILE + '.tmp', snapshot);
         fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
       }
-    } catch (e) { console.error('save failed', e.message); }
+      lastSaveError = null;
+    } catch (e) { lastSaveError = e; console.error('save failed', e.message); }
   });
   return pendingSave;
+}
+async function saveCritical() {
+  await save();
+  if (lastSaveError) throw lastSaveError;
 }
 async function loadDb() {
   if (usePg) {
@@ -127,9 +143,11 @@ function sessionUser(req) {
   if (!p) return null;
   return db.users.find(u => u.id === p.uid) || null;
 }
-function setSession(res, user) {
+function setSession(res, user, req) {
   const token = sign({ uid: user.id, exp: Date.now() + 30 * 24 * 3600 * 1000 });
-  res.setHeader('Set-Cookie', 'zr3a=' + encodeURIComponent(token) + '; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax');
+  const secure = req && (req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted);
+  res.setHeader('Set-Cookie', 'zr3a=' + encodeURIComponent(token) +
+    '; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax' + (secure ? '; Secure' : ''));
 }
 const isOwner = u => db.users.length && db.users[0].id === u.id;
 // مؤسس التطبيق: محمود رضا (@mahmoudreda1)، ولو الحساب مش موجود يبقى أول مستخدم
@@ -580,10 +598,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '71' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '72' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '71' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '72' });
     res.end(data);
   });
 }
@@ -2167,9 +2185,45 @@ async function api(req, res, url) {
   const deletedChatAt = peerId => (me && me.deletedChats && Number(me.deletedChats[peerId])) || 0;
   const chatVisibleToMe = m => m.at > deletedChatAt(m.from === me.id ? m.to : m.from) &&
     !(m.deletedFor || []).includes(me.id);
+  // v72: chat/call records also live in separate store rows. The main DB is a
+  // whole-JSON snapshot and serverless instances can overwrite each other;
+  // these rows survive that race and are merged back on read.
+  const pairKey72 = (a,b) => [a,b].sort().join(':');
+  const clone72 = v => JSON.parse(JSON.stringify(v));
+  const persistChatMsg72 = async msg => {
+    const rec = clone72(msg);
+    await Promise.all([
+      storeSet('chatmsg:' + msg.id, rec),
+      storeSet('chatpair:' + pairKey72(msg.from,msg.to) + ':' + msg.id, rec),
+      storeSet('chatuser:' + msg.from + ':' + msg.id, rec),
+      storeSet('chatuser:' + msg.to + ':' + msg.id, rec)
+    ]);
+  };
+  const mergeMsgs72 = lists => {
+    const byId = new Map();
+    for (const list of lists) for (const m of (list || [])) {
+      if (!m || !m.id) continue;
+      const old = byId.get(m.id);
+      // Prefer the copy carrying deletion/reaction state.
+      if (!old || m.deletedAll || (m.reactions || []).length >= (old.reactions || []).length) byId.set(m.id, m);
+    }
+    return [...byId.values()].sort((a,b) => a.at - b.at);
+  };
+  const loadChatPair72 = async otherId => {
+    const rows = await storeList('chatpair:' + pairKey72(me.id, otherId) + ':').catch(() => []);
+    return mergeMsgs72([db.chats.filter(m =>
+      (m.from === me.id && m.to === otherId) || (m.from === otherId && m.to === me.id)),
+      rows.map(r => r.value)]);
+  };
+  const loadChatUser72 = async () => {
+    const rows = await storeList('chatuser:' + me.id + ':').catch(() => []);
+    return mergeMsgs72([db.chats.filter(m => m.from === me.id || m.to === me.id), rows.map(r => r.value)]);
+  };
+  const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
+    await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 71 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 71, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 72 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 72, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2185,7 +2239,7 @@ async function api(req, res, url) {
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => u.mobile === mobile)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
     const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
-    db.users.push(user); save(); setSession(res, user);
+    db.users.push(user); save(); setSession(res, user, req);
     return sendJson(res, 201, { user: pubUser(user) });
   }
   if (p === '/api/login' && method === 'POST') {
@@ -2194,7 +2248,7 @@ async function api(req, res, url) {
     const user = db.users.find(u => u.username === idf || u.mobile === idf);
     if (!user || !verifyPw(String(b.password || ''), user.pw))
       return sendJson(res, 401, { error: 'اليوزر/الموبايل أو كلمة السر غلط' });
-    user.lastActive = Date.now(); save(); setSession(res, user);
+    user.lastActive = Date.now(); save(); setSession(res, user, req);
     return sendJson(res, 200, { user: pubUser(user) });
   }
   if (p === '/api/logout' && method === 'POST') {
@@ -2369,7 +2423,7 @@ async function api(req, res, url) {
     if (!verifyPw(code, user.recoveryHash)) { user.recoveryTries = (user.recoveryTries || 0) + 1; save(); return sendJson(res, 401, { error: 'كود الاستعادة غلط' }); }
     const np = String(b.newPassword || '');
     if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
-    user.pw = hashPw(np); user.recoveryHash = null; user.recoveryTries = 0; save(); setSession(res, user);
+    user.pw = hashPw(np); user.recoveryHash = null; user.recoveryTries = 0; save(); setSession(res, user, req);
     return sendJson(res, 200, { user: pubUser(user) });
   }
 
@@ -2779,12 +2833,13 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const txt = String(m.text || '').trim();
       return (att && txt) ? att + ' — ' + txt.slice(0, 80) : (att || txt.slice(0, 100));
     };
+    const allMsgs72 = await loadChatUser72();
     const conversations = [];
     for (const f of db.friends) {
       if (f.status !== 'accepted' || (f.a !== me.id && f.b !== me.id)) continue;
       const peer = db.users.find(u => u.id === (f.a === me.id ? f.b : f.a));
       if (!peer) continue;
-      const msgs = db.chats.filter(m =>
+      const msgs = allMsgs72.filter(m =>
         ((m.from === me.id && m.to === peer.id) || (m.from === peer.id && m.to === me.id)) &&
         chatVisibleToMe(m));
       if (deletedChatAt(peer.id) && !msgs.length) continue; // محادثة محذوفة عندي ولسه مفيش رسالة جديدة ترجّعها
@@ -2817,8 +2872,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   const ATT_LABEL = { image: 'الصورة', audio: 'الفويس', video: 'الفيديو', file: 'المرفق' };
   const ATT_MIME = {
     image: /^image\/(jpeg|jpg|png|webp|gif|heic|heif|bmp)$/,
-    audio: /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|x-m4a|aac|3gpp)$/,
-    video: /^video\/(mp4|webm|quicktime|3gpp|x-m4v|mpeg|x-matroska)$/
+    audio: /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|x-m4a|aac|3gpp|amr|mp3|m4a)$/,
+    video: /^video\/(mp4|webm|quicktime|3gpp|x-m4v|mpeg|x-matroska|mov)$/
   };
 
   const FILE_MIME_BY_EXT = { pdf:'application/pdf', doc:'application/msword',
@@ -2833,41 +2888,87 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   const cleanFileName = raw => String(raw || '').split(/[\\/]/).pop()
     .replace(/[\x00-\x1f\x7f\/:*?"<>|]/g, '').replace(/^\.+/, '').trim().slice(0, 120);
   const fileExt = name => { const m = /\.([a-z0-9]{1,10})$/i.exec(name || ''); return m ? m[1].toLowerCase() : ''; };
-  // validate {kind,dataUrl} -> {attachment} or {error:[code,msg]}
+  const normalizeMime72 = mime => ({
+    'image/jpg':'image/jpeg', 'audio/x-m4a':'audio/mp4', 'audio/m4a':'audio/mp4',
+    'audio/mp3':'audio/mpeg', 'audio/x-wav':'audio/wav', 'video/x-m4v':'video/mp4',
+    'video/mov':'video/quicktime'
+  }[String(mime || '').toLowerCase()] || String(mime || '').toLowerCase());
+  const badFileMagic72 = (ext, headBuf) => {
+    const starts = (...bs) => bs.every((x, i) => headBuf[i] === x);
+    return (ext === 'pdf' && !headBuf.toString('latin1').startsWith('%PDF-')) ||
+      (['docx','xlsx','pptx','odt','ods','odp','zip'].includes(ext) && !starts(0x50, 0x4b)) ||
+      (['doc','xls','ppt'].includes(ext) && !starts(0xd0, 0xcf, 0x11, 0xe0)) ||
+      (ext === 'rar' && !headBuf.toString('latin1').startsWith('Rar!')) ||
+      (ext === '7z' && !starts(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c)) ||
+      (ext === 'gz' && !starts(0x1f, 0x8b)) ||
+      (['txt','csv','md'].includes(ext) && headBuf.includes(0));
+  };
+  // validate {kind,dataUrl|uploadId}. Chunked media stays chunked (v72):
+  // assembling one giant dataUrl/JSONB row was timing out and failing to load.
   const validateAttachment = async att => {
     if (!att || typeof att !== 'object') return {};
     const kind = String(att.kind || '');
     if (!ATT_LIMITS[kind]) return { error: [400, 'نوع المرفق مش مدعوم، ابعت صورة أو فيديو أو فويس أو أي ملف'] };
+    const cleanName = cleanFileName(att.name);
+    const ext = fileExt(cleanName);
+    if (kind === 'file' && FILE_BLOCKED_EXT.has(ext))
+      return { error: [400, 'نوع الملف ده مش آمن ومش مسموح يتبعت في الشات'] };
     let dataUrl = String(att.dataUrl || '');
-    if (!dataUrl && att.uploadId) { // chunked upload: assemble pieces (stored separately from main DB)
-      let up = db.chatUploads.find(x => x.id === String(att.uploadId) && x.owner === me.id);
-      if (!up) { // v62: final POST may land on another serverless instance with a stale in-memory DB
-        const meta = await storeGet('upmeta:' + String(att.uploadId)).catch(() => null);
-        if (meta && meta.owner === me.id) up = { id: String(att.uploadId), owner: me.id, kind: meta.kind,
-          total: meta.total, chunks: new Array(meta.total).fill(true), at: meta.at || Date.now() };
-      }
-      if (!up || up.kind !== kind) return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
-      if (up.chunks.some(c => !c) || up.chunks.length !== up.total)
+    if (!dataUrl && att.uploadId) {
+      const uploadId = String(att.uploadId);
+      if (!/^[a-zA-Z0-9_-]{8,100}$/.test(uploadId))
         return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
-      const parts = [];
-      for (let i = 0; i < up.total; i++) {
-        const c = typeof up.chunks[i] === 'string' ? up.chunks[i] : await storeGet('up:' + up.id + ':' + i);
-        if (typeof c !== 'string') return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
-        parts.push(c);
+      const meta = await storeGet('upmeta:' + uploadId).catch(() => null);
+      const up = db.chatUploads.find(x => x.id === uploadId && x.owner === me.id);
+      if (!meta || meta.owner !== me.id || meta.kind !== kind || (up && up.kind !== kind))
+        return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
+      const total = Math.floor(Number(meta.total));
+      const received = Array.isArray(meta.received) ? meta.received : [];
+      // Older clients did not record received[]; verify those chunks directly.
+      if (!(total >= 1 && total <= 2000) || (received.length && new Set(received).size !== total))
+        return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
+      const first = await storeGet('up:' + uploadId + ':0').catch(() => null);
+      if (typeof first !== 'string') return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
+      if (!received.length) {
+        for (let i = 1; i < total; i += 10) {
+          const batch = await Promise.all(Array.from({length:Math.min(10,total-i)},(_,j) =>
+            storeGet('up:' + uploadId + ':' + (i+j)).catch(() => null)));
+          if (batch.some(c => typeof c !== 'string'))
+            return { error: [400, 'الرفع ما كملش، جرّب تبعت الملف تاني'] };
+        }
       }
-      dataUrl = parts.join('');
-      db.chatUploads = db.chatUploads.filter(x => x !== up);
-      for (let i = 0; i < up.total; i++) await storeDel('up:' + up.id + ':' + i);
-      await storeDel('upmeta:' + up.id);
+      const comma = first.indexOf(',');
+      const hm = comma > 0 ? /^data:([^;,]+)(?:;[^,]*)?;base64$/.exec(first.slice(0, comma)) : null;
+      const firstB64 = comma > 0 ? first.slice(comma + 1).replace(/\s/g, '') : '';
+      if (!hm || (kind !== 'file' && !ATT_MIME[kind].test(hm[1].toLowerCase())) ||
+          !/^[A-Za-z0-9+/=]+$/.test(firstB64.slice(0, 4096)))
+        return { error: [400, 'صيغة ' + ATT_LABEL[kind] + ' مش مدعومة، جرّب ملف تاني'] };
+      let bytes = Math.floor(Number(att.size || meta.size || 0));
+      if (!bytes && meta.chars) {
+        const last = total > 1 ? await storeGet('up:' + uploadId + ':' + (total - 1)).catch(() => '') : first;
+        const lastB64 = total > 1 ? String(last || '').replace(/\s/g, '') : firstB64;
+        const pad = lastB64.endsWith('==') ? 2 : lastB64.endsWith('=') ? 1 : 0;
+        bytes = Math.floor((meta.chars - (comma + 1)) * 3 / 4) - pad;
+      }
+      if (bytes > ATT_MAX)
+        return { error: [413, ATT_LABEL[kind] + ' أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده'] };
+      if (bytes < (kind === 'file' ? 1 : 100)) return { error: [400, 'الملف ناقص أو فاضي، جرّب تاني'] };
+      let mime = normalizeMime72(hm[1]);
+      if (kind === 'file') {
+        mime = FILE_MIME_BY_EXT[ext] || 'application/octet-stream';
+        if (badFileMagic72(ext, Buffer.from(firstB64.slice(0, 64), 'base64')))
+          return { error: [400, 'الملف مش سليم أو امتداده مش مطابق لمحتواه، جرّب ملف تاني'] };
+      }
+      // Mark committed so stale-upload pruning never deletes live media.
+      await storeSet('upmeta:' + uploadId, { ...meta, committed:true, committedAt:Date.now(), size:bytes, mime });
+      return { attachment: { kind, mime, name: cleanName || ('zar3a-file' + (ext ? '.' + ext : '')),
+        size: bytes, chunked:true, uploadId, chunks:total,
+        rawChunkBytes: Math.floor(Number(meta.rawChunkBytes || att.rawChunkBytes || 675000)) } };
     }
     const comma = dataUrl.indexOf(',');
     const head = comma > 0 ? dataUrl.slice(0, comma) : '';
     const hm = /^data:([^;,]+)(?:;[^,]*)?;base64$/.exec(head);
     const b64 = comma > 0 ? dataUrl.slice(comma + 1).replace(/\s/g, '') : '';
-    const cleanName = cleanFileName(att.name);
-    const ext = fileExt(cleanName);
-    if (kind === 'file' && FILE_BLOCKED_EXT.has(ext))
-      return { error: [400, 'نوع الملف ده مش آمن ومش مسموح يتبعت في الشات'] };
     if (!hm || (kind !== 'file' && !ATT_MIME[kind].test(hm[1].toLowerCase())) || !b64 || !/^[A-Za-z0-9+/=]+$/.test(b64.slice(0, 4096)))
       return { error: [400, 'صيغة ' + ATT_LABEL[kind] + ' مش مدعومة، جرّب ملف تاني'] };
     const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
@@ -2875,20 +2976,11 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (bytes > ATT_MAX)
       return { error: [413, ATT_LABEL[kind] + ' أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده'] };
     if (bytes < (kind === 'file' ? 1 : 100)) return { error: [400, 'الملف ناقص أو فاضي، جرّب تاني'] };
-    let mime = hm[1].toLowerCase();
+    let mime = normalizeMime72(hm[1]);
     if (kind === 'file') {
-      // ما نثقش في MIME جاي من العميل: النوع من الامتداد، والتنزيل دايمًا attachment
       mime = FILE_MIME_BY_EXT[ext] || 'application/octet-stream';
-      const headBuf = Buffer.from(b64.slice(0, 64), 'base64');
-      const starts = (...bs) => bs.every((x, i) => headBuf[i] === x);
-      const badMagic = (ext === 'pdf' && !headBuf.toString('latin1').startsWith('%PDF-')) ||
-        (['docx','xlsx','pptx','odt','ods','odp','zip'].includes(ext) && !starts(0x50, 0x4b)) ||
-        (['doc','xls','ppt'].includes(ext) && !starts(0xd0, 0xcf, 0x11, 0xe0)) ||
-        (ext === 'rar' && !headBuf.toString('latin1').startsWith('Rar!')) ||
-        (ext === '7z' && !starts(0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c)) ||
-        (ext === 'gz' && !starts(0x1f, 0x8b)) ||
-        (['txt','csv','md'].includes(ext) && headBuf.includes(0));
-      if (badMagic) return { error: [400, 'الملف مش سليم أو امتداده مش مطابق لمحتواه، جرّب ملف تاني'] };
+      if (badFileMagic72(ext, Buffer.from(b64.slice(0, 64), 'base64')))
+        return { error: [400, 'الملف مش سليم أو امتداده مش مطابق لمحتواه، جرّب ملف تاني'] };
     }
     return { attachment: { kind, mime, dataUrl: 'data:' + mime + ';base64,' + b64,
       name: cleanName || ('zar3a-file' + (ext ? '.' + ext : '')), size: bytes } };
@@ -2901,7 +2993,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id),
         replyTo: m.replyTo || null, forwarded: !!m.forwarded, location: m.location || null };
 
-  // chunked attachment upload: client splits dataUrl into <1MB pieces
+  // Chunked attachment upload (v72): stable client uploadId makes every
+  // retry idempotent; chunks + meta live outside the whole-DB snapshot.
   if (p === '/api/chat/upload-chunk' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
@@ -2909,63 +3002,114 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!ATT_LIMITS[kind]) return sendJson(res, 400, { error: 'نوع المرفق مش مدعوم' });
     const total = Math.floor(Number(b.total)), index = Math.floor(Number(b.index));
     const chunk = String(b.chunk || '');
-    if (!(total >= 1 && total <= 800) || !(index >= 0 && index < total) || !chunk || chunk.length > 1.2e6)
+    const size = Math.floor(Number(b.size || 0));
+    const rawChunkBytes = Math.floor(Number(b.rawChunkBytes || 300000));
+    if (!(total >= 1 && total <= 2000) || !(index >= 0 && index < total) || !chunk || chunk.length > 1.2e6 ||
+        !(rawChunkBytes >= 30000 && rawChunkBytes <= 900000) || (size && (size < 1 || size > ATT_MAX)))
       return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
-    db.chatUploads = db.chatUploads.filter(x => Date.now() - x.at < 3600e3); // prune stale
-    let up = b.uploadId ? db.chatUploads.find(x => x.id === String(b.uploadId) && x.owner === me.id) : null;
-    if (!up) { up = { id: uid(), owner: me.id, kind, total, chunks: new Array(total).fill(null), at: Date.now() };
-      db.chatUploads.push(up); }
-    if (up.kind !== kind || up.total !== total) return sendJson(res, 400, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
-    up.chars = (up.chars || 0) + chunk.length - (typeof up.chunks[index] === 'string' ? up.chunks[index].length : 0);
-    if (up.chars > 670e6) return sendJson(res, 413, { error: 'الملف أكبر من حد الأمان ٥٠٠ ميجا' });
-    if (usePg) { await storeSet('up:' + up.id + ':' + index, chunk); up.chunks[index] = true; }
-    else up.chunks[index] = chunk;
-    up.at = Date.now();
-    await storeSet('upmeta:' + up.id, { owner: me.id, kind, total, at: up.at });
-    await save();
-    return sendJson(res, 200, { uploadId: up.id, received: up.chunks.filter(Boolean).length, total });
+    if (index === 0 && !/^data:[^;,]+(?:;[^,]*)?;base64,/.test(chunk))
+      return sendJson(res, 400, { error: 'صيغة الملف مش مدعومة، جرّب ملف تاني' });
+    if (index > 0 && !/^[A-Za-z0-9+/=]+$/.test(chunk))
+      return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
+    const suppliedId = String(b.uploadId || '');
+    if (suppliedId && !/^[a-zA-Z0-9_-]{8,100}$/.test(suppliedId))
+      return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
+    const uploadId = suppliedId || uid();
+    const oldMeta = await storeGet('upmeta:' + uploadId).catch(() => null);
+    if (oldMeta && (oldMeta.owner !== me.id || oldMeta.kind !== kind || oldMeta.total !== total))
+      return sendJson(res, 409, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
+    await storeSet('up:' + uploadId + ':' + index, chunk);
+    const received = [...new Set([...(oldMeta && Array.isArray(oldMeta.received) ? oldMeta.received : []), index])].sort((a,b)=>a-b);
+    const lengths = { ...(oldMeta && oldMeta.lengths || {}), [index]: chunk.length };
+    const chars = Object.values(lengths).reduce((n,x)=>n+Number(x||0),0);
+    if (chars > 670e6) return sendJson(res, 413, { error: 'الملف أكبر من حد الأمان ٥٠٠ ميجا' });
+    const meta = { owner:me.id, kind, total, at:Date.now(), size:size || (oldMeta && oldMeta.size) || 0,
+      mime:normalizeMime72(b.mime || (oldMeta && oldMeta.mime) || ''), name:cleanFileName(b.name || (oldMeta && oldMeta.name) || ''),
+      rawChunkBytes, received, lengths, chars, committed:!!(oldMeta && oldMeta.committed) };
+    await storeSet('upmeta:' + uploadId, meta);
+    // Mirror only lightweight state in main DB; never the chunk bodies.
+    let up = db.chatUploads.find(x => x.id === uploadId);
+    if (!up) { up = { id:uploadId, owner:me.id, kind, total, chunks:new Array(total).fill(null), at:Date.now() }; db.chatUploads.push(up); }
+    up.chunks[index] = true; up.at = Date.now();
+    db.chatUploads = db.chatUploads.filter(x => x.id === uploadId || Date.now() - x.at < 3600e3);
+    await saveCritical().catch(() => {}); // separate rows above are authoritative
+    return sendJson(res, 200, { uploadId, received:received.length, total });
   }
 
-  // بث مرفق الشات (صورة/فيديو/فويس) للمشاركين بس، مع Range للفيديو
-  const mediaMatch = /^\/api\/chat\/media\/([a-z0-9]+)$/.exec(p);
-  if (mediaMatch && method === 'GET') {
+  // بث مرفق الشات للمشاركين بس، مع Range للفويس/الفيديو ومن غير تحميله كله في الذاكرة
+  const mediaMatch = /^\/api\/chat\/media\/([a-z0-9_-]+)$/.exec(p);
+  if (mediaMatch && (method === 'GET' || method === 'HEAD')) {
     if (needAuth()) return;
-    const msg = db.chats.find(m => m.id === mediaMatch[1] && (m.from === me.id || m.to === me.id));
-    if (!msg || !msg.attachment || msg.deletedAll || !chatVisibleToMe(msg)) { res.writeHead(404); return res.end(); }
-    const dataUrl = msg.attachment.dataUrl || await storeGet('media:' + msg.id);
-    if (!dataUrl) { res.writeHead(404); return res.end(); }
-    const comma = dataUrl.indexOf(',');
-    const mime = (msg.attachment.mime || (/^data:([^;,]+)/.exec(dataUrl.slice(0, comma)) || [])[1] || 'application/octet-stream');
-    const buf = Buffer.from(dataUrl.slice(comma + 1), 'base64');
-    // ⬇️ حفظ المرفق: ?download=1 يرجّعه attachment باسم ملف سليم (وفي الـAPK بيتلقط بـDownloadManager)
+    const found = await findChatMsg72(mediaMatch[1]);
+    const msg = found && (found.from === me.id || found.to === me.id) ? found : null;
+    if (!msg || !msg.attachment || msg.deletedAll || !chatVisibleToMe(msg)) {
+      res.writeHead(404, { 'Cache-Control':'private, no-store' }); return res.end();
+    }
+    const att = msg.attachment;
+    const mime = normalizeMime72(att.mime || 'application/octet-stream');
     const extByMime = { 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/heif':'heif','image/bmp':'bmp',
-      'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','video/3gpp':'3gp','video/x-m4v':'m4v','video/mpeg':'mpeg','video/x-matroska':'mkv',
-      'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/x-m4a':'m4a','audio/aac':'aac','audio/3gpp':'3gp',
+      'video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','video/3gpp':'3gp','video/mpeg':'mpeg','video/x-matroska':'mkv',
+      'audio/webm':'webm','audio/ogg':'ogg','audio/mp4':'m4a','audio/mpeg':'mp3','audio/wav':'wav','audio/aac':'aac','audio/3gpp':'3gp','audio/amr':'amr',
       'application/pdf':'pdf','application/msword':'doc','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.ms-excel':'xls','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'xlsx','text/plain':'txt','text/csv':'csv','application/zip':'zip','application/vnd.rar':'rar','application/x-7z-compressed':'7z','application/gzip':'gz' };
-    let fname = String(msg.attachment.name || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim().slice(0, 100);
+    let fname = String(att.name || '').replace(/[\\/:*?"<>|\r\n]/g, '').trim().slice(0, 100);
     const ext = extByMime[mime] || 'bin';
-    if (!fname) fname = 'zar3a-' + msg.attachment.kind + '-' + msg.id + '.' + ext;
+    if (!fname) fname = 'zar3a-' + att.kind + '-' + msg.id + '.' + ext;
     else if (!/\.[a-z0-9]{1,10}$/i.test(fname)) fname += '.' + ext;
-    const disposition = (url.searchParams.get('download') === '1' || msg.attachment.kind === 'file' ? 'attachment' : 'inline') +
-      "; filename*=UTF-8''" + encodeURIComponent(fname);
-    if (url.searchParams.get('download') === '1' || msg.attachment.kind === 'file') {
-      res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
-        'Content-Disposition': disposition, 'Cache-Control': 'private, no-store' });
-      return res.end(buf);
-    }
+    const download = url.searchParams.get('download') === '1' || att.kind === 'file';
+    const disposition = (download ? 'attachment' : 'inline') + "; filename*=UTF-8''" + encodeURIComponent(fname);
+    const totalBytes = Math.floor(Number(att.size || 0));
+    let start = 0, end = totalBytes - 1, partial = false;
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
-    if (range && (range[1] || range[2])) {
-      let start = range[1] ? parseInt(range[1], 10) : 0;
-      let end = range[2] ? parseInt(range[2], 10) : buf.length - 1;
-      if (!range[1]) { start = Math.max(0, buf.length - parseInt(range[2], 10)); end = buf.length - 1; }
-      end = Math.min(end, buf.length - 1);
-      if (start > end || start >= buf.length) { res.writeHead(416, { 'Content-Range': 'bytes */' + buf.length }); return res.end(); }
-      res.writeHead(206, { 'Content-Type': mime, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes',
-        'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.length, 'Content-Disposition': disposition, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' });
-      return res.end(buf.subarray(start, end + 1));
+    if (!download && range && (range[1] || range[2]) && totalBytes > 0) {
+      partial = true;
+      if (!range[1]) { start = Math.max(0, totalBytes - parseInt(range[2], 10)); end = totalBytes - 1; }
+      else { start = parseInt(range[1], 10); end = range[2] ? parseInt(range[2], 10) : totalBytes - 1; }
+      end = Math.min(end, totalBytes - 1);
+      if (start > end || start >= totalBytes) {
+        res.writeHead(416, { 'Content-Range':'bytes */' + totalBytes, 'Cache-Control':'private, no-store' }); return res.end();
+      }
     }
-    res.writeHead(200, { 'Content-Type': mime, 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Content-Disposition': disposition, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' });
-    return res.end(buf);
+    const headers = { 'Content-Type':mime, 'Accept-Ranges':'bytes', 'Content-Disposition':disposition,
+      'X-Content-Type-Options':'nosniff', 'Cache-Control':download ? 'private, no-store' : 'private, max-age=86400',
+      'ETag':'"zar3a-' + msg.id + '-' + totalBytes + '"' };
+    if (totalBytes > 0) headers['Content-Length'] = end - start + 1;
+    if (partial) headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + totalBytes;
+    if (att.chunked && att.uploadId) {
+      const chunks = Math.floor(Number(att.chunks || 0));
+      const raw = Math.floor(Number(att.rawChunkBytes || 675000));
+      if (!chunks || !raw || !totalBytes) { res.writeHead(404, { 'Cache-Control':'private, no-store' }); return res.end(); }
+      const firstIdx = Math.floor(start / raw), lastIdx = Math.floor(end / raw);
+      const decodeChunk = async i => {
+        const c = await storeGet('up:' + att.uploadId + ':' + i).catch(() => null);
+        if (typeof c !== 'string') return null;
+        const b64 = i === 0 ? c.slice(c.indexOf(',') + 1) : c;
+        return Buffer.from(b64.replace(/\s/g,''), 'base64');
+      };
+      const firstBuf = await decodeChunk(firstIdx);
+      if (!firstBuf) { res.writeHead(404, { 'Cache-Control':'private, no-store' }); return res.end(); }
+      res.writeHead(partial ? 206 : 200, headers);
+      if (method === 'HEAD') return res.end();
+      for (let i = firstIdx; i <= lastIdx; i++) {
+        const buf = i === firstIdx ? firstBuf : await decodeChunk(i);
+        if (!buf) { res.destroy(); return; }
+        const chunkStart = i * raw;
+        const from = Math.max(0, start - chunkStart);
+        const to = Math.min(buf.length, end - chunkStart + 1);
+        if (to > from && !res.write(buf.subarray(from, to))) {
+          await new Promise(resolve => res.once('drain', resolve));
+        }
+      }
+      return res.end();
+    }
+    const dataUrl = att.dataUrl || await storeGet('media:' + msg.id).catch(() => null);
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      res.writeHead(404, { 'Cache-Control':'private, no-store' }); return res.end();
+    }
+    const buf = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+    if (!headers['Content-Length']) headers['Content-Length'] = buf.length;
+    res.writeHead(partial ? 206 : 200, headers);
+    if (method === 'HEAD') return res.end();
+    return res.end(buf.subarray(start, Math.min(buf.length, end + 1)));
   }
 
   // ❤️ love reaction toggle on a chat message
@@ -2974,14 +3118,15 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const b = await readBody(req);
     const { other, error } = friendOther(b.username);
     if (error) return sendJson(res, error[0], { error: error[1] });
-    const msg = db.chats.find(m => m.id === String(b.msgId || '') &&
-      ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)));
+    const pairMsgs = await loadChatPair72(other.id);
+    const msg = pairMsgs.find(m => m.id === String(b.msgId || ''));
     if (!msg || msg.deletedAll || !chatVisibleToMe(msg))
       return sendJson(res, 404, { error: 'الرسالة مش موجودة أو اتحذفت' });
     if (!Array.isArray(msg.reactions)) msg.reactions = [];
     const i = msg.reactions.indexOf(me.id);
     if (i >= 0) msg.reactions.splice(i, 1); else msg.reactions.push(me.id);
-    save();
+    const mainMsg = db.chats.find(m => m.id === msg.id); if (mainMsg) mainMsg.reactions = [...msg.reactions];
+    await persistChatMsg72(msg); save();
     return sendJson(res, 200, { ok: true, loveCount: msg.reactions.length, lovedByMe: i < 0 });
   }
 
@@ -2993,20 +3138,20 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (src.error) return sendJson(res, src.error[0], { error: src.error[1] });
     const dst = friendOther(b.toUsername);
     if (dst.error) return sendJson(res, dst.error[0], { error: dst.error[1] });
-    const orig = db.chats.find(m => m.id === String(b.msgId || '') &&
-      ((m.from === me.id && m.to === src.other.id) || (m.from === src.other.id && m.to === me.id)));
+    const orig = (await loadChatPair72(src.other.id)).find(m => m.id === String(b.msgId || ''));
     if (!orig || orig.deletedAll || !chatVisibleToMe(orig))
       return sendJson(res, 404, { error: 'الرسالة مش موجودة أو اتحذفت' });
     const msg = { id: uid(), from: me.id, to: dst.other.id, text: orig.text || '',
       attachment: orig.attachment ? { ...orig.attachment } : null,
       reactions: [], seenAt: null, deliveredAt: null, deletedFor: [], deletedAll: false, forwarded: true, location: orig.location || null, at: Date.now() };
-    if (orig.attachment) {
+    if (orig.attachment && !orig.attachment.chunked) {
       const dataUrl = orig.attachment.dataUrl || await storeGet('media:' + orig.id);
       if (!dataUrl) return sendJson(res, 404, { error: 'المرفق مش موجود' });
       await storeSet('media:' + msg.id, dataUrl);
       delete msg.attachment.dataUrl;
-    }
+    } else if (msg.attachment) delete msg.attachment.dataUrl;
     db.chats.push(msg);
+    await persistChatMsg72(msg);
     await pushNew([notify(dst.other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
       (msg.text || (msg.attachment ? '📎 ' + (msg.attachment.name || 'ملف') : 'رسالة موجّهة')).slice(0, 120), 'friends')]);
     save();
@@ -3019,8 +3164,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const b = await readBody(req);
     const { other, error } = friendOther(b.username);
     if (error) return sendJson(res, error[0], { error: error[1] });
-    const msg = db.chats.find(m => m.id === String(b.msgId || '') &&
-      ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)));
+    const msg = (await loadChatPair72(other.id)).find(m => m.id === String(b.msgId || ''));
     if (!msg) return sendJson(res, 404, { error: 'الرسالة مش موجودة' });
     if (!Array.isArray(msg.deletedFor)) msg.deletedFor = [];
     if (b.mode === 'everyone') {
@@ -3029,7 +3173,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     } else if (b.mode === 'me') {
       if (!msg.deletedFor.includes(me.id)) msg.deletedFor.push(me.id);
     } else return sendJson(res, 400, { error: 'اختار حذف لديّ أو لدى الجميع' });
-    save();
+    const mainDel = db.chats.find(m => m.id === msg.id);
+    if (mainDel && mainDel !== msg) Object.assign(mainDel, clone72(msg));
+    await persistChatMsg72(msg); save();
     return sendJson(res, 200, { ok: true, mode: b.mode });
   }
 
@@ -3045,17 +3191,89 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     return sendJson(res, 200, { ok: true, deletedAt: me.deletedChats[other.id] });
   }
 
-  // ----- live voice/video calls (WebRTC signaling via DB polling) -----
-  const pruneCalls = () => {
-    let changed = false;
-    for (const c of db.calls) {
-      if (c.status === 'ringing' && Date.now() - c.created > 60e3) { c.status = 'missed'; c.updatedAt = Date.now(); changed = true; }
-    }
-    const before = db.calls.length;
-    db.calls = db.calls.filter(c => Date.now() - c.updatedAt < 10 * 60e3);
-    if (db.calls.length !== before) changed = true;
-    if (changed) save();
+  // ----- live voice/video calls (WebRTC signaling; v72 separate rows) -----
+  const persistCall72 = async call => {
+    const rec = clone72({ ...call, signals: call.signals || [] });
+    await Promise.all([
+      storeSet('call:' + call.id, rec),
+      storeSet('calluser:' + call.from + ':' + call.id, rec),
+      storeSet('calluser:' + call.to + ':' + call.id, rec)
+    ]);
   };
+  const loadCalls72 = async () => {
+    const rows = await storeList('calluser:' + me.id + ':').catch(() => []);
+    const byId = new Map();
+    for (const c of [...db.calls.filter(c => c.from === me.id || c.to === me.id), ...rows.map(r => r.value)]) {
+      if (!c || !c.id) continue;
+      const old = byId.get(c.id);
+      if (!old || (c.updatedAt || 0) >= (old.updatedAt || 0)) byId.set(c.id, c);
+    }
+    const calls = [...byId.values()];
+    for (const c of calls) {
+      const sigRows = await storeList('callsig:' + c.id + ':').catch(() => []);
+      const sigById = new Map();
+      for (const sg of [...(c.signals || []), ...sigRows.map(r => r.value)]) {
+        if (sg && sg.id) sigById.set(sg.id, sg);
+      }
+      c.signals = [...sigById.values()].sort((a,b)=>a.at-b.at);
+      if (c.status === 'ringing' && Date.now() - c.created > 60e3) {
+        c.status = 'missed'; c.updatedAt = Date.now();
+        persistCall72(c).catch(() => {});
+      }
+    }
+    return calls.filter(c => ['ringing','active'].includes(c.status) || Date.now() - c.updatedAt < 10*60e3);
+  };
+  const findCall72 = async id => {
+    const local = db.calls.find(c => c.id === id && (c.from === me.id || c.to === me.id));
+    const stored = await storeGet('call:' + id).catch(() => null);
+    const call = stored && (stored.from === me.id || stored.to === me.id) &&
+      (!local || (stored.updatedAt || 0) >= (local.updatedAt || 0)) ? stored : local;
+    if (call && !Array.isArray(call.signals)) call.signals = [];
+    return call || null;
+  };
+  // ICE config: authenticated endpoint, short-lived TURN credentials.
+  // Metered account (env) is preferred; Open Relay static-auth is the free
+  // fallback. The old shared openrelayproject username/password is retired.
+  if (p === '/api/call/ice' && method === 'GET') {
+    if (needAuth()) return;
+    const stun = [
+      { urls:'stun:stun.l.google.com:19302' },
+      { urls:'stun:stun1.l.google.com:19302' },
+      { urls:'stun:stun.cloudflare.com:3478' }
+    ];
+    let turn = null, source = 'stun-only';
+    const meteredDomain = String(process.env.METERED_DOMAIN || '').trim();
+    const meteredKey = String(process.env.METERED_API_KEY || '').trim();
+    if (meteredDomain && meteredKey && /^[a-z0-9.-]+$/i.test(meteredDomain)) {
+      try {
+        const r = await fetch('https://' + meteredDomain + '/api/v1/turn/credentials?apiKey=' +
+          encodeURIComponent(meteredKey), { signal: AbortSignal.timeout(5000) });
+        if (r.ok) {
+          const arr = await r.json();
+          if (Array.isArray(arr) && arr.length) { turn = arr; source = 'metered'; }
+        }
+      } catch(e) { console.error('metered ice', e.message); }
+    }
+    if (!turn && process.env.TURN_URLS && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+      turn = [{ urls:String(process.env.TURN_URLS).split(',').map(x=>x.trim()).filter(Boolean),
+        username:process.env.TURN_USERNAME, credential:process.env.TURN_CREDENTIAL }];
+      source = 'custom-turn';
+    }
+    if (!turn) {
+      const secret = String(process.env.OPENRELAY_STATIC_SECRET || 'openrelayprojectsecret');
+      const username = Math.floor(Date.now()/1000) + 6*3600 + ':zar3a';
+      const credential = crypto.createHmac('sha1', secret).update(username).digest('base64');
+      turn = [{ urls:[
+          'turn:staticauth.openrelay.metered.ca:80?transport=udp',
+          'turn:staticauth.openrelay.metered.ca:80?transport=tcp',
+          'turn:staticauth.openrelay.metered.ca:443?transport=tcp',
+          'turns:staticauth.openrelay.metered.ca:443?transport=tcp'
+        ], username, credential }];
+      source = 'openrelay-static-auth';
+    }
+    res.setHeader('Cache-Control', 'private, no-store');
+    return sendJson(res, 200, { iceServers:[...stun, ...turn], source, ttl:6*3600 });
+  }
   if (p === '/api/call/start' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
@@ -3063,60 +3281,72 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (error) return sendJson(res, error[0], { error: error[1] });
     if (!b.offer || typeof b.offer !== 'object' || !b.offer.sdp)
       return sendJson(res, 400, { error: 'المكالمة ما بدأتش، جرّب تاني' });
-    pruneCalls();
-    // one ringing/active call per pair: replace stale ringing from me
-    db.calls = db.calls.filter(c => !(c.from === me.id && c.to === other.id && c.status === 'ringing'));
-    const call = { id: uid(), from: me.id, to: other.id, video: !!b.video,
+    const suppliedId = String(b.clientCallId || '');
+    if (suppliedId && !/^[a-zA-Z0-9_-]{8,100}$/.test(suppliedId))
+      return sendJson(res, 400, { error: 'المكالمة ما بدأتش، جرّب تاني' });
+    if (suppliedId) {
+      const existing = await findCall72(suppliedId);
+      if (existing && existing.from === me.id && existing.to === other.id &&
+          ['ringing','active'].includes(existing.status))
+        return sendJson(res, 200, { callId: existing.id, duplicate:true });
+    }
+    const call = { id: suppliedId || uid(), from: me.id, to: other.id, video: !!b.video,
       offer: { type: 'offer', sdp: String(b.offer.sdp).slice(0, 60000) },
       status: 'ringing', created: Date.now(), updatedAt: Date.now(), signals: [] };
-    db.calls.push(call);
+    await persistCall72(call);
+    db.calls = db.calls.filter(c => c.id !== call.id);
+    db.calls.push(clone72(call));
     await pushNew([notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
       (call.video ? 'مكالمة فيديو' : 'مكالمة صوت') + ' من ' + me.name,
       'افتح زرعة وادخل الأصدقاء عشان ترد على المكالمة 📲', 'friends')]);
-    save();
+    await saveCritical().catch(() => {});
     return sendJson(res, 201, { callId: call.id });
   }
   if (p === '/api/call/signal' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
-    const call = db.calls.find(c => c.id === String(b.callId || '') && (c.from === me.id || c.to === me.id));
+    const call = await findCall72(String(b.callId || ''));
     if (!call) return sendJson(res, 404, { error: 'المكالمة مش موجودة أو خلصت' });
     const type = String(b.type || '');
-    if (!['answer', 'offer', 'ice', 'end', 'reject'].includes(type))
+    if (!['answer', 'offer', 'ice', 'end', 'reject', 'restart'].includes(type))
       return sendJson(res, 400, { error: 'إشارة مكالمة مش معروفة' });
-    if (type === 'answer') {
-      if (!b.data || !b.data.sdp) return sendJson(res, 400, { error: 'الرد على المكالمة مش سليم' });
-      call.status = 'active';
-    }
-    if (type === 'offer') { // ICE restart / renegotiation from either side
-      if (!b.data || !b.data.sdp) return sendJson(res, 400, { error: 'إشارة المكالمة مش سليمة' });
-      if (call.status === 'ringing') call.status = 'active';
-    }
+    if ((type === 'answer' || type === 'offer') && (!b.data || !b.data.sdp))
+      return sendJson(res, 400, { error: 'إشارة المكالمة مش سليمة' });
+    const suppliedSigId = String(b.signalId || '');
+    if (suppliedSigId && !/^[a-zA-Z0-9_-]{8,120}$/.test(suppliedSigId))
+      return sendJson(res, 400, { error: 'إشارة المكالمة مش سليمة' });
+    const sigId = suppliedSigId || uid();
+    const already = await storeGet('callsig:' + call.id + ':' + sigId).catch(() => null);
+    if (already) return sendJson(res, 200, { ok:true, status:call.status, duplicate:true });
+    if (type === 'answer' || type === 'offer') call.status = 'active';
     if (type === 'reject') call.status = 'rejected';
     if (type === 'end') call.status = 'ended';
-    const sig = { id: uid(), from: me.id, type,
+    const sig = { id: sigId, from: me.id, type,
       data: (type === 'answer' || type === 'offer') ? { type, sdp: String(b.data.sdp).slice(0, 60000) }
         : type === 'ice' ? (b.data && typeof b.data === 'object' ? b.data : null) : null,
       at: Date.now() };
-    call.signals.push(sig);
-    if (call.signals.length > 200) call.signals = call.signals.slice(-200);
-    call.updatedAt = Date.now(); save();
+    await storeSet('callsig:' + call.id + ':' + sig.id, sig);
+    call.signals = [...(call.signals || []), sig].slice(-300);
+    call.updatedAt = Date.now();
+    await persistCall72(call);
+    const mainCall = db.calls.find(c => c.id === call.id);
+    if (mainCall) Object.assign(mainCall, clone72(call)); else db.calls.push(clone72(call));
+    await saveCritical().catch(() => {});
     return sendJson(res, 200, { ok: true, status: call.status });
   }
   if (p === '/api/call/poll' && method === 'GET') {
     if (needAuth()) return;
-    pruneCalls();
     const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
-    const calls = db.calls
-      .filter(c => (c.from === me.id || c.to === me.id) &&
-        (['ringing', 'active'].includes(c.status) || c.updatedAt > since))
+    const allCalls = await loadCalls72();
+    const calls = allCalls
+      .filter(c => ['ringing', 'active'].includes(c.status) || c.updatedAt > since)
       .map(c => {
         const peer = db.users.find(u => u.id === (c.from === me.id ? c.to : c.from));
         return { id: c.id, incoming: c.to === me.id, video: c.video, status: c.status,
           peer: peer ? { username: peer.username, name: peer.name, ...publicIdentity(peer), photo: peer.photo || '' } : null,
           offer: (c.to === me.id && c.status === 'ringing') ? c.offer : null,
           created: c.created, updatedAt: c.updatedAt,
-          signals: c.signals.filter(sg => sg.from !== me.id && sg.at > since)
+          signals: (c.signals || []).filter(sg => sg.from !== me.id && sg.at > since)
             .map(sg => ({ id: sg.id, type: sg.type, data: sg.data, at: sg.at })) };
       });
     return sendJson(res, 200, { calls, serverTime: Date.now() });
@@ -3128,24 +3358,33 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const { other, error } = friendOther(chatMatch[1]);
     if (error) return sendJson(res, error[0], { error: error[1] });
     if (method === 'GET') {
-      let changed = false;
-      const msgs = db.chats.filter(m =>
-        ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)) &&
-        chatVisibleToMe(m))
-        .sort((a, b) => a.at - b.at);
+      const allPair = await loadChatPair72(other.id);
+      const msgs = allPair.filter(m => chatVisibleToMe(m));
+      const changedMsgs = [];
       for (const m of msgs) if (m.to === me.id && !m.deletedAll) {
-        if (!m.deliveredAt) { m.deliveredAt = Date.now(); changed = true; }
-        if (!m.seenAt) { m.seenAt = Date.now(); changed = true; }
+        if (!m.deliveredAt || !m.seenAt) {
+          m.deliveredAt = m.deliveredAt || Date.now();
+          m.seenAt = Date.now();
+          changedMsgs.push(m);
+        }
       }
-      if (changed) save();
+      if (changedMsgs.length) {
+        await Promise.all(changedMsgs.map(m => persistChatMsg72(m).catch(() => {})));
+        for (const m of changedMsgs) {
+          const mainMsg = db.chats.find(x => x.id === m.id);
+          if (mainMsg) { mainMsg.deliveredAt = m.deliveredAt; mainMsg.seenAt = m.seenAt; }
+        }
+        save();
+      }
       return sendJson(res, 200, { messages: msgs.map(pubMsg),
         peer: { online: !!(other.lastActive && Date.now() - other.lastActive < 120000), lastActive: other.lastActive || null } });
     }
     if (method === 'POST') {
       const b = await readBody(req);
       const clientId = String(b.clientId || '').slice(0, 80);
+      const pairBefore = await loadChatPair72(other.id);
       if (clientId) {
-        const existing = db.chats.find(m => m.clientId === clientId && m.from === me.id && m.to === other.id);
+        const existing = pairBefore.find(m => m.clientId === clientId && m.from === me.id && m.to === other.id);
         if (existing) return sendJson(res, 200, { ok: true, message: pubMsg(existing), duplicate: true });
       }
       const text = String(b.text || '').trim().slice(0, 2000);
@@ -3161,8 +3400,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       if (!text && !v.attachment && !location) return sendJson(res, 400, { error: 'اكتب رسالة أو ابعت صورة/فيديو/فويس/ملف' });
       let replyTo = null;
       if (b.replyToId) {
-        const orig = db.chats.find(m => m.id === String(b.replyToId) &&
-          ((m.from === me.id && m.to === other.id) || (m.from === other.id && m.to === me.id)) &&
+        const orig = pairBefore.find(m => m.id === String(b.replyToId) &&
           !m.deletedAll && chatVisibleToMe(m));
         if (orig) replyTo = { id: orig.id, mine: orig.from === me.id,
           author: orig.from === me.id ? me.name : other.name,
@@ -3171,15 +3409,22 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       }
       const msg = { id: uid(), clientId: clientId || null, from: me.id, to: other.id, text, replyTo,
         attachment: null, location, reactions: [], seenAt: null, deliveredAt: (other.lastActive && Date.now()-other.lastActive<120000)?Date.now():null, deletedFor: [], deletedAll: false, at: Date.now() };
-      if (v.attachment) { // الملف نفسه بره قاعدة البيانات الأساسية عشان ما يبطّأش كل حاجة
-        await storeSet('media:' + msg.id, v.attachment.dataUrl);
-        msg.attachment = { kind: v.attachment.kind, mime: v.attachment.mime, name: v.attachment.name, size: v.attachment.size };
+      if (v.attachment) {
+        if (v.attachment.chunked) {
+          msg.attachment = { kind:v.attachment.kind, mime:v.attachment.mime, name:v.attachment.name,
+            size:v.attachment.size, chunked:true, uploadId:v.attachment.uploadId,
+            chunks:v.attachment.chunks, rawChunkBytes:v.attachment.rawChunkBytes };
+        } else {
+          await storeSet('media:' + msg.id, v.attachment.dataUrl);
+          msg.attachment = { kind: v.attachment.kind, mime: v.attachment.mime, name: v.attachment.name, size: v.attachment.size };
+        }
       }
-      db.chats.push(msg);
+      await persistChatMsg72(msg);
+      db.chats.push(clone72(msg));
       const label = v.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس', file: '📎 ملف ' + (v.attachment.name || '') })[v.attachment.kind] : '';
       await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
         (label ? label + (text ? ' — ' : '') : '') + text.slice(0, 120) || label, 'friends')]);
-      await save();
+      await saveCritical().catch(() => {}); // separate chat rows are authoritative
       return sendJson(res, 201, { ok: true, message: pubMsg(msg) });
     }
   }
@@ -3492,17 +3737,34 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   return sendJson(res, 404, { error: 'مش موجود' });
 }
 
+let apiQueue72 = Promise.resolve();
 async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/')) {
-    try {
-      await init();
-      if (usePg) await loadDb(); // fresh copy: never overwrite newer profile/data from a stale instance
-      await api(req, res, url);
-      await pendingSave;     // flush writes before serverless freeze
-    } catch (e) {
-      console.error(e);
-      if (!res.headersSent) sendJson(res, 500, { error: 'حصلت مشكلة، جرّب تاني' });
+    const run = async () => {
+      try {
+        await init();
+        // Media streaming reads separate rows; reloading the whole DB here
+        // could replace in-flight state on this instance.
+        const isMedia = url.pathname.startsWith('/api/chat/media/');
+        if (usePg && (!isMedia || !db.users.length)) await loadDb();
+        await api(req, res, url);
+        await pendingSave;     // flush writes before serverless freeze
+      } catch (e) {
+        console.error(e);
+        if (!res.headersSent) sendJson(res, 500, { error: 'حصلت مشكلة، جرّب تاني' });
+      }
+    };
+    // Serialize ordinary API work per instance so concurrent polls/uploads/
+    // signals cannot reload the DB over each other. Long AI + media stream
+    // stay outside the queue; their durable rows are separate.
+    const longRunning = url.pathname.startsWith('/api/chat/media/') ||
+      url.pathname === '/api/houka' || url.pathname === '/api/diagnose';
+    if (longRunning) await run();
+    else {
+      const task = apiQueue72.then(run, run);
+      apiQueue72 = task.catch(() => {});
+      await task;
     }
   } else serveStatic(req, res, url.pathname);
 }
