@@ -37,7 +37,7 @@ button{font-family:inherit;cursor:pointer;min-height:44px}
 .hero{position:relative;overflow:hidden;background:linear-gradient(160deg,var(--green) 0%,#0d3d21 70%);color:#f7f3ea}
 .hero::after{content:"";position:absolute;inset:auto -120px -220px auto;width:520px;height:520px;border-radius:50%;
   background:radial-gradient(circle,rgba(217,162,40,.35),transparent 65%);pointer-events:none}
-.hero-in{position:relative;z-index:1;display:grid;grid-template-columns:1.15fr .85fr;gap:36px;align-items:center;padding:52px 0 64px}
+.hero-in{position:relative;z-index:1;display:grid;grid-template-columns:1.15fr .85fr;gap:36px;align-items:center;padding:52px 20px 64px}
 .brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}
 .logo{width:64px;height:64px;border-radius:18px;background:#f7f3ea;display:grid;place-items:center;flex:none;box-shadow:0 10px 24px rgba(0,0,0,.25)}
 .brand b{font-family:"Aref Ruqaa",serif;font-size:2rem;line-height:1.2;display:block}
@@ -163,6 +163,24 @@ details p{color:var(--muted);padding-bottom:16px}
 .hero-note a{color:var(--gold);font-weight:600}
 @media (prefers-color-scheme:dark){.cta .install-link{color:var(--gold)}}
 
+/* download meta line */
+.dl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:.92rem;color:rgba(247,243,234,.82)}
+.dl-meta .sep{opacity:.5}
+
+/* screenshots grid (real app screenshots; slots are equal size) */
+#shots{padding:56px 0}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px;margin-top:26px}
+.shot{margin:0;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:12px;box-shadow:var(--shadow)}
+.shot-frame{position:relative;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:linear-gradient(165deg,var(--green-soft),var(--cream));display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+.shot-frame img{width:100%;height:100%;object-fit:cover;display:block}
+.shot[data-pending] .shot-frame img{display:none}
+.shot[data-pending] .shot-frame::after{content:"لقطة من التطبيق";font-size:.82rem;color:var(--muted);text-align:center;padding:0 10px}
+.shot figcaption{display:block;padding:12px 4px 4px}
+.shot figcaption b{display:block;font-family:"Aref Ruqaa",serif;font-size:1.15rem;color:var(--green);line-height:1.6}
+.shot figcaption span{display:block;font-size:.92rem;color:var(--muted);line-height:1.65;margin-top:2px}
+@media (prefers-color-scheme:dark){.shot figcaption b{color:#cfe8d8}}
+@media (max-width:560px){.shots{grid-template-columns:repeat(2,1fr);gap:12px}.shot{padding:9px;border-radius:18px}.shot figcaption b{font-size:1.02rem}.shot figcaption span{font-size:.84rem}}
+
 /* install steps (direct APK) */
 .install-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:28px}
 .install-note{margin-top:18px;background:var(--gold-soft);border:1px solid var(--line);border-radius:18px;padding:18px 22px}
@@ -180,7 +198,7 @@ footer b{color:var(--ink)}
 .toast.show{opacity:1;transform:none}
 
 @media (max-width:860px){
-  .hero-in{grid-template-columns:1fr;padding:40px 0 56px}
+  .hero-in{grid-template-columns:1fr;padding:40px 20px 56px}
   .phone{transform:none}
   .stats{grid-template-columns:repeat(2,1fr)}
   .steps{grid-template-columns:1fr}
@@ -212,6 +230,7 @@ footer b{color:var(--ink)}
           <span><small>لسه بنجهزه</small><strong>آيفون قريبًا</strong></span>
         </button>
       </div>
+      <p class="dl-meta" data-apk-version="2.8" data-apk-code="19" data-apk-date="2026-12-22"><span id="apk-ver">نسخة 2.8</span><span class="sep">•</span><span id="apk-date">آخر تحديث ٢٢ ديسمبر ٢٠٢٦</span><span class="sep">•</span><span>أندرويد ٦ وأحدث</span><span class="sep">•</span><span>الحجم ١.٣ ميجا</span></p>
       <p class="hero-note">زرعة جاهزة لأندرويد: دوس زرار التحميل وهينزّل التطبيق على موبايلك على طول من غير متجر، ولو طلب السماح بالتثبيت من المتصفح وافق وكمل. أو <a href="/">افتح زرعة على المتصفح</a> على طول. آيفون جاي بعدين. من تطوير <b>مهندس محمود رضا</b>.</p>
     </div>
 
@@ -338,6 +357,27 @@ footer b{color:var(--ink)}
     </div>
   </section>
 
+  <section id="shots">
+    <div class="sec-head">
+      <h2>التطبيق فيه إيه؟ — من جوه التطبيق</h2>
+      <p>لقطات حقيقية من زرعة، كل ميزة بصورة وسطر واحد يقولك بتعمل إيه.</p>
+    </div>
+    <div class="shots" id="shots-grid">
+      <figure class="shot" data-pending="1"><div class="shot-frame"><img alt="لقطة من زرعة — الرئيسية" loading="lazy"></div>
+        <figcaption><b>الرئيسية</b><span>الطقس وخطتك وتذكيراتك من أول نظرة.</span></figcaption></figure>
+      <figure class="shot" data-pending="1"><div class="shot-frame"><img alt="لقطة من زرعة — تشخيص بالصورة" loading="lazy"></div>
+        <figcaption><b>تشخيص بالصورة</b><span>صوّر المحصول، يطلعلك المرض والمبيد بجرعته.</span></figcaption></figure>
+      <figure class="shot" data-pending="1"><div class="shot-frame"><img alt="لقطة من زرعة — حوكا AI" loading="lazy"></div>
+        <figcaption><b>حوكا AI</b><span>مساعدك الزراعي، تسأله في أي وقت.</span></figcaption></figure>
+      <figure class="shot" data-pending="1"><div class="shot-frame"><img alt="لقطة من زرعة — الرسايل" loading="lazy"></div>
+        <figcaption><b>الرسايل والأصدقاء</b><span>شات ومكالمات وموقع مع أصحابك.</span></figcaption></figure>
+      <figure class="shot" data-pending="1"><div class="shot-frame"><img alt="لقطة من زرعة — تقرير زيارة" loading="lazy"></div>
+        <figcaption><b>تقرير زيارة PDF</b><span>اكتبه وانت في الحقل وابعته جاهز.</span></figcaption></figure>
+      <figure class="shot" data-pending="1"><div class="shot-frame"><img alt="لقطة من زرعة — الركن الديني" loading="lazy"></div>
+        <figcaption><b>الركن الديني</b><span>مواقيت وأذان وقرآن وأذكار.</span></figcaption></figure>
+    </div>
+  </section>
+
   <section id="install">
     <div class="sec-head">
       <h2>إزاي تثبّت زرعة على أندرويد؟</h2>
@@ -347,11 +387,11 @@ footer b{color:var(--ink)}
       <div class="step"><div class="n">١</div><h3>دوس زرار التحميل</h3><p>دوس «حمّل زرعة لأندرويد» وهينزّل ملف التطبيق على موبايلك على طول — آخر تحديث دايمًا على نفس الرابط.</p></div>
       <div class="step"><div class="n">٢</div><h3>افتح الملف</h3><p>بعد ما التحميل يخلص، دوس على إشعار التحميل أو افتح الملف من «التنزيلات».</p></div>
       <div class="step"><div class="n">٣</div><h3>وافق على التثبيت</h3><p>الموبايل هيطلب السماح بالتثبيت من المتصفح («التثبيت من هذا المصدر») — وافق وفعّله مرة واحدة وكمل. ده طبيعي لأي تطبيق بيتحمّل من بره المتجر.</p></div>
-      <div class="step"><div class="n">٤</div><h3>ثبّت وافتح</h3><p>دوس «تثبيت» وبعدها «فتح»، هتقابلك شاشة ترحيب وبعدها تظبيط التنبيهات ووقت الري المعتاد، وبعدين إذن الموقع وإذن الإشعارات بالترتيب وتقدر تسيب أي إذن دلوقتي وتفعّله بعدين، وبعدها سجّل باسمك ورقم موبايلك وابدأ على طول.</p></div>
+      <div class="step"><div class="n">٤</div><h3>ثبّت وافتح</h3><p>دوس «تثبيت» وبعدها «فتح» — التطبيق بيفتح زرعة من على النت على طول، فمحتاج نت أول مرة. هتقابلك شاشة ترحيب وبعدها تظبيط التنبيهات ووقت الري المعتاد، وبعدين إذن الموقع وإذن الإشعارات بالترتيب وتقدر تسيب أي إذن دلوقتي وتفعّله بعدين، وبعدها سجّل باسمك ورقم موبايلك وابدأ على طول.</p></div>
     </div>
     <div class="install-note">
       <p><b>خد بالك:</b> حمّل زرعة من السايت ده بس، عشان تضمن إن النسخة أصلية وآمنة. ولو ظهرلك تحذير من Play Protect وانت بتثبّت، دوس «التثبيت على أي حال» وكمل — التحذير ده بيظهر لأي تطبيق من بره المتجر.</p>
-      <p>والتحديثات على نفس رابط التحميل ده دايمًا: أي نسخة جديدة هتلاقيها هنا على طول، تحمّلها وتثبّتها فوق النسخة القديمة، وبياناتك وحسابك يفضلوا زي ما هما. معاك آيفون؟ استنى شوية، نسخة آيفون جاية بعدين.</p>
+      <p>التطبيق بيفتح نسخة زرعة اللي على الويب، فكل تحديث في البرنامج بيوصلك <b>لوحده من غير ما تعيد تثبيت</b> أي حاجة. ولو نزّلنا نسخة جديدة من ملف التطبيق نفسه، هتلاقيها على نفس رابط التحميل ده، وتثبّتها فوق القديمة عادي وبياناتك وحسابك يفضلوا زي ما هما. معاك آيفون؟ استنى شوية، نسخة آيفون جاية بعدين.</p>
     </div>
   </section>
 
