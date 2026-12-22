@@ -51,6 +51,72 @@ const mediaCache = new Map(); let mediaCacheBytes = 0;
 const MEDIA_CACHE_MAX_BYTES = 24 * 1024 * 1024;
 const MEDIA_CACHE_MAX_ITEM = 2 * 1024 * 1024;
 function mediaCacheGet(k){ const v = mediaCache.get(k); if (v === undefined) return undefined; mediaCache.delete(k); mediaCache.set(k, v); return v; }
+// ---------- v147: media files live on disk next to the data file (not inside it) ----------
+// قبل كده الميديا كانت بتتخزن جوه ملف الداتا نفسه (base64)، فأي رفع كبير بيكبّر الملف
+// وكل حفظ بيعيد كتابته. دلوقتي بتتخزن كملفات في مجلد media/ جنب ملف الداتا،
+// والمفتاح القديم في mediaStore بيفضل يتقرا كـfallback للتوافق.
+const MEDIA_DIR = () => path.join(path.dirname(DATA_FILE), 'media');
+const isMediaKey = k => typeof k === 'string' && (k.startsWith('media:') || k.startsWith('up:'));
+const mediaPath = k => path.join(MEDIA_DIR(), Buffer.from(k, 'utf8').toString('base64url') + '.b64');
+// كوتة المساحة: لكل حساب وحد أقصى، ولكل السيرفر حد أقصى (عشان الـvolume ما يتمليش)
+const MEDIA_USER_BUDGET = Math.max(20, Number(process.env.MEDIA_USER_BUDGET_MB || 300)) * 1024 * 1024;
+const MEDIA_TOTAL_BUDGET = Math.max(200, Number(process.env.MEDIA_TOTAL_BUDGET_MB || 1500)) * 1024 * 1024;
+function userMediaBytes(userId){
+  let n = 0;
+  for (const m of db.chats) if (m && m.from === userId && m.attachment && !m.deletedAll) n += Number(m.attachment.size || 0);
+  return n;
+}
+function totalMediaBytes(){
+  let n = 0;
+  for (const k of Object.keys(db.mediaStore || {})) if (isMediaKey(k)) n += String(db.mediaStore[k] || '').length;
+  try { for (const f of fs.readdirSync(MEDIA_DIR())) n += fs.statSync(path.join(MEDIA_DIR(), f)).size; } catch (e) {}
+  return n;
+}
+function mediaBudgetError(userId, addBytes){
+  const n = Math.max(0, Math.floor(Number(addBytes) || 0));
+  if (n > MEDIA_USER_BUDGET) return 'الملف أكبر من مساحة الوسائط المتاحة للحساب (' + fmtBytes(MEDIA_USER_BUDGET) + ')';
+  if (userMediaBytes(userId) + n > MEDIA_USER_BUDGET) return 'مساحة الوسائط بتاعتك قربت تخلص (الحد ' + fmtBytes(MEDIA_USER_BUDGET) + ' لكل حساب) — امسح مرفقات قديمة وجرّب تاني';
+  if (totalMediaBytes() + n > MEDIA_TOTAL_BUDGET) return 'مساحة التخزين على السيرفر قربت تخلص، جرّب تاني بعد شوية أو ابعت ملف أصغر';
+  return null;
+}
+// chunks الرفع اللي ما اتبعتتش رسالة بيها بتفضل على الديسك — بنمسحها بعد وقت
+async function sweepOrphanUploads(){
+  if (usePg) return;
+  let files = [];
+  try { files = await fs.promises.readdir(MEDIA_DIR()); } catch (e) { return; }
+  let removed = 0;
+  for (const f of files) {
+    if (!f.endsWith('.b64')) continue;
+    let key = '';
+    try { key = Buffer.from(f.slice(0, -4), 'base64url').toString('utf8'); } catch (e) { continue; }
+    const m = /^up:([A-Za-z0-9_-]+):(\d+)$/.exec(key);
+    if (!m) continue;
+    const fp = path.join(MEDIA_DIR(), f);
+    let age = 0;
+    try { age = Date.now() - fs.statSync(fp).mtimeMs; } catch (e) { continue; }
+    const meta = await storeGet('upmeta:' + m[1]).catch(() => null);
+    const stale = (!meta && age > 6 * 3600e3) || (meta && !meta.committed && age > 24 * 3600e3);
+    if (stale) { try { await fs.promises.unlink(fp); removed++; } catch (e) {} }
+  }
+  if (removed) console.log('orphan upload chunks removed', removed);
+}
+async function migrateMediaToDisk(){
+  if (usePg) return;
+  const keys = Object.keys(db.mediaStore || {}).filter(isMediaKey);
+  if (!keys.length) return;
+  let moved = 0;
+  try {
+    fs.mkdirSync(MEDIA_DIR(), { recursive: true });
+    for (const k of keys) {
+      const v = db.mediaStore[k];
+      if (typeof v !== 'string' || !v) { delete db.mediaStore[k]; continue; }
+      const fp = mediaPath(k);
+      try { if (!fs.existsSync(fp)) await fs.promises.writeFile(fp, v); } catch (e) { continue; }
+      delete db.mediaStore[k]; moved++;
+    }
+    if (moved) { await save(); console.log('media moved out of data file:', moved); }
+  } catch (e) { console.error('media migrate failed', e.message); }
+}
 function mediaCacheSet(k, v){
   if (typeof v !== 'string' || !v || v.length > MEDIA_CACHE_MAX_ITEM) return;
   const old = mediaCache.get(k);
@@ -67,10 +133,30 @@ async function storeGet(k){
   const cacheable = SINGLE_WRITER && (k.startsWith('media:') || k.startsWith('up:'));
   if (cacheable) { const hit = mediaCacheGet(k); if (hit !== undefined) return hit; }
   if(usePg){ const d=await neonQuery("SELECT v FROM zar3a_store WHERE k=$1",[k]); const r=d.rows&&d.rows[0]; const v = r? parseStoreValue(r.v): null; if (cacheable && typeof v === 'string') mediaCacheSet(k, v); return v; }
+  if (isMediaKey(k)) {
+    try { const v = await fs.promises.readFile(mediaPath(k), 'utf8'); if (cacheable) mediaCacheSet(k, v); return v; } catch (e) {}
+  }
   return (db.mediaStore&&db.mediaStore[k])||null;
 }
-async function storeSet(k,v){ if(usePg){ await neonQuery("INSERT INTO zar3a_store(k,v) VALUES($1,$2::jsonb) ON CONFLICT(k) DO UPDATE SET v=EXCLUDED.v",[k,JSON.stringify(v)]); } else { if(!db.mediaStore)db.mediaStore={}; db.mediaStore[k]=v; } }
-async function storeDel(k){ try{ if(usePg) await neonQuery("DELETE FROM zar3a_store WHERE k=$1",[k]); else if(db.mediaStore) delete db.mediaStore[k]; }catch(e){} }
+async function storeSet(k,v){
+  if(usePg){ await neonQuery("INSERT INTO zar3a_store(k,v) VALUES($1,$2::jsonb) ON CONFLICT(k) DO UPDATE SET v=EXCLUDED.v",[k,JSON.stringify(v)]); return; }
+  if (isMediaKey(k) && typeof v === 'string') {
+    const fp = mediaPath(k);
+    await fs.promises.mkdir(MEDIA_DIR(), { recursive: true });
+    await fs.promises.writeFile(fp + '.tmp', v);
+    await fs.promises.rename(fp + '.tmp', fp);
+    if (db.mediaStore && db.mediaStore[k] !== undefined) delete db.mediaStore[k];
+    return;
+  }
+  if(!db.mediaStore)db.mediaStore={}; db.mediaStore[k]=v;
+}
+async function storeDel(k){ try{
+  if(usePg) await neonQuery("DELETE FROM zar3a_store WHERE k=$1",[k]);
+  else {
+    if (isMediaKey(k)) { try { await fs.promises.unlink(mediaPath(k)); } catch (e) {} }
+    if(db.mediaStore) delete db.mediaStore[k];
+  }
+}catch(e){} }
 async function storeList(prefix){
   if(usePg){
     const esc = prefix.replace(/[\\%_]/g, c => '\\' + c);
@@ -114,6 +200,11 @@ function backupOnce() {
   } catch (e) { console.error('backup failed', e.message); }
 }
 setTimeout(backupOnce, 20000);
+// v147: كل نص ساعة ننضّف أجزاء الرفع اليتيمة (تخزين ملفات بس)
+if (!process.env.VERCEL) {
+  setTimeout(() => { sweepOrphanUploads().catch(() => {}); }, 90000);
+  setInterval(() => { sweepOrphanUploads().catch(() => {}); }, 30 * 60 * 1000);
+}
 setInterval(backupOnce, 6 * 60 * 60 * 1000);
 
 async function saveCritical() {
@@ -135,6 +226,7 @@ async function loadDb() {
   for (const u of db.users) if (!Array.isArray(u.blocked)) u.blocked = [];
   for (const m of db.chats) { if (!m.id) m.id = uid(); if (!Array.isArray(m.reactions)) m.reactions = []; if (!Array.isArray(m.starredBy)) m.starredBy = []; if (m.seenAt === undefined) m.seenAt = null; if (m.deliveredAt === undefined) m.deliveredAt = m.seenAt || null; if (m.attachment === undefined) m.attachment = null; if (!Array.isArray(m.deletedFor)) m.deletedFor = []; if (m.deletedAll === undefined) m.deletedAll = false; }
   if (!db.azkar || typeof db.azkar !== 'object') db.azkar = {};
+  await migrateMediaToDisk();
   const owner = db.users.find(u => u.username === 'mahmoudreda1');
   if (owner) {
     const seed = { name: 'محمود رضا', gender: 'male', role: 'engineer', specialisation: 'مهندس زراعي — إنتاج نباتي واستزراع سمكي', governorate: 'البحيرة',
@@ -174,7 +266,24 @@ function init() {
   initPromise = (async () => { await loadDb(); })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
   return initPromise;
 }
-const secret = () => process.env.SESSION_SECRET || db.secret || 'zar3a-dev-secret';
+const FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+const secret = () => process.env.SESSION_SECRET || db.secret || FALLBACK_SECRET;
+
+// ---------- v147: حد لمحاولات الدخول/التسجيل (في الذاكرة، بيرجع صفر مع كل restart) ----------
+const rlBuckets = new Map();
+function rlKeyBlocked(key, limit){
+  const b = rlBuckets.get(key);
+  return !!b && b.reset > Date.now() && b.n >= limit;
+}
+function rlFail(key){
+  const now = Date.now();
+  let b = rlBuckets.get(key);
+  if (!b || b.reset <= now) { b = { n: 0, reset: now + 15 * 60 * 1000 }; rlBuckets.set(key, b); }
+  b.n++;
+  if (rlBuckets.size > 5000) for (const [k, v] of rlBuckets) if (v.reset <= now) rlBuckets.delete(k);
+}
+const rlClear = key => rlBuckets.delete(key);
+const clientIp = req => String((req.headers['x-forwarded-for'] || '').split(',')[0] || (req.socket && req.socket.remoteAddress) || '').trim().slice(0, 60);
 
 // ---------- auth helpers ----------
 function hashPw(pw) {
@@ -237,9 +346,8 @@ function listBackups(){
 }
 function adminDataInfo(){
   const live = (!usePg && fs.existsSync(DATA_FILE)) ? fs.statSync(DATA_FILE) : null;
-  const mediaKeys = Object.keys(db.mediaStore || {});
-  let mediaBytes = 0;
-  for (const k of mediaKeys) mediaBytes += String(db.mediaStore[k] || '').length;
+  const mediaKeys = Object.keys(db.mediaStore || {}).filter(isMediaKey);
+  let mediaBytes = totalMediaBytes();
   const bks = listBackups();
   return {
     ok: true,
@@ -2607,10 +2715,18 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 88, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
-  if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 88 });
+  if (p === '/api/ai-status' && method === 'GET') {
+    // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
+    if (needAuth()) return;
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
+    return sendJson(res, 200, await aiStatus());
+  }
 
   if (p === '/api/register' && method === 'POST') {
+    const ip = clientIp(req), regKey = 'reg-ip:' + ip;
+    if (rlKeyBlocked(regKey, 8)) return sendJson(res, 429, { error: 'حسابات كتير اتفتحت من الشبكة دي، استنى شوية وجرّب تاني' });
+    rlFail(regKey);
     const b = await readBody(req);
     const country = String(b.country || 'EG').toUpperCase();
     const dial = String(b.dial || countryPhone(country)[0]).replace(/\D/g, '') || countryPhone(country)[0];
@@ -2634,11 +2750,18 @@ async function api(req, res, url) {
     const b = await readBody(req);
     const idf = String(b.identifier || '').trim().toLowerCase().replace(/\s/g, '');
     const idfDigits = digitsAr(idf);
+    const ip = clientIp(req);
+    const idKey = 'login-id:' + idf, ipKey = 'login-ip:' + ip;
+    if (rlKeyBlocked(idKey, 10) || rlKeyBlocked(ipKey, 40))
+      return sendJson(res, 429, { error: 'محاولات دخول كتير غلط. استنى ربع ساعة وجرّب تاني' });
     const user = db.users.find(u => u.username === idf ||
       (idfDigits.length >= 6 && mobileMatches(u, idfDigits)) ||
       (idfDigits.length >= 6 && mobileMatches(u, normMobile(idf))));
-    if (!user || !verifyPw(String(b.password || ''), user.pw))
+    if (!user || !verifyPw(String(b.password || ''), user.pw)) {
+      rlFail(idKey); rlFail(ipKey);
       return sendJson(res, 401, { error: 'اليوزر/الموبايل أو كلمة السر غلط' });
+    }
+    rlClear(idKey);
     user.lastActive = Date.now(); save(); setSession(res, user, req);
     return sendJson(res, 200, { user: pubUser(user) });
   }
@@ -2827,11 +2950,14 @@ async function api(req, res, url) {
     return sendJson(res, 200, { code: code.slice(0,3) + '-' + code.slice(3) });
   }
   if (p === '/api/recover' && method === 'POST') {
+    const ip = clientIp(req), recKey = 'rec-ip:' + ip;
+    if (rlKeyBlocked(recKey, 30)) return sendJson(res, 429, { error: 'محاولات كتير، استنى شوية وجرّب تاني' });
+    rlFail(recKey);
     const b = await readBody(req);
     const mobile = normMobile(b.mobile);
     const code = String(b.code || '').replace(/[^0-9]/g, '');
     const user = db.users.find(u => normMobile(u.mobile) === mobile);
-    if (!user || !user.recoveryHash) return sendJson(res, 404, { error: 'مفيش كود استعادة للحساب ده، كلّم صاحب التطبيق' });
+    if (!user || !user.recoveryHash) return sendJson(res, 401, { error: 'كود الاستعادة غلط أو الحساب مش موجود' });
     if ((user.recoveryTries || 0) >= 5) return sendJson(res, 429, { error: 'محاولات كتير غلط، استنى شوية وجرّب تاني' });
     if (!verifyPw(code, user.recoveryHash)) { user.recoveryTries = (user.recoveryTries || 0) + 1; save(); return sendJson(res, 401, { error: 'كود الاستعادة غلط' }); }
     const np = String(b.newPassword || '');
@@ -3551,6 +3677,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
     const uploadId = suppliedId || uid();
     const oldMeta = await storeGet('upmeta:' + uploadId).catch(() => null);
+    if (!oldMeta) { const capErr = mediaBudgetError(me.id, size); if (capErr) return sendJson(res, 413, { error: capErr }); }
     if (oldMeta && (oldMeta.owner !== me.id || oldMeta.kind !== kind || oldMeta.total !== total))
       return sendJson(res, 409, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
     await storeSet('up:' + uploadId + ':' + index, chunk);
@@ -3704,6 +3831,11 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!Array.isArray(msg.deletedFor)) msg.deletedFor = [];
     if (b.mode === 'everyone') {
       if (msg.from !== me.id) return sendJson(res, 403, { error: 'الحذف لدى الجميع لصاحب الرسالة بس' });
+      if (msg.attachment && msg.attachment.chunked && msg.attachment.uploadId) {
+        const upId = String(msg.attachment.uploadId), n = Math.min(2000, Math.floor(Number(msg.attachment.chunks || 0)));
+        for (let i = 0; i < n; i++) await storeDel('up:' + upId + ':' + i).catch(() => {});
+        await storeDel('upmeta:' + upId).catch(() => {});
+      }
       msg.deletedAll = true; msg.text = ''; msg.attachment = null; msg.location = null; msg.reactions = []; msg.starredBy = []; await storeDel('media:' + msg.id);
     } else if (b.mode === 'me') {
       if (!msg.deletedFor.includes(me.id)) msg.deletedFor.push(me.id);
@@ -3936,6 +4068,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const text = String(b.text || '').trim().slice(0, 2000);
       const v = b.attachment ? await validateAttachment(b.attachment) : {};
       if (v.error) return sendJson(res, v.error[0], { error: v.error[1] });
+      if (v.attachment) { const capErr = mediaBudgetError(me.id, Number(v.attachment.size || 0)); if (capErr) return sendJson(res, 413, { error: capErr }); }
       let location = null;
       if (b.location && typeof b.location === 'object') {
         const lat = Number(b.location.lat), lon = Number(b.location.lon);
@@ -4308,6 +4441,12 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
 let apiQueue72 = Promise.resolve();
 async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  // v147: هيدرز أمان أساسية لكل الردود
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(self), camera=(self)');
+  if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   if (url.pathname.startsWith('/api/')) {
     const run = async () => {
       try {
