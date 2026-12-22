@@ -187,7 +187,7 @@ const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', nearbyOptIn: !!u.nearbyOptIn, nearbyAt: u.nearbyAt || null, isOwner: isOwner(u), isFounder: isFounder(u),
   hasRecovery: !!u.recoveryHash,
-  cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, theme: validTheme(u.theme) ? u.theme : null, chatTheme: validChatTheme(u.chatTheme) ? u.chatTheme : null, created: u.created || null });
+  cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, quranFavs: Array.isArray(u.quranFavs) ? u.quranFavs : [], theme: validTheme(u.theme) ? u.theme : null, chatTheme: validChatTheme(u.chatTheme) ? u.chatTheme : null, created: u.created || null });
 const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
   reports: db.reports.filter(x => x.owner === u.id).length,
   notes: db.notes.filter(x => x.owner === u.id).length,
@@ -2332,6 +2332,17 @@ async function api(req, res, url) {
         ? b.notifPrefs.notificationSound : 'classic';
       me.notifPrefs.callRingtone = ringIds.includes(b.notifPrefs.callRingtone)
         ? b.notifPrefs.callRingtone : 'classic';
+    }
+    // v95: مفضلة قراء القرآن — بتتحفظ مع الحساب زي باقي التفضيلات (بيانات محدودة ومتحقق منها)
+    if (b.quranFavs !== undefined) {
+      const favSurahs = v => (Array.isArray(v) ? v.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 114).slice(0, 114) : null);
+      me.quranFavs = (Array.isArray(b.quranFavs) ? b.quranFavs : []).slice(0, 40).map(r => ({
+        key: String((r && r.key) || '').slice(0, 120),
+        name: String((r && r.name) || '').slice(0, 120),
+        label: String((r && r.label) || (r && r.name) || '').slice(0, 200),
+        server: String((r && r.server) || '').slice(0, 300),
+        surahs: favSurahs(r && r.surahs)
+      })).filter(r => r.key);
     }
     if (b.adhan && typeof b.adhan === 'object') {
       const voices = ['alafasy','minshawy','abdulbasit','qatami','alimulla'];
