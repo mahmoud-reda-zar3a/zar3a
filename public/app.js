@@ -22,6 +22,71 @@ const identityLine = u => roleLabel(u) ? `<div class="muted">${esc(userTitle(u))
 const houkaGreeting = () => ME && ME.role === 'interested' ? 'أهلاً يا ' + userTitle() : 'أهلاً يا هندسة';
 const IN_APP = /Zar3aApp/.test(navigator.userAgent);
 const permHint = what => IN_APP ? `اسمح لزرعة بـ${what} من إعدادات الموبايل ← التطبيقات ← زرعة ← الأذونات، وجرّب تاني` : `اسمح بالإذن من إعدادات المتصفح وجرّب تاني`;
+
+// ---------- v87: إذن المايك/الكاميرا مرة واحدة للفويس والمكالمات ----------
+// Android/WebView remembers a real grant. We also remember it in the web
+// layer so our explanatory modal is not shown before every voice note/call.
+// The native bridge (when present) is authoritative: if the user revokes the
+// permission in phone settings, the saved web flag is cleared and we ask again.
+const MEDIA_PERM_KEYS = { microphone:'zar3a_mic_permission_granted', camera:'zar3a_camera_permission_granted' };
+function rememberMediaPermission(kind, granted) {
+  try {
+    if (granted) localStorage.setItem(MEDIA_PERM_KEYS[kind], '1');
+    else localStorage.removeItem(MEDIA_PERM_KEYS[kind]);
+    if (kind === 'microphone') {
+      if (granted) localStorage.setItem('zar3a_houka_mic_primer_done', '1');
+      else localStorage.removeItem('zar3a_houka_mic_primer_done');
+    }
+  } catch(e) {}
+}
+function nativeMediaPermission(kind) {
+  try {
+    const bridge = window.Zar3aNative;
+    const fn = bridge && (kind === 'microphone' ? bridge.hasMicrophonePermission : bridge.hasCameraPermission);
+    if (typeof fn === 'function') return !!fn.call(bridge);
+  } catch(e) {}
+  return null;
+}
+async function mediaPermissionGranted(kind) {
+  const native = nativeMediaPermission(kind);
+  if (native !== null) { rememberMediaPermission(kind, native); return native; }
+  if (navigator.permissions && navigator.permissions.query) {
+    try {
+      const st = await navigator.permissions.query({ name: kind });
+      if (st.state === 'granted') { rememberMediaPermission(kind, true); return true; }
+      if (st.state === 'denied') { rememberMediaPermission(kind, false); return false; }
+      // state === 'prompt': the browser will ask on getUserMedia. If we have
+      // a remembered grant from an older WebView/browser, do not add our own
+      // modal on top of the system prompt.
+    } catch(e) {}
+  }
+  try { return localStorage.getItem(MEDIA_PERM_KEYS[kind]) === '1' ||
+    (kind === 'microphone' && localStorage.getItem('zar3a_houka_mic_primer_done') === '1'); }
+  catch(e) { return false; }
+}
+async function getZar3aUserMedia(constraints, purpose) {
+  const kinds = [];
+  if (constraints && constraints.audio) kinds.push('microphone');
+  if (constraints && constraints.video) kinds.push('camera');
+  const missing = [];
+  for (const kind of kinds) if (!await mediaPermissionGranted(kind)) missing.push(kind);
+  if (missing.length) {
+    const names = missing.map(k => k === 'microphone' ? 'المايك' : 'الكاميرا').join(' و');
+    const ok = await confirmModal(
+      `هنطلب إذن ${names} عشان ${purpose}. دوس «سماح» واختار «أثناء استخدام التطبيق» مش «مرة واحدة فقط»، وبعدها زرعة هتفتكر الإذن ومش هتسألك كل مرة. هنسأل تاني بس لو لغيت الإذن من إعدادات الموبايل.`,
+      { title:'إذن ' + names, okLabel:'اسمح', cancelLabel:'إلغاء', iconText: missing.includes('camera') ? '🎥' : '🎤' });
+    if (!ok) { const e = new Error('cancelled'); e.name = 'Zar3aPermissionCancelled'; throw e; }
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    kinds.forEach(kind => rememberMediaPermission(kind, true));
+    return stream;
+  } catch(e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError'))
+      kinds.forEach(kind => rememberMediaPermission(kind, false));
+    throw e;
+  }
+}
 const SUPPORT_PHONE = '01112506135';
 const SUPPORT_TEXT = 'عند الأعطال تواصل مع ' + SUPPORT_PHONE;
 
@@ -380,7 +445,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=86',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=87',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -785,15 +850,15 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=86" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=86" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=86" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=86" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=86" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=86" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=86" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=86" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=86" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=87" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=87" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=87" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=87" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=87" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=87" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=87" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=87" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=87" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -3720,19 +3785,9 @@ SECTIONS.houka = function () {
       await noticeModal('المتصفح أو نسخة التطبيق دي مش بتدعم تسجيل الريكورد. جرّب من Chrome على أندرويد، أو اكتب سؤالك وحوكا هيرد عليك.', 'المايك مش متاح هنا', '🎙️');
       return;
     }
-    // إذن المايك: الشرح مرة واحدة بس، وبعدها التسجيل على طول
-    let primerDone = false;
-    try { primerDone = localStorage.getItem('zar3a_houka_mic_primer_done') === '1'; } catch(e){}
-    if (!primerDone) {
-      const ok = await appModal({ title:'إذن استخدام المايك', iconText:'🎙️',
-        body:'حوكا هيستخدم المايك عشان تسجّل ريكورد بصوتك ويوصله زي ما هو، وهو يرد عليك بريكورد صوت. الموبايل هيطلب إذن المايك مرة واحدة، دوس «اسمح». بعد كده كل مرة تدوس المايك هتسجّل على طول.',
-        buttons:[{label:'اسمح بالمايك',value:true,kind:'primary'},{label:'إلغاء',value:false,kind:'ghost'}] });
-      if (ok !== true) return;
-    }
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio:true }); }
-    catch(e) { await noticeModal(permHint('المايك'), 'مش قادر أوصل للمايك', '🎙️'); return; }
-    try { localStorage.setItem('zar3a_houka_mic_primer_done','1'); } catch(e){}
+    try { stream = await getZar3aUserMedia({ audio:true }, 'تسجّل ريكورد بصوتك لحوكا'); }
+    catch(e) { if (!e || e.name !== 'Zar3aPermissionCancelled') await noticeModal(permHint('المايك'), 'مش قادر أوصل للمايك', '🎙️'); return; }
     houkaRecStream = stream;
     const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg']
       .find(t => { try { return MediaRecorder.isTypeSupported(t); } catch(e){ return false; } }) || '';
@@ -4063,16 +4118,13 @@ function showIncoming(call) {
 async function getCallMedia(video) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
     throw new Error('المتصفح ده مش بيدعم المكالمات، جرّب Chrome على الموبايل');
-  if (!await confirmModal(video
-    ? (IN_APP ? 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما التطبيق يسألك 🎥' : 'هنطلب إذن الكاميرا والمايك عشان مكالمة الفيديو. دوس «سماح» لما المتصفح يسألك 🎥')
-    : (IN_APP ? 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما التطبيق يسألك 🎤' : 'هنطلب إذن المايك عشان المكالمة الصوتية. دوس «سماح» لما المتصفح يسألك 🎤')))
-    throw new Error('المكالمة اتلغت');
   try {
-    return await navigator.mediaDevices.getUserMedia({
+    return await getZar3aUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: video ? { facingMode: 'user', width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 24, max: 24 } } : false
-    });
+    }, video ? 'مكالمة الفيديو' : 'المكالمة الصوتية');
   } catch (e) {
+    if (e && e.name === 'Zar3aPermissionCancelled') throw new Error('المكالمة اتلغت');
     throw new Error('مش قادر أوصل للمايك' + (video ? '/الكاميرا' : '') + '، ' + permHint(video ? 'الكاميرا والمايك' : 'المايك'));
   }
 }
@@ -5020,10 +5072,9 @@ SECTIONS.friends = async function (opts) {
     $('#ch-mic').onclick = async () => {
       if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
       if (!navigator.mediaDevices || !window.MediaRecorder) { err('المتصفح ده مش بيدعم تسجيل الفويس، جرّب Chrome'); return; }
-      if (!await confirmModal(IN_APP ? 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما التطبيق يسألك' : 'هنطلب إذن المايك عشان تسجل فويس 🎤 دوس «سماح» لما المتصفح يسألك')) return;
       let stream;
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-      catch (e) { err('مش قادر أوصل للمايك، ' + permHint('المايك')); return; }
+      try { stream = await getZar3aUserMedia({ audio: true }, 'تسجل فويس'); }
+      catch (e) { if (!e || e.name !== 'Zar3aPermissionCancelled') err('مش قادر أوصل للمايك، ' + permHint('المايك')); return; }
       const mime = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']
         .find(t => MediaRecorder.isTypeSupported(t)) || '';
       recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
@@ -6097,7 +6148,7 @@ function runOnboarding() {
         <div class="ob-title" tabindex="-1">أهلاً بيك في زرعة</div>
         <p class="ob-text">رفيقك في الحقل من أول البذرة لحد الحصاد، في سطر واحد و٣ مزايا:</p>
         <div class="ob-features">
-          <div><img src="/crop-camera.svg?v=86" alt=""><span><b>صوّر المحصول واعرف علاجه</b><small>تشخيص والمبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.</small></span></div>
+          <div><img src="/crop-camera.svg?v=87" alt=""><span><b>صوّر المحصول واعرف علاجه</b><small>تشخيص والمبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.</small></span></div>
           <div><span class="ob-feature-ic">🌱</span><span><b>معاك خطوة بخطوة</b><small>خطة زراعة وتسميد يوم بيوم، وطقس موقعك وتنبيه لبكرة.</small></span></div>
           <div>${houkaIcon('ob-houka')}<span><b>حوكا AI وأصحابك وركن ديني</b><small>اسأل أي حاجة، وكلّم زمايلك، وأذكار ومواقيت صلاة وأذان.</small></span></div>
         </div>
@@ -6302,7 +6353,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '86' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '87' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -6314,7 +6365,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=86', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=87', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
