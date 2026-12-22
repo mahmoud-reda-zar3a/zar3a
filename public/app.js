@@ -4909,7 +4909,6 @@ SECTIONS.friends = async function (opts) {
         <button class="chat-plain-btn" id="ch-back" title="رجوع" aria-label="رجوع">${icon('chevron')}</button>
         ${profileLink({ username, name: peerName || username }, `<span class="chat-peer-ava" id="ch-ava">${peerInitial}</span><span class="chat-peer-main"><span class="chat-peer-name" id="ch-peer-name">${esc(peerName || username)}${founderBadge({ username })}</span><span class="chat-peer-sub" id="ch-peer-sub"><span class="online-dot" id="ch-online-dot" style="display:none"></span><span id="ch-peer-spec">مهندس زراعي</span></span></span>`)}
         <span class="chat-tools">
-          <button class="chat-plain-btn" id="ch-gallery" title="الوسائط والرسائل المميزة" aria-label="الوسائط والرسائل المميزة">${icon('image')}</button>
           <button class="chat-plain-btn call-head-btn voice" id="ch-call-audio" title="مكالمة صوت" aria-label="مكالمة صوت">${icon('phone')}</button>
           <button class="chat-plain-btn call-head-btn video" id="ch-call-video" title="مكالمة فيديو" aria-label="مكالمة فيديو">${icon('video')}</button>
           <button class="chat-plain-btn" id="ch-more" title="خيارات" aria-label="خيارات">${icon('dots')}</button>
@@ -5029,6 +5028,37 @@ SECTIONS.friends = async function (opts) {
       const date = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(d);
       return `<div class="day-pill"><span>${label ? label + '، ' + date : date}</span></div>`;
     };
+    // ورقة خيارات المحادثة (⋯) — نفس ستايل ورقة خيارات الصديق
+    const openChatMoreSheet = () => {
+      document.getElementById('chat-more-sheet')?.remove();
+      const ov = document.createElement('div');
+      ov.id = 'chat-more-sheet'; ov.className = 'fr-sheet-ov';
+      ov.innerHTML = `<div class="fr-sheet" role="dialog" aria-modal="true" aria-label="خيارات المحادثة">
+        <span class="fr-sheet-grip" aria-hidden="true"></span>
+        <div class="fr-sheet-hint">خيارات المحادثة</div>
+        <div class="fr-sheet-head">
+          <span class="fr-ava fr-sheet-ava">${peerPhoto ? `<img src="${esc(peerPhoto)}" alt="">` : `<b>${peerInitial}</b>`}</span>
+          <span class="fr-sheet-main"><b>${esc(peerName || username)}${founderBadge({ username })}</b><span dir="ltr">@${esc(username)}</span></span>
+        </div>
+        <div class="fr-sheet-rows">
+          <button type="button" class="fr-sheet-row" data-chm="media"><span class="fr-sheet-ic">🖼️</span><b>الوسائط والملفات</b></button>
+          <button type="button" class="fr-sheet-row" data-chm="starred"><span class="fr-sheet-ic">⭐</span><b>الرسائل المميزة</b></button>
+        </div>
+        <button type="button" class="fr-sheet-close" data-chm="close">إغلاق</button>
+      </div>`;
+      document.body.appendChild(ov);
+      document.body.classList.add('fr-sheet-open');
+      const unreg = registerBackLayer('chat-more-sheet', close);
+      function close() { unreg(); ov.remove(); document.body.classList.remove('fr-sheet-open'); }
+      ov.onclick = e => { if (e.target === ov) close(); };
+      ov.querySelectorAll('[data-chm]').forEach(b => b.onclick = () => {
+        const k = b.dataset.chm;
+        if (k === 'close') return close();
+        close();
+        openChatGallery(k === 'starred' ? 'starred' : 'all');
+      });
+    };
+
     const openChatGallery = async (initialTab = 'all') => {
       document.getElementById('chat-gallery-overlay')?.remove();
       const peerLabel = ($('#ch-peer-name')?.textContent || peerName || username).trim();
@@ -5548,11 +5578,10 @@ SECTIONS.friends = async function (opts) {
     };
     $('#ch-send').onclick = send;
     $('#ch-in').onkeydown = e => { if (e.key === 'Enter') send(); };
-    $('#ch-gallery').onclick = () => openChatGallery('all');
     $('#ch-call-audio').onclick = () => startCall(username, false, peerName, peerPhoto);
     $('#ch-call-video').onclick = () => startCall(username, true, peerName, peerPhoto);
     $('#ch-back').onclick = () => { document.body.classList.remove('chat-open'); SECTIONS.messages(); };
-    $('#ch-more').onclick = () => openUserProfile(username);
+    $('#ch-more').onclick = () => openChatMoreSheet();
     const attachMenu = $('#ch-attach-menu'), attachToggle = $('#ch-attach-toggle');
     const closeAttachMenu = () => { if (attachMenu) attachMenu.hidden = true; if (attachToggle) attachToggle.setAttribute('aria-expanded','false'); };
     if (attachToggle) attachToggle.onclick = () => {
