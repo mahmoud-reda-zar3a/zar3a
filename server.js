@@ -413,6 +413,44 @@ async function sendPush(userId, notif) {
   return { sent, configured: true, devices: subs.length };
 }
 const pushNew = list => Promise.all((list || []).filter(Boolean).map(n => sendPush(n.user, n).catch(() => {})));
+// v125: إشعار مكالمة واردة — payload خاص بيه (kind=call) عشان السيرفس وركر يعرضه كارت رنة
+// بيتكرر كل شوية طول ما المكالمة لسه بترن، وبيتبعت كـ«مكالمة فائتة» لو اللي بيتصل قفل قبل الرد.
+async function pushCall(call, fromName, opts) {
+  if (!vapidReady() || !call || !call.to) return { sent: 0, configured: vapidReady() };
+  const missed = !!(opts && opts.missed);
+  const kindAr = call.video ? 'مكالمة فيديو' : 'مكالمة صوت';
+  const payload = JSON.stringify({
+    app: 'زرعة',
+    kind: 'call',
+    title: missed ? 'مكالمة فائتة' : kindAr + ' من ' + fromName,
+    body: missed ? 'من ' + fromName + ' — اضغط عشان تكلمه' : 'عندك مكالمة واردة — اضغط للرد',
+    target: 'call',
+    tag: 'zar3a-call-' + call.id,
+    id: 'call-' + call.id,
+    meta: { kind: 'call', callId: call.id, video: !!call.video, from: fromName, missed },
+    at: Date.now()
+  });
+  const subs = db.pushSubs.filter(x => x.user === call.to);
+  let sent = 0; const dead = [];
+  for (const sub of subs) {
+    try { await sendPushOne(sub.subscription, payload); sent++; }
+    catch (e) {
+      console.error('call push failed', e.statusCode || e.message);
+      if (e.statusCode === 404 || e.statusCode === 410) dead.push(sub);
+    }
+  }
+  if (dead.length) { db.pushSubs = db.pushSubs.filter(x => !dead.includes(x)); save(); }
+  return { sent, configured: true, devices: subs.length };
+}
+// رنة متكررة: نفس الـtag فبيستبدل الكارت ويهزّ الجهاز تاني، وبيقف أول ما المكالمة تتغير حالتها
+function scheduleCallRing(call, fromName) {
+  [7000, 14000].forEach(ms => {
+    const t = setTimeout(() => {
+      findCall72(call.id).then(c => { if (c && c.status === 'ringing') return pushCall(c, fromName); }).catch(() => {});
+    }, ms);
+    if (t && typeof t.unref === 'function') t.unref();
+  });
+}
 async function fetchJson(url, ms = 4500, headers) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
   try { const r = await fetch(url, { signal: c.signal, headers: headers || undefined });
@@ -3501,9 +3539,14 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     await persistCall72(call);
     db.calls = db.calls.filter(c => c.id !== call.id);
     db.calls.push(clone72(call));
-    await pushNew([notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
+    const callNotif = notify(other.id, 'call-' + call.id, call.video ? '🎥' : '📞',
       (call.video ? 'مكالمة فيديو' : 'مكالمة صوت') + ' من ' + me.name,
-      'افتح زرعة وادخل الأصدقاء عشان ترد على المكالمة 📲', 'friends')]);
+      'عندك مكالمة واردة — اضغط للرد', 'call',
+      { kind: 'call', callId: call.id, video: !!call.video, from: me.name });
+    await pushNew([callNotif]);
+    // v125: إشعار مكالمة على شاشة الموبايل — رنة واهتزاز حتى والتطبيق مقفول، وبتفضل لحد ما يرد أو تخلص
+    pushCall(call, me.name).catch(() => {});
+    scheduleCallRing(call, me.name);
     await saveCritical().catch(() => {});
     return sendJson(res, 201, { callId: call.id });
   }
@@ -3523,6 +3566,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const sigId = suppliedSigId || uid();
     const already = await storeGet('callsig:' + call.id + ':' + sigId).catch(() => null);
     if (already) return sendJson(res, 200, { ok:true, status:call.status, duplicate:true });
+    const wasRinging = call.status === 'ringing';
     if (type === 'answer' || type === 'offer') call.status = 'active';
     if (type === 'reject') call.status = 'rejected';
     if (type === 'end') call.status = 'ended';
@@ -3537,6 +3581,11 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const mainCall = db.calls.find(c => c.id === call.id);
     if (mainCall) Object.assign(mainCall, clone72(call)); else db.calls.push(clone72(call));
     await saveCritical().catch(() => {});
+    // v125: اللي بيتصل قفل قبل الرد → كارت «مكالمة فائتة» يستبدل كارت الرنة
+    if ((type === 'end' || type === 'reject') && wasRinging && call.from === me.id) {
+      const caller = db.users.find(u => u.id === call.from);
+      pushCall(call, caller ? caller.name : 'صاحبك', { missed: true }).catch(() => {});
+    }
     return sendJson(res, 200, { ok: true, status: call.status });
   }
   if (p === '/api/call/poll' && method === 'GET') {
