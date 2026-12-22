@@ -533,6 +533,8 @@ quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
 quranAudio.addEventListener('ended',()=>{ if(quranState.n) quranDoneAdd(quranState.n); const nx=quranState.n?quranNextAvailable(quranState.n):0; if(nx) playQuranSurah(nx); else renderQuranMini('خلصت السورة'); });
 quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini(quranObjectUrl?'الصوت المحفوظ وقف، دوس تشغيل':'الصوت وقف، السورة مش متنزلة فمحتاجة نت'); });
 document.addEventListener('DOMContentLoaded',()=>{
+  setTimeout(()=>{ try { navGlideCurrent(false); } catch(e) {} }, 60);
+  window.addEventListener('resize', () => { try { navGlideCurrent(false); } catch(e) {} });
   const e=quranMiniEls();
   if(e.toggle)e.toggle.onclick=()=>{ if(quranAudio.paused)quranAudio.play().catch(()=>{}); else quranAudio.pause(); };
   const stop=document.getElementById('qm-stop'); if(stop)stop.onclick=stopQuran;
@@ -1383,8 +1385,20 @@ function show(view) {
   if (view === 'home' && !navRestoring) { navCurrent = {kind:'home'}; }
   document.body.classList.remove('chat-open'); document.body.classList.remove('houka-open'); document.body.classList.remove('notifications-open');
   const bk = $('#back'); if (bk) bk.style.display = '';
+  const prevView = document.querySelector('.view.on');
+  const nextView = $('#view-' + view);
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.querySelectorAll('.view').forEach(v => v.classList.remove('on'));
-  $('#view-' + view).classList.add('on');
+  nextView.classList.add('on');
+  // v120: الشاشة الجديدة تيجي من الشمال والقديمة تزحف لليمين شوية (٣٦٠ مللي)
+  if (prevView && prevView !== nextView && !reduceMotion) {
+    clearTimeout(show.__t);
+    prevView.classList.remove('view-in');
+    nextView.classList.remove('view-out');
+    prevView.classList.add('view-out');
+    nextView.classList.add('view-in');
+    show.__t = setTimeout(() => { prevView.classList.remove('view-out'); nextView.classList.remove('view-in'); }, 380);
+  }
   $('#bottomnav').style.display = ME ? 'grid' : 'none';
   $('#head-actions').style.display = ME ? 'flex' : 'none';
   window.scrollTo(0, 0);
@@ -1763,8 +1777,30 @@ document.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => SECTIONS[
 document.querySelectorAll('#bottomnav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#bottomnav button').forEach(x => x.classList.remove('on'));
   b.classList.add('on');
+  try { navGlideTo(b, true); } catch (e) {}
   if (b.dataset.go === 'home') { navStack = []; backLayers = []; show('home'); } else SECTIONS[b.dataset.go]();
 });
+
+// ---------- v120: المؤشر الذهبي بيتزحلق بين تابات الشريط السفلي ----------
+function navGlideTo(btn, animate) {
+  const nav = document.getElementById('bottomnav'); if (!nav || !btn) return;
+  let g = nav.querySelector('#nav-glide');
+  if (!g) { g = document.createElement('div'); g.id = 'nav-glide'; nav.appendChild(g); nav.classList.add('has-glide'); }
+  const ni = btn.querySelector('.ni') || btn;
+  const nr = nav.getBoundingClientRect(), r = ni.getBoundingClientRect();
+  if (!nr.width || !r.width) return;
+  g.style.transition = animate === false ? 'none' : '';
+  g.style.opacity = '1';
+  g.style.left = (r.left - nr.left) + 'px';
+  g.style.top = (r.top - nr.top) + 'px';
+  g.style.width = r.width + 'px';
+  g.style.height = r.height + 'px';
+}
+function navGlideCurrent(animate) {
+  const nav = document.getElementById('bottomnav');
+  if (!nav) return;
+  navGlideTo(nav.querySelector('button.on'), animate);
+}
 
 // ---------- weather (Open-Meteo, no key) ----------
 const WMO = {0:'صافي ☀️',1:'صافي غالبًا 🌤️',2:'غائم جزئيًا ⛅',3:'غائم ☁️',45:'ضباب 🌫️',48:'ضباب 🌫️',51:'رذاذ 🌦️',53:'رذاذ 🌦️',55:'رذاذ 🌦️',61:'مطر خفيف 🌧️',63:'مطر 🌧️',65:'مطر غزير 🌧️',80:'زخات مطر 🌦️',81:'زخات مطر 🌧️',82:'زخات غزيرة ⛈️',95:'عاصفة رعدية ⛈️'};
@@ -8412,7 +8448,7 @@ for (const name of Object.keys(SECTIONS)) {
     navSeq++;
     if (!navRestoring) pushNav({ kind:'section', name, args });
     else navCurrent = { kind:'section', name, args };
-    document.querySelectorAll('#bottomnav button').forEach(b=>b.classList.toggle('on', b.dataset.go===name));
+    document.querySelectorAll('#bottomnav button').forEach(b=>b.classList.toggle('on', b.dataset.go===name)); try { navGlideCurrent(true); } catch(e) {}
     return orig.apply(this, args);
   };
 }

@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='119';
+  var V='120';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1762,6 +1762,15 @@ body.mushaf-open{overflow:hidden}
   background:#f6efd6;font-weight:700;color:#6b5416;font-size:.95rem}
 .mushaf-text{font-family:var(--quran-font);text-align:justify;text-align-last:justify;-webkit-text-align-last:justify;line-height:1.95;width:100%;color:#14261a}
 .mushaf-text .quran-ayah-num{font-size:.62em;color:#8a6a12;margin:0 .18em}
+/* v120: انتقال انزلاق ناعم بين الشاشات + المؤشر الذهبي بيتزحلق بين التابات */
+.view.view-in{position:relative;z-index:9;animation:zrViewIn .36s cubic-bezier(.22,.78,.34,1) both}
+.view.view-out{display:block;position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2;background:var(--cream);animation:zrViewOut .36s cubic-bezier(.22,.78,.34,1) both}
+@keyframes zrViewIn{from{transform:translateX(-100%)}to{transform:none}}
+@keyframes zrViewOut{from{transform:none;opacity:1}to{transform:translateX(26%);opacity:.65}}
+#nav-glide{position:absolute;left:0;top:0;width:0;height:0;border-radius:999px;background:linear-gradient(180deg,#f6cf5f,var(--gold));box-shadow:0 0 0 3px rgba(217,162,40,.22),0 6px 18px rgba(217,162,40,.55);pointer-events:none;z-index:0;opacity:0;transition:left .36s cubic-bezier(.22,.78,.34,1),top .36s cubic-bezier(.22,.78,.34,1),width .36s cubic-bezier(.22,.78,.34,1),height .36s cubic-bezier(.22,.78,.34,1)}
+nav.bottom.has-glide button.on .ni{background:none;box-shadow:none;color:#3a2c05}
+nav.bottom.has-glide button.on{color:#f0c44f}
+@media(prefers-reduced-motion:reduce){.view.view-in,.view.view-out{animation:none}#nav-glide{transition:none}}
 /* v119: كارت الإنجاز الذهبي في شاشة حسابي */
 .ach-c{background:radial-gradient(125% 110% at 100% 0%,#1d6b3f 0%,#14532F 48%,#0e3d22 100%);border:1px solid rgba(217,162,40,.55);box-shadow:0 10px 26px rgba(14,61,34,.28)}
 .ach-c-top{display:flex;align-items:center;justify-content:space-between}
