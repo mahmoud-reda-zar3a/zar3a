@@ -5398,7 +5398,8 @@ SECTIONS.friends = async function (opts) {
     <div id="fr-chat"></div>`);
 
   // ---------- حالة القسم + الرسم (تصميم التبويبات) ----------
-  const frState = { friends: [], incoming: [], outgoing: [], blocked: [], near: { enabled: false, users: [] }, tab: 'all' };
+  const frState = { friends: [], incoming: [], outgoing: [], blocked: [], near: { enabled: false, users: [] }, tab: 'all',
+    sort: (() => { try { const v = localStorage.getItem('zar3a_friends_sort'); return ['new','old','az'].includes(v) ? v : 'new'; } catch (e) { return 'new'; } })() };
   const arNum = n => Number(n || 0).toLocaleString('ar-EG');
   const frDate = d => { try { return d ? new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d)) : ''; } catch (e) { return ''; } };
   const frDist = km => (km == null ? '' : km < 1 ? 'أقل من ١ كم منك' : 'على بعد ' + arNum(Math.round(km)) + ' كم منك');
@@ -5545,13 +5546,41 @@ SECTIONS.friends = async function (opts) {
     if (frState.tab === 'all') {
       if (frState.near.enabled && frState.near.users.length) nearBox.innerHTML = frHero(frState.near.users[0]);
       if (frState.incoming.length) incBox.innerHTML = frIncoming();
-      const sorted = frState.friends.slice().sort((a, b) => (b.since || 0) - (a.since || 0));
+      // v108: ترتيب الأصدقاء — الأحدث / الأقدم / أبجدي (ترتيب عربي)
+      const sortMode = frState.sort || 'new';
+      const byName = (a, b) => String(a.name || a.username || '').localeCompare(String(b.name || b.username || ''), 'ar');
+      const sorted = frState.friends.slice().sort((a, b) =>
+        sortMode === 'old' ? (a.since || 0) - (b.since || 0)
+        : sortMode === 'az' ? byName(a, b)
+        : (b.since || 0) - (a.since || 0));
+      const sortLabel = sortMode === 'old' ? 'مرتّبين بالأقدم' : sortMode === 'az' ? 'مرتّبين أبجديًا' : 'مرتّبين بالأحدث';
+      const sortHead = `<div class="fr-sec"><b>كل الأصدقاء</b>
+          <span class="fr-sortwrap">
+            <span>${sortLabel}</span>
+            <button type="button" class="fr-dots fr-sort-btn" id="fr-sort-btn" aria-haspopup="menu" aria-expanded="false" aria-label="ترتيب الأصدقاء">⋯</button>
+            <div class="fr-sort-menu" id="fr-sort-menu" role="menu" hidden>
+              <button type="button" role="menuitem" data-fr-sort="new" class="${sortMode === 'new' ? 'on' : ''}">الأحدث الأول</button>
+              <button type="button" role="menuitem" data-fr-sort="old" class="${sortMode === 'old' ? 'on' : ''}">الأقدم الأول</button>
+              <button type="button" role="menuitem" data-fr-sort="az" class="${sortMode === 'az' ? 'on' : ''}">أبجدي (أ ب ت)</button>
+            </div>
+          </span></div>`;
       listBox.innerHTML = sorted.length
-        ? `<div class="fr-sec"><b>كل الأصدقاء</b><span>مرتّبين بالأحدث</span></div>
+        ? `${sortHead}
            <div class="fr-list-card">${sorted.map(u => frRow(u, frChatBtn(u))).join('')}</div>
            <div class="fr-foot">… لكل صديق: من «⋯» — شات · ابعت قلب · إلغاء الصداقة · بلوك</div>`
-        : `<div class="fr-sec"><b>كل الأصدقاء</b><span>مرتّبين بالأحدث</span></div>
+        : `${sortHead}
            <div class="fr-empty">لسه معندكش أصدقاء — ابحث تحت أو ابعت طلب صداقة لأي حد في زرعة 🌱</div>`;
+      const sortBtn = $('#fr-sort-btn'), sortMenu = $('#fr-sort-menu');
+      if (sortBtn && sortMenu) sortBtn.onclick = e => {
+        e.stopPropagation();
+        sortMenu.hidden = !sortMenu.hidden;
+        sortBtn.setAttribute('aria-expanded', sortMenu.hidden ? 'false' : 'true');
+      };
+      document.querySelectorAll('[data-fr-sort]').forEach(b => b.onclick = () => {
+        frState.sort = b.dataset.frSort;
+        try { localStorage.setItem('zar3a_friends_sort', frState.sort); } catch (e) {}
+        paint();
+      });
       if (frState.blocked.length) listBox.innerHTML +=
         `<div class="fr-sec"><b>المحظورون</b><span>${arNum(frState.blocked.length)}</span></div>
          <div class="fr-list-card">${frState.blocked.map(u => `<div class="fr-row">
