@@ -32,7 +32,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v94: من غير سبلاش تاني) */
 (function(){try{
-  var V='98';
+  var V='100';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     try{ sessionStorage.setItem('zar3a_splash_done',String(Date.now())); }catch(e){}
@@ -78,6 +78,11 @@ header.top .sub{font-size:.78rem;opacity:.85}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:14px;box-shadow:0 2px 10px rgba(20,83,47,.06)}
 .card h2{font-size:1.15rem;color:var(--green);margin-bottom:8px}
 .muted{color:var(--muted);font-size:.88rem}
+/* v100: سجل الرشّة اختياري — سطر هادي مطوي آخر «معاك خطوة بخطوة»، مش في مسار الخطة */
+.phi-opt{margin-top:14px;background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:0 16px}
+.phi-opt>summary{cursor:pointer;padding:13px 0;color:var(--muted);font-weight:800;font-size:.9rem;list-style-position:inside}
+.phi-opt[open]>summary{color:var(--green);border-bottom:1px solid var(--line)}
+.phi-opt .phi-body{padding:2px 0 14px}
 .greet{font-size:1.35rem;font-weight:900;color:var(--green)}
 .clock{font-size:1.6rem;font-weight:900;color:var(--gold);direction:ltr;text-align:right}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}

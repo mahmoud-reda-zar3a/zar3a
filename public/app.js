@@ -2067,8 +2067,10 @@ SECTIONS.plans = async function (prefillCrop, focus) {
     <div><label>تاريخ البدء</label><input id="p-start" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
     <div style="height:12px"></div><button class="btn" id="p-create">اعمل الخطة</button>
     <div class="err" id="p-err"></div></div>
-    <div class="card" id="p-phi"><h2>🧪 سجل رشّة: فترة الأمان قبل الحصاد</h2>
-    <p class="muted">سجّل الرشّة وفترة الأمان المكتوبة على ملصق العبوة، والتطبيق يحسب أول يوم يبقى فيه الحصاد آمن ويضيفه خطوة في خطة المحصول. والإشعارات هتفكرك قبل الميعاد بيوم وفي صباح يومه.</p>
+    <div id="p-list"></div>
+    <details class="phi-opt" id="p-phi"><summary>🧪 سجّل رشّة (اختياري)</summary>
+    <div class="phi-body">
+    <p class="muted">لو فترة الأمان مكتوبة على ملصق العبوة وعندك الرقم، تقدر تسجّلها هنا والتطبيق يحسب أول يوم يبقى فيه الحصاد آمن ويضيفه خطوة في خطة المحصول (والإشعارات هتفكرك قبل الميعاد بيوم وفي صباح يومه). ولو مش عارف الرقم، سيبها زي ما هي — الخطة شغالة عادي من غيرها ومفيش حاجة ناقصة.</p>
     <label>الخطة/المحصول</label><select id="p-phi-plan"><option value="">اختار من خططك</option></select>
     <div class="flex"><div><label>المبيد/المنتج</label><input id="p-phi-product" placeholder="اسم المنتج"></div>
     <div><label>تاريخ الرش</label><input id="p-phi-date" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
@@ -2076,8 +2078,8 @@ SECTIONS.plans = async function (prefillCrop, focus) {
     <div><label>مصدر الرقم</label><input id="p-phi-source" placeholder="ملصق العبوة"></div></div>
     <p class="muted">⚠️ فترة الأمان بتتاخد من ملصق العبوة أو من مصدر مكتوب بس. التطبيق مش بيخترع رقم، ولو الرقم مش مكتوب عندك راجع الملصق قبل ما تسجل.</p>
     <div style="height:10px"></div><button class="btn" id="p-phi-save">سجّل الرشّة واحسب يوم الحصاد الآمن</button>
-    <div class="err" id="p-phi-err"></div></div>
-    <div id="p-list"></div>`);
+    <div class="err" id="p-phi-err"></div>
+    </div></details>`);
   bindAreaPicker('p');
   const updImg = () => { const el=$('#p-img'); if(el) el.innerHTML = cropImg(CROPS.find(c => c.name === $('#p-crop').value), true); };
   $('#p-crop').onchange = updImg; updImg();
@@ -2128,8 +2130,9 @@ SECTIONS.plans = async function (prefillCrop, focus) {
       render();
     } catch (e) { const x = $('#p-err'); if(x){x.textContent = e.message; x.style.display = 'block';} }
   };
-  // فترة الأمان قبل الحصاد (PHI): الرقم لازم يكون من ملصق العبوة أو من مصدر مكتوب —
-  // مفيش رقم افتراضي في التطبيق. الخطوة بتتضاف آخر الخطة (مش بترتيب التاريخ)
+  // فترة الأمان قبل الحصاد (PHI) — اختياري (v100): مطوي تحت سطر «سجّل رشّة (اختياري)»
+  // آخر الشاشة، ومش جزء من مسار «اعمل الخطة». الرقم لازم يكون من ملصق العبوة أو من
+  // مصدر مكتوب — مفيش رقم افتراضي في التطبيق، ولو مسجّلش حاجة الخطة بتشتغل زي ما هي. الخطوة بتتضاف آخر الخطة (مش بترتيب التاريخ)
   // عشان ترقيم الخطوات القديمة ما يتغيرش، والعرض بيرتب بالتاريخ في render.
   $('#p-phi-save').onclick = async () => {
     const err = $('#p-phi-err'); err.style.display = 'none';
