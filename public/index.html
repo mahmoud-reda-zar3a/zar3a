@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='123';
+  var V='124';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -748,6 +748,17 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
 .call-info b{color:var(--green)}
 .call-info .muted{color:#52604e!important;font-weight:700}
 .call-timer{display:inline-flex;align-items:center;justify-content:center;margin-top:7px;padding:3px 16px;border:1.5px solid rgba(20,83,47,.45);border-radius:999px;background:#eef4e9;color:var(--green);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.18rem;font-weight:800;letter-spacing:2px;font-variant-numeric:tabular-nums;line-height:1.45;direction:ltr}
+/* v124: صورة الطرف التاني تملأ شاشة المكالمة كلها (فيديو أو صورته) */
+.call-overlay:not(.is-voice) #call-avatar-wrap{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important;z-index:1}
+.call-overlay:not(.is-voice) #call-avatar{width:100%!important;height:100%!important;border-radius:0!important;border:0!important;box-shadow:none!important;background:linear-gradient(165deg,#1d6b3f 0%,#14532F 48%,#082d1a 100%)!important;overflow:hidden}
+.call-overlay:not(.is-voice) #call-avatar img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:0!important}
+.call-overlay:not(.is-voice) #call-avatar .ic{width:min(50vw,340px)!important;height:min(50vw,340px)!important;color:#a9dcb9!important}
+.call-overlay:not(.is-voice) .call-ring{display:none!important}
+.call-overlay:not(.is-voice) .call-avatar-initial{font-family:"Aref Ruqaa",serif;font-size:min(38vh,260px)!important;line-height:1;color:rgba(233,245,236,.20)!important;text-shadow:none}
+.call-overlay:not(.is-voice) .call-btn-wrap{color:#f4f8f0!important;text-shadow:0 1px 6px rgba(0,0,0,.45)}
+.call-overlay:not(.is-voice) .call-btn-wrap>span:last-child{color:#f4f8f0!important}
+.call-overlay:not(.is-voice) #call-kind-badge{top:calc(28px + env(safe-area-inset-top));bottom:auto;inset-inline-start:28px;inset-inline-end:auto}
+.call-overlay #call-remote{z-index:0}
 /* v123: أزرار المكالمة والعدّاد في آخر الشاشة بدل النص */
 .call-bottom{position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px}
 .call-bottom .call-controls{position:static;margin-top:0!important}
