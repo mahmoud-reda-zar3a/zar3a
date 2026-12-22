@@ -380,7 +380,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=84',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=85',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -445,7 +445,7 @@ function handleZar3aBack(){
   const media=document.getElementById('media-viewer'); if(media){ media.remove(); return true; }
   const profile=document.getElementById('profile-overlay'); if(profile){ profile.remove(); document.body.classList.remove('profile-open'); return true; }
   const a4=document.getElementById('a4-overlay'); if(a4){ a4.remove(); document.body.classList.remove('a4-open'); return true; }
-  const onboard=document.getElementById('zar3a-onboard'); if(onboard && !onboard.classList.contains('hide')){ document.getElementById('ob-skip')?.click(); return true; }
+  const onboard=document.getElementById('zar3a-onboard'); if(onboard && !onboard.classList.contains('hide')){ if(window.__zar3aOnboardBack) window.__zar3aOnboardBack(); else document.getElementById('ob-skip')?.click(); return true; }
   if(backLayers.length){ const layer=backLayers.pop(); try{layer.closeFn()}catch(e){} return true; }
   const callOv=document.getElementById('call-overlay');
   if(callOv && callOv.style.display==='flex'){ toast('المكالمة شغالة — اقفلها من زرار إنهاء المكالمة'); return true; }
@@ -785,15 +785,15 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=84" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=84" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=84" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=84" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=84" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=84" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=84" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=84" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=84" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=85" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=85" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=85" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=85" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=85" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=85" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=85" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=85" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=85" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -1209,7 +1209,7 @@ $('#auth-go').onclick = async () => {
       ? { name: $('#r-name').value, mobile: $('#r-mobile').value, username: $('#r-username').value, gender: $('#r-gender').value, role: $('#r-role').value, password: $('#auth-pw').value }
       : { identifier: $('#l-id').value, password: $('#auth-pw').value };
     const d = await api('/api/' + authMode, { method: 'POST', body });
-    ME = d.user; enterApp();
+    ME = d.user; enterApp(); applyPendingOnboarding();
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
 };
 async function doLogout() { stopRinging(); if (callState) await endCall(true); hideIncoming(); await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; try { localStorage.removeItem('zar3a_me_offline'); } catch (e) {} show('auth'); }
@@ -1329,6 +1329,7 @@ function cacheMeOffline() {
   } catch (e) {}
 }
 function enterApp() {
+  if (ME && ME.notifPrefs && ME.notifPrefs.onboardingDone) obMarkSeen();
   cacheMeOffline();
   syncThemeFromAccount(); syncChatThemeFromAccount();
   paintGreeting(); renderIdentityPrompt();
@@ -5894,7 +5895,7 @@ async function pushState() {
   const sub = await reg.pushManager.getSubscription();
   return { supported: true, permission: Notification.permission, subscribed: !!sub, reg, sub };
 }
-async function enableScreenPush(statusEl) {
+async function enableScreenPush(statusEl, opts) {
   const say = t => { if (statusEl) statusEl.textContent = t; };
   if (IN_APP) { say('إشعارات الشاشة شغالة من التطبيق ✅ هتوصلك من فوق حتى والتطبيق مقفول، بس اسمح بإشعارات زرعة من إعدادات الموبايل.'); return true; }
   try {
@@ -5908,6 +5909,7 @@ async function enableScreenPush(statusEl) {
     if (!sub) sub = await st.reg.pushManager.subscribe({
       userVisibleOnly: true, applicationServerKey: urlB64ToUint8(key.publicKey) });
     await api('/api/push/subscribe', { method: 'POST', body: { subscription: sub.toJSON() } });
+    if (opts && opts.sendTest === false) { say('تمام ✅ إشعارات الشاشة اتفعّلت.'); return true; }
     const t = await api('/api/push/test', { method: 'POST', body: {} }).catch(() => null);
     say(t && t.sent ? 'تمام ✅ إشعارات الشاشة اتفعّلت وبعتنا إشعار تجريبي، هيوصلك من فوق حتى والتطبيق مقفول.'
       : 'اتسجل جهازك ✅ لو الإشعار التجريبي ما ظهرش، ثبّت زرعة على الشاشة الرئيسية واتأكد إن إشعارات Chrome مسموحة.');
@@ -5948,6 +5950,7 @@ function notifPrefsUI(container) {
      </div>
      <div class="switch-row"><span>🌅 تذكير صباح يوم الخطوة كمان<br><span class="muted">«النهاردة عندك كذا» في المعاد اللي فوق.</span></span>
       <input type="checkbox" data-np="planMorning" ${prefs.planMorning !== false ? 'checked' : ''}></div>
+     <div style="margin:6px 0"><label>💧 وقت الري المعتاد</label><input type="time" id="np-irrigation-time" value="${esc(prefs.irrigationTime || '06:00')}"></div>
      <p class="muted">على التطبيق المثبّت الإشعار بيوصلك بصوت الموبايل حتى والتطبيق مقفول (الفحص كل ربع ساعة تقريبًا).</p>
      <div class="switch-row" style="margin-top:10px"><span>📲 إشعارات الشاشة<br><span class="muted">تظهر من فوق على شاشة الموبايل حتى والتطبيق مقفول (صلاة وأذكار وطقس وزراعة وتذكيراتك). محتاجة تسمح بالإشعارات، وتثبيت زرعة على الشاشة الرئيسية بيساعد على أندرويد.</span></span></div>
      <button class="btn small" id="np-push" style="margin-top:6px">📲 فعّل إشعارات الشاشة</button>
@@ -5966,7 +5969,9 @@ function notifPrefsUI(container) {
   const savePrefs = async () => {
     const next = { salawat: salawatEnabled(), salawatMinutes: salawatMinutes(),
       planReminderTime: (container.querySelector('#np-plan-time') || {}).value || '19:00',
-      planMorningTime: (container.querySelector('#np-plan-morning-time') || {}).value || '07:00' };
+      planMorningTime: (container.querySelector('#np-plan-morning-time') || {}).value || '07:00',
+      irrigationTime: (container.querySelector('#np-irrigation-time') || {}).value || '06:00',
+      onboardingDone: !!(ME && ME.notifPrefs && ME.notifPrefs.onboardingDone) };
     container.querySelectorAll('[data-np]').forEach(x => next[x.dataset.np] = x.checked);
     if (ME) ME.notifPrefs = next;
     try { localStorage.setItem('zr3a_notif_sound', next.sound === false ? '0' : '1'); } catch (e) {}
@@ -5976,51 +5981,238 @@ function notifPrefsUI(container) {
     refreshBadge();
   };
   container.querySelectorAll('[data-np]').forEach(c => c.onchange = savePrefs);
-  container.querySelectorAll('#np-plan-time,#np-plan-morning-time').forEach(c => c.onchange = savePrefs);
+  container.querySelectorAll('#np-plan-time,#np-plan-morning-time,#np-irrigation-time').forEach(c => c.onchange = savePrefs);
 }
 
 
-// ---------- v44: سبلاش كل مرة + ٣ شاشات تعريف أول مرة بس ----------
-const OB_SCREENS = [
-  { cls: 'c1', title: 'صوّر المحصول واعرف علاجه',
-    text: 'صوّر أي زرعة، وزرعة تشخّص المشكلة وتقولك على المبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.',
-    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=84" alt="" aria-hidden="true">' },
-  { cls: 'c2', title: 'معاك خطوة بخطوة',
-    text: 'خطة زراعة وبرنامج تسميد يوم بيوم، وتذكير بصوت قبل كل خطوة، وطقس موقعك وتنبيه زراعي لبكرة عشان تاخد بالك.',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg>' },
-  { cls: 'c3', title: 'حوكا AI وأصحابك وركن ديني',
-    text: 'اسأل حوكا AI أي حاجة، وكلّم زمايلك شات وصوت وفيديو، وأذكار ومواقيت صلاة وأذان يوصلك في معاده.',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="2.5"/><line x1="12" y1="8" x2="12" y2="4.5"/><circle cx="12" cy="3" r="1.2"/><line x1="9" y1="13.5" x2="9.01" y2="13.5"/><line x1="15" y1="13.5" x2="15.01" y2="13.5"/><path d="M9.5 17h5"/></svg>',
-    credit: 'من تطوير مهندس محمود رضا' },
+// ---------- v85: أول دخول — ترحيب ← تنبيهات وري ← إذن موقع ← إذن إشعارات ----------
+// (خطوة «ب» متشالة بطلب محمود، ومحتوى التعريف القديم مدمج في شاشة الترحيب)
+const OB85_DRAFT = 'zar3a_onboarding_v85_draft';
+const OB85_PENDING = 'zar3a_onboarding_v85_pending';
+const OB85_TOGGLES = [
+  ['agriculture', '💧', 'تنبيه الري والزراعة', 'ري وتسميد ورش وخطوات الخطة والحصاد'],
+  ['weather', '🌤️', 'تحذير الطقس', 'طقس بكرة وصقيع وحر ومطر ورياح'],
+  ['reminders', '✨', 'حوكا والتذكيرات', 'رد حوكا وأي حاجة تطلب منه يفكرك بيها'],
+  ['prayer', '🕌', 'مواقيت الصلاة', 'تذكير بوقت الصلاة والأذان'],
 ];
 function obSeen() { try { return localStorage.getItem('zar3a_onboarding_done') === '1'; } catch (e) { return true; } }
 function obMarkSeen() { try { localStorage.setItem('zar3a_onboarding_done', '1'); } catch (e) {} }
+function ob85Read(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
+function ob85Write(key, value) { try { value ? localStorage.setItem(key, JSON.stringify(value)) : localStorage.removeItem(key); } catch (e) {} }
+function ob85DefaultState() {
+  const prefs = (ME && ME.notifPrefs) || {};
+  return {
+    step: 0,
+    toggles: { agriculture: prefs.agriculture !== false, weather: prefs.weather !== false,
+      reminders: prefs.reminders !== false, prayer: prefs.prayer === true },
+    irrigationTime: prefs.irrigationTime || '06:00',
+    location: null, locationState: '', notificationsState: ''
+  };
+}
+async function applyPendingOnboarding() {
+  const pending = ob85Read(OB85_PENDING);
+  if (!pending || !ME) return false;
+  const prefs = Object.assign({}, ME.notifPrefs || {}, pending.prefs || {}, { onboardingDone: true });
+  const body = { notifPrefs: prefs };
+  if (pending.location && typeof pending.location.lat === 'number' && typeof pending.location.lon === 'number') {
+    body.lat = pending.location.lat; body.lon = pending.location.lon;
+    body.locLabel = pending.location.label || '';
+  }
+  try {
+    const d = await api('/api/profile', { method: 'POST', body });
+    if (d && d.user) ME = d.user;
+    ob85Write(OB85_PENDING, null); obMarkSeen(); cacheMeOffline();
+    if (body.lat !== undefined) loadWeatherSaved();
+    if (pending.notificationsState === 'granted' && !IN_APP)
+      enableScreenPush(null, { sendTest: false }).catch(() => {});
+    return true;
+  } catch (e) { return false; } // تفضل محفوظة وتتطبق أول ما النت/الحساب يظبط
+}
 function runOnboarding() {
   const box = document.getElementById('zar3a-onboard');
   if (!box) return;
   const body = document.getElementById('ob-body');
   const dots = [...document.querySelectorAll('#ob-dots i')];
   const nextBtn = document.getElementById('ob-next');
-  let i = 0;
-  const finish = () => { obMarkSeen(); box.classList.add('hide'); setTimeout(() => { box.remove(); runOpeningAnimation(); }, 450); };
-  const render = () => {
-    const s = OB_SCREENS[i];
-    body.innerHTML = `<div class="ob-ic ${s.cls}">${s.icon}</div><div class="ob-title">${s.title}</div><p class="ob-text">${s.text}</p>` +
-      (s.credit ? `<div class="ob-credit">🌱 ${s.credit}</div>` : '');
-    dots.forEach((d, j) => d.classList.toggle('on', j === i));
-    nextBtn.textContent = i === OB_SCREENS.length - 1 ? 'ابدأ دلوقتي 🌱' : 'التالي';
-    document.getElementById('ob-skip').style.visibility = i === OB_SCREENS.length - 1 ? 'hidden' : 'visible';
+  const skipBtn = document.getElementById('ob-skip');
+  const backBtn = document.getElementById('ob-back');
+  const progress = document.getElementById('ob-progress-fill');
+  const stepLabel = document.getElementById('ob-step-label');
+  let state = Object.assign(ob85DefaultState(), ob85Read(OB85_DRAFT) || {});
+  state.step = Math.min(3, Math.max(0, state.step | 0));
+  let busy = false;
+  const saveDraft = () => ob85Write(OB85_DRAFT, state);
+  const finish = (apply) => {
+    if (apply) {
+      const prefs = Object.assign({}, (ME && ME.notifPrefs) || {}, state.toggles, {
+        irrigationTime: state.irrigationTime || '06:00',
+        planMorningTime: state.irrigationTime || '06:00', onboardingDone: true });
+      ob85Write(OB85_PENDING, { prefs, location: state.location,
+        notificationsState: state.notificationsState, completedAt: Date.now() });
+    }
+    ob85Write(OB85_DRAFT, null); obMarkSeen();
+    window.__zar3aOnboardBack = null;
+    box.classList.add('hide');
+    setTimeout(() => { box.remove(); runOpeningAnimation(); if (apply) applyPendingOnboarding(); }, 450);
   };
-  nextBtn.onclick = () => { if (i < OB_SCREENS.length - 1) { i++; render(); } else finish(); };
-  document.getElementById('ob-skip').onclick = finish;
-  let tx = null;
-  box.addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, { passive: true });
-  box.addEventListener('touchend', e => {
-    if (tx === null) return;
-    const dx = e.changedTouches[0].clientX - tx; tx = null;
-    if (dx > 45 && i < OB_SCREENS.length - 1) { i++; render(); }
-    else if (dx < -45 && i > 0) { i--; render(); }
-  }, { passive: true });
+  const setStatus = text => { const el = document.getElementById('ob-status'); if (el) el.textContent = text || ''; };
+  const bellSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>';
+  const pinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>';
+  const sproutSvg = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 84V48" stroke="#14532F" stroke-width="6" stroke-linecap="round"/><path d="M50 52C50 34 62 22 82 20c0 20-12 32-32 32z" fill="#1d6b3e"/><path d="M50 62c0-14-10-24-25-24 0 14 10 24 25 24z" fill="#D9A228"/></svg>';
+  const alertsSummary = () => `<div class="ob-dim-card" aria-hidden="true"><div class="ob-dim-icon">${bellSvg}</div>
+    <b>خلي زرعة ينبهك في وقته</b><span>التنبيهات اللي اخترتها ووقت الري ${esc(state.irrigationTime || '06:00')}</span></div>`;
+  function render() {
+    saveDraft();
+    dots.forEach((d, j) => d.classList.toggle('on', j === state.step));
+    if (progress) progress.style.width = ((state.step + 1) * 25) + '%';
+    if (stepLabel) stepLabel.textContent = 'خطوة ' + (state.step + 1) + ' من ٤';
+    backBtn.style.visibility = state.step > 0 && !busy ? 'visible' : 'hidden';
+    skipBtn.style.visibility = state.step < 2 && !busy ? 'visible' : 'hidden';
+    nextBtn.disabled = busy;
+    if (state.step === 0) {
+      nextBtn.textContent = 'يلا بينا 🌱';
+      body.innerHTML = `<div class="ob-hero">${sproutSvg}</div>
+        <div class="ob-title" tabindex="-1">أهلاً بيك في زرعة</div>
+        <p class="ob-text">رفيقك في الحقل من أول البذرة لحد الحصاد، في سطر واحد و٣ مزايا:</p>
+        <div class="ob-features">
+          <div><img src="/crop-camera.svg?v=85" alt=""><span><b>صوّر المحصول واعرف علاجه</b><small>تشخيص والمبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.</small></span></div>
+          <div><span class="ob-feature-ic">🌱</span><span><b>معاك خطوة بخطوة</b><small>خطة زراعة وتسميد يوم بيوم، وطقس موقعك وتنبيه لبكرة.</small></span></div>
+          <div>${houkaIcon('ob-houka')}<span><b>حوكا AI وأصحابك وركن ديني</b><small>اسأل أي حاجة، وكلّم زمايلك، وأذكار ومواقيت صلاة وأذان.</small></span></div>
+        </div>
+        <div class="ob-credit">🌱 من تطوير مهندس محمود رضا</div>`;
+    } else if (state.step === 1) {
+      nextBtn.textContent = 'حفظ وكمّل';
+      body.innerHTML = `<div class="ob-ic c2">${bellSvg}</div>
+        <div class="ob-title" tabindex="-1">خلي زرعة ينبهك في وقته</div>
+        <p class="ob-text">المفاتيح جاهزة، شغّل واقفل اللي يناسبك. تقدر تغيّرها بعدين من إعدادات الإشعارات.</p>
+        <div class="ob-toggles">${OB85_TOGGLES.map(t => `
+          <label class="ob-toggle"><span class="ob-toggle-ic">${t[1]}</span>
+            <span class="ob-toggle-text"><b>${t[2]}</b><small>${t[3]}</small></span>
+            <input type="checkbox" data-ob-toggle="${t[0]}" ${state.toggles[t[0]] ? 'checked' : ''} aria-label="${t[2]}">
+            <i aria-hidden="true"></i></label>`).join('')}
+          <label class="ob-time"><span><b>💧 وقت الري المعتاد</b><small>هنظبط تذكير صباح خطوات الزراعة عليه.</small></span>
+            <input type="time" id="ob-irrigation-time" value="${esc(state.irrigationTime || '06:00')}"></label>
+        </div>`;
+      body.querySelectorAll('[data-ob-toggle]').forEach(el => el.onchange = () => {
+        state.toggles[el.dataset.obToggle] = el.checked; saveDraft();
+      });
+      body.querySelector('#ob-irrigation-time').onchange = e => {
+        state.irrigationTime = e.target.value || '06:00'; saveDraft();
+      };
+    } else if (state.step === 2) {
+      nextBtn.textContent = state.locationState === 'granted' ? 'تمام، كمّل' : 'اسمح بالموقع';
+      body.innerHTML = `${alertsSummary()}
+        <div class="ob-sheet" role="group" aria-labelledby="ob-sheet-title">
+          <div class="ob-sheet-icon">${pinSvg}</div>
+          <div class="ob-sheet-title" id="ob-sheet-title" tabindex="-1">زرعة محتاج يعرف مكانك</div>
+          <p>عشان الطقس والتنبيه الزراعي ومواقيت الصلاة يبقوا على مكان أرضك بالظبط.</p>
+          <p class="ob-privacy">موقعك بيتحفظ في حسابك للطقس والصلاة، ومش بيظهر للأصدقاء من نفسه؛ «من قريب مني» اختيار لوحده بعدين.</p>
+          <div class="ob-status" id="ob-status" aria-live="polite">${state.locationState === 'granted' ? 'اتحدد موقعك ✓' : ''}</div>
+          <button type="button" class="ob-sheet-skip" id="ob-sheet-skip">سيب دلوقتي</button>
+        </div>`;
+      body.querySelector('#ob-sheet-skip').onclick = () => {
+        if (busy) return; state.locationState = state.locationState || 'skipped'; state.step = 3; render();
+      };
+    } else {
+      const granted = state.notificationsState === 'granted' ||
+        (!IN_APP && 'Notification' in window && Notification.permission === 'granted');
+      if (granted) state.notificationsState = 'granted';
+      nextBtn.textContent = granted ? 'تمام، ابدأ استخدام زرعة 🌱' : 'اسمح بالإشعارات';
+      body.innerHTML = `${alertsSummary()}
+        <div class="ob-sheet" role="group" aria-labelledby="ob-sheet-title">
+          <div class="ob-sheet-icon">${bellSvg}</div>
+          <div class="ob-sheet-title" id="ob-sheet-title" tabindex="-1">خلينا ننبهك في وقته</div>
+          <p>الإشعارات هتوصلك من فوق حتى والتطبيق مقفول، على قد ما نظام الموبايل يسمح.</p>
+          <div class="ob-notif-preview" aria-label="معاينة إشعار">
+            <div class="ob-notif-head"><img src="/icon-192.png" alt=""><b>زرعة</b><span>الآن</span><i></i><em>جديد</em></div>
+            <b>وقت ري الطماطم</b>
+            <span>الشبكة التانية محتاجة ري النهاردة ٦ الصبح، والجو صافي والرطوبة ٩١٪</span>
+            <div class="ob-notif-actions"><span>افتح</span><span>تم</span></div>
+          </div>
+          <div class="ob-status" id="ob-status" aria-live="polite">${granted ? 'الإشعارات مفعّلة ✓' : ''}</div>
+          <button type="button" class="ob-sheet-skip" id="ob-sheet-skip">سيب دلوقتي</button>
+        </div>`;
+      body.querySelector('#ob-sheet-skip').onclick = () => {
+        if (busy) return; state.notificationsState = state.notificationsState || 'skipped'; finish(true);
+      };
+    }
+    const focusTarget = body.querySelector('.ob-title,.ob-sheet-title');
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
+  }
+  async function askLocation() {
+    if (state.locationState === 'granted') { state.step = 3; render(); return; }
+    if (!navigator.geolocation) {
+      state.locationState = 'unsupported';
+      setStatus('تحديد الموقع مش متاح هنا، تقدر تكتب مدينتك يدويًا من الرئيسية بعد الدخول.');
+      nextBtn.textContent = 'كمّل من غير موقع'; return;
+    }
+    busy = true; render(); setStatus('بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.');
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      let label = '';
+      try { label = await resolveWeatherLabel(lat, lon, '', true); } catch (e) {}
+      state.location = { lat, lon, label: label || '' };
+      state.locationState = 'granted'; busy = false;
+      try { localStorage.setItem('zr3a_loc', JSON.stringify(state.location)); } catch (e) {}
+      state.step = 3; render();
+    }, () => {
+      busy = false; state.locationState = 'denied'; render();
+      setStatus('الإذن ما اتفعّلش. تقدر تفعّله بعدين من إعدادات الموبايل، أو تكتب مدينتك يدويًا من الرئيسية.');
+      nextBtn.textContent = 'جرّب تاني';
+    }, { timeout: 12000, maximumAge: 300000 });
+  }
+  function askNotifications() {
+    if (state.notificationsState === 'granted') { finish(true); return; }
+    if (IN_APP) {
+      const bridge = window.Zar3aNative;
+      if (bridge && typeof bridge.requestNotificationPermission === 'function') {
+        busy = true; render(); setStatus('اسمح بالإشعارات لو ظهر طلب الإذن من الموبايل.');
+        const id = 'ob85_' + Date.now();
+        window.__zar3aNotificationPermissionResult = (cbId, granted) => {
+          if (cbId !== id) return;
+          busy = false; state.notificationsState = granted ? 'granted' : 'denied'; render();
+          if (!granted) setStatus('الإذن ما اتفعّلش. تقدر تفعّله بعدين من إعدادات الموبايل ← التطبيقات ← زرعة ← الإشعارات.');
+        };
+        try { bridge.requestNotificationPermission(id); return; }
+        catch (e) { busy = false; }
+      }
+      state.notificationsState = 'unsupported'; render();
+      setStatus('لو ظهر طلب الإشعارات من الموبايل اسمح بيه، ولو ما ظهرش فعّل إشعارات زرعة من إعدادات التطبيق.');
+      nextBtn.textContent = 'تمام، ابدأ استخدام زرعة 🌱';
+      state.notificationsState = 'skipped';
+      return;
+    }
+    if (!('Notification' in window)) {
+      state.notificationsState = 'unsupported'; render();
+      setStatus('المتصفح ده مش بيدعم إشعارات الشاشة، بس إشعارات جوه زرعة هتوصلك عادي.');
+      nextBtn.textContent = 'تمام، ابدأ استخدام زرعة 🌱';
+      state.notificationsState = 'skipped';
+      return;
+    }
+    busy = true; render(); setStatus('اسمح بالإشعارات لو ظهر طلب الإذن.');
+    Notification.requestPermission().then(perm => {
+      busy = false; state.notificationsState = perm === 'granted' ? 'granted' : 'denied'; render();
+      if (perm !== 'granted') setStatus('الإذن ما اتفعّلش. تقدر تفعّله بعدين من إعدادات المتصفح أو الموبايل.');
+    }).catch(() => {
+      busy = false; state.notificationsState = 'denied'; render();
+      setStatus('مش قادر أطلب إذن الإشعارات دلوقتي، تقدر تفعّله بعدين من الإعدادات.');
+    });
+  }
+  nextBtn.onclick = () => {
+    if (busy) return;
+    if (state.step < 2) { state.step++; render(); }
+    else if (state.step === 2) {
+      if (state.locationState === 'unsupported') { state.step = 3; render(); }
+      else askLocation();
+    } else if (state.notificationsState === 'skipped' || state.notificationsState === 'granted') finish(true);
+    else askNotifications();
+  };
+  backBtn.onclick = () => { if (!busy && state.step > 0) { state.step--; render(); } };
+  skipBtn.onclick = () => { if (!busy) finish(false); };
+  window.__zar3aOnboardBack = () => {
+    if (busy) return;
+    if (state.step > 0) { state.step--; render(); } else finish(false);
+  };
   render();
   box.classList.add('show');
 }
@@ -6045,12 +6237,13 @@ async function zar3aIntro(loggedIn) {
   window.__zar3aIntroDone = true;
   const splash = document.getElementById('zar3a-splash');
   if (splash) { splash.classList.add('hide'); setTimeout(() => splash.remove(), 500); }
-  // التعريف أول مرة بس: المستخدم الجديد يشوفه قبل الرئيسية/الدخول،
-  // واللي عنده حساب وداخل أصلًا ما نزعجوش — نعلّمه إنه شافه وخلاص
+  // أول دخول بس قبل الرئيسية/الدخول؛ اللي داخل بحسابه أصلًا ما نزعجوش،
+  // واختيارات أول دخول المحفوظة تتطبق على حسابه أول ما يدخل
   if (!obSeen() && !loggedIn) {
-    setTimeout(runOnboarding, 350); // بعد ما يخلص التعريف يشتغل أنيميشن الفتح
+    setTimeout(runOnboarding, 350); // بعد ما يخلص الإعداد يشتغل أنيميشن الفتح
   } else {
     if (!obSeen()) obMarkSeen();
+    if (loggedIn) applyPendingOnboarding();
     document.getElementById('zar3a-onboard')?.remove();
     setTimeout(runOpeningAnimation, 180); // الرئيسية/الدخول ظهرت: البرعم يطلع ويتروي
   }
@@ -6087,7 +6280,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '84' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '85' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -6099,7 +6292,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=84', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=85', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
