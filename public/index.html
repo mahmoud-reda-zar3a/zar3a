@@ -32,7 +32,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v94: من غير سبلاش تاني) */
 (function(){try{
-  var V='94';
+  var V='95';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     try{ sessionStorage.setItem('zar3a_splash_done',String(Date.now())); }catch(e){}
@@ -1639,6 +1639,21 @@ html[data-theme="dark"] .adhan-now-pill{background:#2a2110;border-color:#4a3a17;
 html[data-theme="dark"] .adhan-brand{color:#9dc3a9}
 @media(max-width:380px){.adhan-name{font-size:3rem}.adhan-clock{font-size:2rem}.adhan-stop,.adhan-done{font-size:1.02rem;padding:17px 10px}}
 @media(prefers-reduced-motion:reduce){.adhan-screen{animation:none}.adhan-now-pill i{animation:none}}
+<style>/* v95: مفضلة القراء — نجمة جنب كل قارئ والمفضلة فوق القائمة */
+.qrec-list{max-height:min(60vh,520px);overflow:auto;margin-top:6px;padding-inline:2px;-webkit-overflow-scrolling:touch}
+.qrec-head{display:flex;align-items:center;gap:6px;margin:10px 2px 2px;font-family:var(--quran-font);font-size:1.02rem;font-weight:800;color:var(--green)}
+.qrec-row{padding:6px 4px;flex-wrap:nowrap;align-items:center}
+.qrec-row.cur{background:#f6fbf3;border-radius:12px}
+.qrec-row .qrec-name{cursor:pointer;flex:1 1 auto;min-width:0;font-size:1.12rem;line-height:1.7}
+.qrec-row .quran-actions{flex:0 0 auto}
+.qrec-star{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border-radius:999px;background:#fff8e6;border:1.5px solid rgba(217,162,40,.6);color:#c99a2e;cursor:pointer}
+.qrec-star .ic{width:18px;height:18px}
+.qrec-star.on{background:var(--gold);border-color:var(--gold);color:#3a2c05}
+.qrec-star.on .ic polygon{fill:currentColor}
+.qrec-empty{padding:10px 4px;font-size:1rem}
+html[data-theme="dark"] .qrec-star{background:#10251a;border-color:var(--line);color:#d9a228}
+html[data-theme="dark"] .qrec-star.on{background:var(--gold);border-color:var(--gold);color:#3a2c05}
+html[data-theme="dark"] .qrec-row.cur{background:#123122}
 </style>
 </head>
 <body>

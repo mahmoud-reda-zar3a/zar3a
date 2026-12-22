@@ -251,6 +251,59 @@ function setQuranReciter(rec, restart) {
 }
 
 
+// ---------- v95: مفضلة القراء — نجمة جنب كل قارئ، والمفضلة فوق قائمة القراء ----------
+// الاختيار بيتحفظ على الجهاز (localStorage) وبيتزامن مع الحساب لو السيرفر بيرجع quranFavs،
+// فالمفضلة بتفضل بعد إعادة التثبيت وبتتبع المستخدم على أجهزته.
+const QURAN_FAVS_KEY = 'zar3a_quran_favs';
+const QURAN_FAVS_MAX = 40;
+function quranFavClean(list) {
+  const seen = new Set(), out = [];
+  (Array.isArray(list) ? list : []).forEach(r => {
+    if (!r || typeof r !== 'object') return;
+    const key = String(r.key || '').slice(0, 120);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    const surahs = Array.isArray(r.surahs) ? r.surahs.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 114) : [];
+    out.push({ key, name: String(r.name || key).slice(0, 120), label: String(r.label || r.name || key).slice(0, 200),
+      server: String(r.server || '').slice(0, 300), surahs: surahs.length ? surahs : null });
+  });
+  return out.slice(0, QURAN_FAVS_MAX);
+}
+let quranFavs = (() => {
+  try { return quranFavClean(JSON.parse(localStorage.getItem(QURAN_FAVS_KEY) || '[]')); } catch (e) { return []; }
+})();
+function quranFavSave(pushToAccount) {
+  try { localStorage.setItem(QURAN_FAVS_KEY, JSON.stringify(quranFavs)); } catch (e) {}
+  if (!pushToAccount || !ME) return;
+  ME.quranFavs = quranFavs.slice();
+  api('/api/profile', { method: 'POST', body: { quranFavs } }).catch(() => {});
+}
+function quranIsFav(key) { return quranFavs.some(r => r.key === key); }
+function toggleQuranFav(rec) {
+  const i = quranFavs.findIndex(r => r.key === rec.key);
+  if (i >= 0) quranFavs.splice(i, 1);
+  else {
+    const clean = quranFavClean([rec])[0];
+    if (!clean) return false;
+    quranFavs.unshift(clean);
+    if (quranFavs.length > QURAN_FAVS_MAX) quranFavs.length = QURAN_FAVS_MAX;
+  }
+  quranFavSave(true);
+  return i < 0;
+}
+// بتضيف مفضلة الحساب اللي مش موجودة على الجهاز (اتحاد بالـ key) وترفع الاتحاد للسيرفر
+function quranFavsFromAccount() {
+  const acct = quranFavClean(ME && ME.quranFavs);
+  if (!acct.length) return false;
+  const have = new Set(quranFavs.map(r => r.key));
+  let changed = false;
+  acct.forEach(r => { if (!have.has(r.key)) { quranFavs.push(r); changed = true; } });
+  if (!changed) return false;
+  quranFavs = quranFavClean(quranFavs);
+  quranFavSave(true);
+  return true;
+}
+
 // ---------- v80: قرآن وأذكار أوفلاين — تنزيل مرة بالنت وبعدين من غير نت ----------
 // النص والصوت بيتحفظوا على الجهاز نفسه (IndexedDB) ويفضلوا بعد تحديثات التطبيق.
 // الأذكار أصلًا جوه التطبيق (data.js) فتشتغل من غير نت من أول مرة.
@@ -2934,9 +2987,9 @@ SECTIONS.deeni = function () {
   function quran() {
     body.innerHTML = `<div class="quran-ui"><h2 class="deeni-head">${mushafIcon('head-mushaf')} القرآن الكريم</h2>
       <div class="quran-reciter-box">
-        <label for="q-reciter">🎧 اختار القارئ</label>
+        <label for="q-reciter-q">🎧 اختار القارئ</label>
         <input id="q-reciter-q" placeholder="ابحث عن قارئ…" aria-label="ابحث عن قارئ">
-        <select id="q-reciter" aria-label="اختار القارئ"><option value="${esc(quranReciter.key)}">${esc(quranReciter.label || quranReciter.name)}</option></select>
+        <div class="qrec-list" id="q-reciters" aria-label="قائمة القراء"></div>
         <div class="muted" id="q-reciter-status">بنجهّز قائمة القراء…</div>
       </div>
       <div class="quran-offline-box" id="q-offline">
@@ -2954,30 +3007,52 @@ SECTIONS.deeni = function () {
       <div id="q-reader"></div>
       <p class="muted">القراءة جوه زرعة من نص موثّق (AlQuran Cloud — الرسم العثماني)، وكل سورة تفتحها بتتحفظ على جهازك للقراءة من غير نت. السماع بصوت القارئ اللي تختاره، والسورة المتنزّلة بتشتغل من غير نت. النص القرآني لا يُعدَّل داخل التطبيق.</p>
       <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div></div>`;
-    const recSel = $('#q-reciter'), recQ = $('#q-reciter-q'), recStatus = $('#q-reciter-status');
+    const recList = $('#q-reciters'), recQ = $('#q-reciter-q'), recStatus = $('#q-reciter-status');
     let allReciters = [];
     const availableSurahs = () => quranReciter.surahs && quranReciter.surahs.length
       ? quranReciter.surahs : Array.from({ length: 114 }, (_, i) => i + 1);
+    // v95: كل قارئ ليه نجمة (مفضلة) والمفضلة بتطلع فوق القائمة
+    const recRow = (r, fav) => {
+      const cur = r.key === quranReciter.key;
+      return `<div class="quran-row qrec-row${cur ? ' cur' : ''}">
+        <span class="surah-name qrec-name" data-rec="${esc(r.key)}">${esc(r.label || r.name)}${cur ? ' <small class="quran-saved">شغّال دلوقتي ✓</small>' : ''}</span>
+        <span class="quran-actions"><button type="button" class="qrec-star${fav ? ' on' : ''}" data-fav="${esc(r.key)}" aria-pressed="${fav ? 'true' : 'false'}" title="${fav ? 'شيل من المفضلة' : 'ضيف للمفضلة'}" aria-label="${fav ? 'شيل من المفضلة' : 'ضيف للمفضلة'}">${icon('star')}</button></span></div>`;
+    };
+    const recByKey = key => allReciters.find(r => r.key === key) || quranFavs.find(r => r.key === key)
+      || (key === QURAN_DEFAULT_RECITER.key ? { ...QURAN_DEFAULT_RECITER } : (key === quranReciter.key ? { ...quranReciter } : null));
     const fillReciters = () => {
       const q = recQ.value.trim();
-      const list = allReciters.filter(r => !q || r.label.includes(q));
+      const hit = r => !q || r.label.includes(q) || r.name.includes(q);
       const cur = quranReciter;
-      recSel.innerHTML = (list.some(r => r.key === cur.key) ? '' : `<option value="${esc(cur.key)}">${esc(cur.label || cur.name)}</option>`)
-        + list.map(r => `<option value="${esc(r.key)}">${esc(r.label)}</option>`).join('');
-      recSel.value = cur.key;
+      const favs = quranFavs.filter(hit);
+      const rest = allReciters.filter(r => hit(r) && !quranIsFav(r.key));
+      const curRow = (allReciters.some(r => r.key === cur.key) || quranIsFav(cur.key)) ? '' : recRow(cur, false);
+      recList.innerHTML =
+        (favs.length ? `<div class="qrec-head">⭐ المفضلة</div>` + favs.map(r => recRow(r, true)).join('') : '')
+        + (allReciters.length ? `<div class="qrec-head">${favs.length ? 'كل القراء' : 'القراء'}</div>` : '')
+        + curRow + rest.map(r => recRow(r, false)).join('')
+        + (allReciters.length && !rest.length && !curRow ? `<div class="muted qrec-empty">مفيش قارئ بالاسم ده.</div>` : '');
+      recList.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
+        const rec = recByKey(b.dataset.fav);
+        if (!rec) return;
+        const added = toggleQuranFav(rec);
+        fillReciters();
+        toast(added ? 'ضفنا ' + rec.name + ' للمفضلة ⭐' : 'شيلنا ' + rec.name + ' من المفضلة');
+      });
+      recList.querySelectorAll('[data-rec]').forEach(el => el.onclick = () => {
+        const rec = recByKey(el.dataset.rec);
+        if (!rec || rec.key === quranReciter.key) return;
+        setQuranReciter(rec, true);
+        fillReciters(); render(); paintOfflineStatus();
+        toast('القارئ بقى ' + rec.name + ' 🎧');
+      });
       recStatus.textContent = allReciters.length
-        ? 'القارئ الحالي: ' + (cur.label || cur.name) + ' • متاح ' + allReciters.length + ' تلاوة من كل القراء'
+        ? 'القارئ الحالي: ' + (cur.label || cur.name) + ' • متاح ' + allReciters.length + ' تلاوة من كل القراء' + (quranFavs.length ? ' • في المفضلة ' + quranFavs.length : '')
         : 'القارئ الحالي: ' + (cur.label || cur.name);
     };
     recQ.oninput = fillReciters;
-    recSel.onchange = () => {
-      const rec = allReciters.find(r => r.key === recSel.value)
-        || (recSel.value === QURAN_DEFAULT_RECITER.key ? { ...QURAN_DEFAULT_RECITER } : null);
-      if (!rec) return;
-      setQuranReciter(rec, true);
-      fillReciters(); render(); paintOfflineStatus();
-      toast('القارئ بقى ' + rec.name + ' 🎧');
-    };
+    quranFavsFromAccount();
+    fillReciters();
     loadQuranReciters().then(list => { allReciters = list; fillReciters(); })
       .catch(() => { recStatus.textContent = 'مش قادر أجيب قائمة القراء دلوقتي، اتأكد من النت وافتح الخانة تاني. السماع شغال بالقارئ الحالي: ' + quranReciter.name; });
 
@@ -6958,7 +7033,7 @@ for (const name of Object.keys(SECTIONS)) {
       try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {}
       location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=94', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=95', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
