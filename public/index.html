@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='127';
+  var V='129';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1791,7 +1791,15 @@ nav.bottom.has-glide button.on{color:#f0c44f}
 .hobby-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:4px}
 .hobby-pick{display:flex;flex-direction:column;align-items:center;gap:5px;padding:11px 6px 9px;border:1.5px solid var(--line);border-radius:16px;background:#fff;cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s,transform .12s}
 .hobby-pick:active{transform:scale(.97)}
-.hobby-pick .hobby-ic{font-size:1.75rem;line-height:1.15}
+.hobby-pick.wide{grid-column:1/-1;flex-direction:row;justify-content:center;gap:9px;padding:12px 10px}
+.hobby-pick.wide .hobby-ic{width:34px;height:34px}
+.hobby-pick.wide .hobby-ic .hobby-svg{width:32px;height:32px}
+.hobby-pick.wide b{font-size:1rem}
+.hobby-pick .hobby-ic{width:30px;height:30px;display:grid;place-items:center;color:var(--green)}
+.hobby-pick .hobby-ic .hobby-svg{width:28px;height:28px;stroke-width:1.7}
+.hobby-pick.on .hobby-ic{color:#8a6410}
+.app-modal-icon .gov-map-svg{width:36px;height:36px;color:var(--green)}
+.card h2 .gov-map-svg{display:inline-block;width:22px;height:22px;vertical-align:-4px;margin-inline-end:4px;color:var(--green)}
 .hobby-pick b{font-size:.9rem;font-weight:800;color:var(--ink);line-height:1.4}
 .hobby-pick.on{border-color:var(--gold);background:#fff8e6;box-shadow:0 0 0 3px rgba(217,162,40,.22)}
 .hobby-pick.on b{color:#8a6410}
