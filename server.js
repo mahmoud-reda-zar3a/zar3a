@@ -328,7 +328,9 @@ function setSession(res, user, req) {
 }
 // v145: صاحب التطبيق = أول مستخدم، أو أي حساب من حسابات محمود المعروفة (بيفضل صاحب التطبيق حتى لو حد سبقه بالتسجيل)
 const OWNER_USERNAMES = ['mahmoudreda1'];  // المؤسس الوحيد. reda1 مستخدم عادي زي أي حد.
-const isOwner = u => !!u && ((db.users.length > 0 && db.users[0].id === u.id) || OWNER_USERNAMES.includes(String(u.username || '')));
+// v147c: صاحب التطبيق = المؤسس بس (mahmoudreda1). قبل كده أول مستخدم اتسجل كان بياخد نفس الصلاحية،
+// فأي حد يسجل قبل محمود كان يقدر يشوف أسماء كل المستخدمين من /api/admin/stats.
+const isOwner = u => isFounder(u);
 // مؤسس التطبيق: محمود رضا (@mahmoudreda1)، ولو الحساب مش موجود يبقى أول مستخدم
 const founderId = () => { const f = OWNER_USERNAMES.map(n => db.users.find(u => u.username === n)).find(Boolean) || db.users[0]; return f ? f.id : null; };
 const isFounder = u => !!u && u.id === founderId();
@@ -346,7 +348,9 @@ function listBackups(){
 }
 function adminDataInfo(){
   const live = (!usePg && fs.existsSync(DATA_FILE)) ? fs.statSync(DATA_FILE) : null;
-  const mediaKeys = Object.keys(db.mediaStore || {}).filter(isMediaKey);
+  const mediaKeys = Object.keys(db.mediaStore || {}).filter(k => k.startsWith('media:'));
+  let mediaCount = mediaKeys.length;
+  try { mediaCount += fs.readdirSync(MEDIA_DIR()).filter(f => f.endsWith('.b64') && Buffer.from(f.slice(0, -4), 'base64url').toString('utf8').startsWith('media:')).length; } catch (e) {}
   let mediaBytes = totalMediaBytes();
   const bks = listBackups();
   return {
@@ -357,7 +361,7 @@ function adminDataInfo(){
     liveUpdated: live ? live.mtimeMs : Date.now(),
     users: (db.users || []).length,
     chats: (db.chats || []).length,
-    mediaCount: mediaKeys.length,
+    mediaCount,
     mediaBytes,
     backup: bks[0] ? { name: bks[0].name, size: bks[0].size, at: bks[0].at } : null,
     backups: bks.length,
@@ -2752,11 +2756,12 @@ async function api(req, res, url) {
     const idfDigits = digitsAr(idf);
     const ip = clientIp(req);
     const idKey = 'login-id:' + idf, ipKey = 'login-ip:' + ip;
-    if (rlKeyBlocked(idKey, 10) || rlKeyBlocked(ipKey, 40))
-      return sendJson(res, 429, { error: 'محاولات دخول كتير غلط. استنى ربع ساعة وجرّب تاني' });
     const user = db.users.find(u => u.username === idf ||
       (idfDigits.length >= 6 && mobileMatches(u, idfDigits)) ||
       (idfDigits.length >= 6 && mobileMatches(u, normMobile(idf))));
+    // حساب المؤسس ما يتقفلش بالغلط لو حد رشّ محاولات على يوزره — حد الشبكة بيفضل شغال
+    if (rlKeyBlocked(ipKey, 40) || (rlKeyBlocked(idKey, 10) && !isFounder(user)))
+      return sendJson(res, 429, { error: 'محاولات دخول كتير غلط. استنى ربع ساعة وجرّب تاني' });
     if (!user || !verifyPw(String(b.password || ''), user.pw)) {
       rlFail(idKey); rlFail(ipKey);
       return sendJson(res, 401, { error: 'اليوزر/الموبايل أو كلمة السر غلط' });
@@ -2772,7 +2777,7 @@ async function api(req, res, url) {
   if (p === '/api/me') { if (needAuth()) return; return sendJson(res, 200, { user: pubUser(me), counts: countsFor(me) }); }
   if (p === '/api/admin/stats' && method === 'GET') {
     if (needAuth()) return;
-    if (!isOwner(me)) return sendJson(res, 403, { error: 'الإحصائيات دي لصاحب التطبيق بس' });
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الإحصائيات دي للمؤسس بس' });
     return sendJson(res, 200, {
       users: db.users.length, plans: db.plans.length, reports: db.reports.length,
       friends: db.friends.filter(f => f.status === 'accepted').length, chats: db.chats.length,
