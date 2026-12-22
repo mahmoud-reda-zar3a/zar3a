@@ -107,7 +107,6 @@ const DEENI_ICON_PATHS = {
   sunrise:'<path d="M4 18h16"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 5V2M5.6 8.6 3.8 6.8M18.4 8.6l1.8-1.8"/><path d="M12 11V8M9.5 9.5 12 7l2.5 2.5"/>',
   sunset:'<path d="M4 18h16"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 2v3M5.6 6.8l1.8 1.8M18.4 6.8l-1.8 1.8"/><path d="M12 8v3M9.5 9.5 12 12l2.5-2.5"/>',
   prayerClock:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M8.5 5.5C9.8 3.8 11 2.8 12 1.8c1 1 2.2 2 3.5 3.7"/><path d="M12 1.8V.8"/>',
-  quranBook:'<path d="M12 6c-1.8-1.5-4.2-2-7-2v14c2.8 0 5.2.5 7 2 1.8-1.5 4.2-2 7-2V4c-2.8 0-5.2.5-7 2z"/><path d="M12 6v14"/><path d="M15.8 8.2a2.6 2.6 0 1 0 1.7 4.4 3.2 3.2 0 0 1-1.7-4.4z"/>',
   mosque:'<path d="M5 21v-7a7 7 0 0 1 14 0v7"/><path d="M3 21h18"/><path d="M12 7V3M10.5 4.5h3"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/><path d="M17.5 3.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z"/>',
@@ -151,7 +150,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:'مشاري راشد العفاسي',album:'القرآن الكريم — زرعة',artwork:[{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:'مشاري راشد العفاسي',album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=73',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -496,8 +495,9 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=72" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=72" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=73" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=73" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=73" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -2172,7 +2172,7 @@ SECTIONS.deeni = function () {
       <button class="deeni-tab morning" data-d="azkar-morning">${deeniIcon('sunrise')}<span>أذكار الصباح</span></button>
       <button class="deeni-tab evening" data-d="azkar-evening">${deeniIcon('sunset')}<span>أذكار المساء</span></button>
       <button class="deeni-tab prayer" data-d="prayer">${prayerTimesIcon('tab-prayer-times')}<span>مواقيت الصلاة</span></button>
-      <button class="deeni-tab quran" data-d="quran">${deeniIcon('quranBook')}<span>القرآن الكريم</span></button>
+      <button class="deeni-tab quran" data-d="quran">${mushafIcon('tab-mushaf')}<span>القرآن الكريم</span></button>
     </div><div id="salawat-box"></div><div id="d-body"></div></div>`);
   salawatUI($('#salawat-box'));
   const body = $('#d-body');
@@ -2500,13 +2500,13 @@ SECTIONS.deeni = function () {
   }
 
   function quran() {
-    body.innerHTML = `<div class="quran-ui"><h2 class="deeni-head">${deeniIcon('quranBook')} القرآن الكريم</h2>
+    body.innerHTML = `<div class="quran-ui"><h2 class="deeni-head">${mushafIcon('head-mushaf')} القرآن الكريم</h2>
       <p class="muted">القراءة من مصدر موثّق (Quran.com)، والسماع بصوت مشاري راشد العفاسي من مشغل زرعة اللي بيكمل وانت بتتنقل بين الأقسام. النص القرآني لا يُعدَّل داخل التطبيق.</p>
       <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div></div>`;
     const render = () => {
       const q = $('#q-q').value.trim();
       $('#q-list').innerHTML = SURAHS.map((s, i) => ({ s, n: i + 1 })).filter(x => x.s.includes(q))
-        .map(x => `<div class="quran-row"><span class="surah-name">${deeniIcon('quranBook')}${x.n}. سورة ${x.s}</span>
+        .map(x => `<div class="quran-row"><span class="surah-name">${mushafIcon('row-mushaf')}${x.n}. سورة ${x.s}</span>
           <span class="quran-actions"><a href="https://quran.com/${x.n}" target="_blank" rel="noopener">اقرأ</a>
           <button type="button" class="quran-play" data-quran-play="${x.n}" data-quran-name="${esc(x.s)}">اسمع 🎧</button></span></div>`).join('');
       $('#q-list').querySelectorAll('[data-quran-play]').forEach(b=>b.onclick=()=>playQuranSurah(+b.dataset.quranPlay,b.dataset.quranName));
@@ -4764,7 +4764,7 @@ SECTIONS.notifications = async function () {
       $('#nt-list').innerHTML = d.items.map(n => {
         const isPlan = n.meta && n.meta.kind === 'plan-step';
         return `<div class="notif ${n.read ? '' : 'unread'}">
-           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : (n.icon === '🕌' || /صلاة|أذان/.test((n.title||'')+(n.body||''))) ? prayerTimesIcon('notif-prayer-times') : esc(n.icon || '🔔')}</span>
+           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : (n.icon === '📖' || /سورة الكهف|المصحف|القرآن الكريم/.test((n.title||'')+(n.body||''))) ? mushafIcon('notif-mushaf') : (n.icon === '🕌' || /صلاة|أذان/.test((n.title||'')+(n.body||''))) ? prayerTimesIcon('notif-prayer-times') : esc(n.icon || '🔔')}</span>
            <span style="flex:1"><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
            <br><span class="when">${when(n.at)}</span>
            <span class="notif-actions">
@@ -5162,7 +5162,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=72' });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=73' });
     }
   }
 }, 20000);
@@ -5513,7 +5513,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '72' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '73' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -5525,7 +5525,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=72', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=73', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
