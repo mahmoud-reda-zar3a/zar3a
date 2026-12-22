@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="أذكار الصباح">
+  <rect x="28" y="28" width="456" height="456" rx="104" fill="#fff7df" stroke="#c9971c" stroke-width="18"/>
+  <g fill="#c9971c">
+    <rect x="232" y="112" width="48" height="104" rx="24"/>
+    <rect x="140" y="142" width="48" height="104" rx="24" transform="rotate(-38 164 194)"/>
+    <rect x="324" y="142" width="48" height="104" rx="24" transform="rotate(38 348 194)"/>
+    <rect x="82" y="230" width="48" height="104" rx="24" transform="rotate(-72 106 282)"/>
+    <rect x="382" y="230" width="48" height="104" rx="24" transform="rotate(72 406 282)"/>
+  </g>
+  <path fill="#e9bd55" d="M146 356a110 110 0 0 1 220 0Z"/>
+  <rect x="76" y="356" width="360" height="42" rx="21" fill="#c9971c"/>
+</svg>
