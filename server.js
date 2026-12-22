@@ -3911,9 +3911,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
   if (p === '/api/diagnose') {
     if (needAuth()) return;
     if (method === 'GET') {
-      const items = db.diagnoses.filter(x => x.owner === me.id).sort((a, b) => b.created - a.created).slice(0, 30)
-        .map(x => ({ id: x.id, created: x.created, answers: x.answers, result: x.result }));
-      return sendJson(res, 200, { items });
+      const mine = db.diagnoses.filter(x => x.owner === me.id).sort((a, b) => b.created - a.created);
+      const items = mine.slice(0, 30).map(x => ({ id: x.id, created: x.created, answers: x.answers, result: x.result }));
+      return sendJson(res, 200, { items, total: mine.length });
     }
     if (method === 'POST') {
       const b = await readBody(req);
