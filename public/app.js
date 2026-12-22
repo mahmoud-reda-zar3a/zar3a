@@ -763,7 +763,7 @@ function closeAppModal(value) {
   const resolve = __appModalResolve; __appModalResolve = null;
   if (resolve) resolve(value);
 }
-function appModal({ title = 'زرعة', body = '', bodyHTML = '', iconText = '🌱', buttons = [{ label: 'حسنًا', value: true, kind: 'primary' }] } = {}) {
+function appModal({ title = 'زرعة', body = '', bodyHTML = '', iconText = '🌱', iconHTML = '', buttons = [{ label: 'حسنًا', value: true, kind: 'primary' }] } = {}) {
   if (__appModalResolve) closeAppModal(null);
   return new Promise(resolve => {
     __appModalResolve = resolve;
@@ -772,7 +772,7 @@ function appModal({ title = 'زرعة', body = '', bodyHTML = '', iconText = '�
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', title);
     ov.innerHTML = `<div class="app-modal-card">
       <button type="button" class="app-modal-x" aria-label="إغلاق">✕</button>
-      <div class="app-modal-icon">${esc(iconText)}</div>
+      <div class="app-modal-icon">${iconHTML || esc(iconText)}</div>
       <h2>${esc(title)}</h2>
       ${bodyHTML || `<p class="app-modal-body">${esc(body).replace(/\n/g, '<br>')}</p>`}
       <div class="app-modal-actions">${buttons.map((b, i) =>
@@ -917,6 +917,30 @@ const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azk
 const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=90" alt="" aria-hidden="true">`;
 const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=90" alt="" aria-hidden="true">`;
 const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=90" alt="" aria-hidden="true">`;
+const HOBBY_ICON_PATHS = {
+  // الزراعة — شتلة في تربة
+  'الزراعة': '<path d="M4.4 20.6h15.2"/><path d="M12 20.6v-6.3"/><path d="M12 14.3c-3.5 0-5.7-2.2-5.7-5.5 3.5 0 5.7 2.2 5.7 5.5z"/><path d="M12 14.3c3.5 0 5.7-2.2 5.7-5.5-3.5 0-5.7 2.2-5.7 5.5z"/><path d="M8.5 20.6c0-1.5 1.6-2.5 3.5-2.5s3.5 1 3.5 2.5"/>',
+  // كورة — كورة بخمس بقع وخطوط
+  'كورة': '<circle cx="12" cy="12" r="9"/><path d="M12 8.1l3.4 2.5-1.3 4h-4.2l-1.3-4z"/><path d="M12 3v5.1M20.6 9.3l-5.2-1.2M17.3 20l-3.1-5.4M6.7 20l3.1-5.4M3.4 9.3l5.2-1.2"/>',
+  // رسم — فرشاة رسم مع قطرة لون
+  'رسم': '<path d="M14.7 4.3l5 5-7.7 7.7-5-5z"/><path d="M7 12l-2.4 2.4a3.2 3.2 0 004.5 4.5L11.5 16.5"/><path d="M17.2 2.9l3.9 3.9"/>',
+  // أغاني — نوتتين على خط واحد
+  'أغاني': '<circle cx="7.1" cy="17.4" r="2.5"/><circle cx="17.2" cy="15.4" r="2.5"/><path d="M9.6 17.4V7.2l10.1-2.3v10.5"/><path d="M9.6 10.1l10.1-2.3"/>',
+  // صحة ورياضة — بار وأثقال
+  'صحة ورياضة': '<path d="M6.3 9v6M9.4 7.2v9.6M14.6 7.2v9.6M17.7 9v6M9.4 12h5.2"/>',
+  // فن — لوحة في برواز بشمس وجبل
+  'فن': '<rect x="3.4" y="4.3" width="17.2" height="15.4" rx="2.2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17.3l4.9-4 3.2 2.7 2.8-2.3 4.3 3.6"/>',
+  // تمثيل — كلاكيت تصوير
+  'تمثيل': '<path d="M5 5.4h14v6.3c0 3.9-3.1 7-7 7s-7-3.1-7-7z"/><circle cx="9.2" cy="10" r="1.1"/><circle cx="14.8" cy="10" r="1.1"/><path d="M9.1 14.1c.9.8 1.9 1.2 2.9 1.2s2-.4 2.9-1.2"/>',
+  // صحافة — جورنال مطوي
+  'صحافة': '<path d="M4.2 6.1h11.5v12.3H6.4a2.2 2.2 0 01-2.2-2.2z"/><path d="M15.7 8.6h3.5a1.2 1.2 0 011.2 1.2v6.5a2 2 0 01-2 2h-.4"/><path d="M6.9 9.2h6.2M6.9 12.1h6.2M6.9 15h3.9"/>',
+  // أخبار — برج بث بموجات
+  'أخبار': '<circle cx="12" cy="4.6" r="1.5"/><path d="M12 6.1l4.4 14.3M12 6.1l-4.4 14.3"/><path d="M9.5 14.7h5M8.7 17.7h6.6"/><path d="M6.5 8.1a7.7 7.7 0 000 5.1M17.5 8.1a7.7 7.7 0 010 5.1"/>',
+  // ديني — مسجد بقبة ومأذنتين
+  'ديني': '<path d="M7 20.4v-6.1a5 5 0 0110 0v6.1"/><circle cx="12" cy="5.4" r="1"/><path d="M12 6.4v2.4"/><path d="M4.7 20.4v-4.9a1.3 1.3 0 012.6 0v4.9"/><path d="M16.7 20.4v-4.9a1.3 1.3 0 012.6 0v4.9"/><path d="M3 20.4h18"/><path d="M10.5 20.4v-2.2a1.5 1.5 0 013 0v2.2"/>'
+};
+const hobbyIcon = (key, cls) => `<svg class="ic hobby-svg ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HOBBY_ICON_PATHS[key] || ''}</svg>`;
+const pinIcon = cls => `<svg class="ic gov-map-svg ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 6.4l5.2-2.2 6.9 2.2 5.1-2.2v12.7l-5.1 2.2-6.9-2.2-5.2 2.2z"/><path d="M8.6 4.2v12.7M15.5 6.4v12.7"/><path d="M12 8.4a2.5 2.5 0 00-2.5 2.5c0 1.8 2.5 4.4 2.5 4.4s2.5-2.6 2.5-4.4A2.5 2.5 0 0012 8.4z"/><circle cx="12" cy="10.9" r="0.8"/></svg>`
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -1753,7 +1777,7 @@ async function askGovernorate(force) {
   __govAsking = true;
   try { localStorage.setItem('zr3a_gov_asked', '1'); } catch (e) {}
   try {
-    const p = appModal({ title: 'انت من محافظة إيه؟', iconText: '📍', bodyHTML: govPickerHTML(ME.governorate || ''),
+    const p = appModal({ title: 'انت من محافظة إيه؟', iconHTML: pinIcon(), bodyHTML: govPickerHTML(ME.governorate || ''),
       buttons: [{ label: 'حفظ المحافظة', value: true, kind: 'gold' }, { label: 'بعدين', value: false, kind: 'ghost' }] });
     let picked = ME.governorate || GOVS_EG[0];
     const sel = document.getElementById('gov-pick');
@@ -1763,7 +1787,7 @@ async function askGovernorate(force) {
     const d = await api('/api/profile', { method: 'POST', body: { governorate: picked } });
     if (d && d.user) { ME = d.user; try { cacheMeOffline(); } catch (e) {} }
     else ME.governorate = picked;
-    toast('محافظتك اتسجلت: ' + picked + ' 📍');
+    toast('محافظتك اتسجلت: ' + picked);
     if (typeof paintGreeting === 'function') paintGreeting();
     return true;
   } catch (e) { toast(e && e.message ? e.message : 'مش قادر أحفظ المحافظة دلوقتي'); return false; }
@@ -1771,23 +1795,13 @@ async function askGovernorate(force) {
 }
 
 // ---------- v127: الهواية المفضلة — خطوة بعد المحافظة، وبحوكا بيتكلم فيها ----------
-const HOBBIES = [
-  { key:'كورة', ic:'⚽' },
-  { key:'رسم', ic:'🎨' },
-  { key:'أغاني', ic:'🎵' },
-  { key:'صحة ورياضة', ic:'🏋️' },
-  { key:'فن', ic:'🖼️' },
-  { key:'تمثيل', ic:'🎬' },
-  { key:'صحافة', ic:'📰' },
-  { key:'أخبار', ic:'📡' },
-  { key:'ديني', ic:'🕌' },
-];
+const HOBBIES = ['الزراعة','كورة','رسم','أغاني','صحة ورياضة','فن','تمثيل','صحافة','أخبار','ديني'];
 function hobbyPickerHTML(current) {
   return `<div style="text-align:right">
     <p class="muted" style="margin:0 0 10px">اختار هوايتك المفضلة، وحوكا هيبقى يعرف يتكلم معاك فيها.</p>
     <div class="hobby-grid" role="radiogroup" aria-label="هوايتك المفضلة">
-      ${HOBBIES.map(h => `<button type="button" class="hobby-pick${h.key === current ? ' on' : ''}" role="radio" aria-checked="${h.key === current}" data-hobby="${esc(h.key)}">
-        <span class="hobby-ic" aria-hidden="true">${h.ic}</span><b>${esc(h.key)}</b></button>`).join('')}
+      ${HOBBIES.map((h, i) => `<button type="button" class="hobby-pick${i === 0 ? ' wide' : ''}${h === current ? ' on' : ''}" role="radio" aria-checked="${h === current}" data-hobby="${esc(h)}">
+        <span class="hobby-ic" aria-hidden="true">${hobbyIcon(h)}</span><b>${esc(h)}</b></button>`).join('')}
     </div></div>`;
 }
 let __hobbyAsking = false;
@@ -1800,7 +1814,7 @@ async function askHobby(force) {
   __hobbyAsking = true;
   try { localStorage.setItem('zr3a_hobby_asked', '1'); } catch (e) {}
   try {
-    const p = appModal({ title: 'إيه هوايتك المفضلة؟', iconText: '🎯', bodyHTML: hobbyPickerHTML(ME.hobby || ''),
+    const p = appModal({ title: 'إيه هوايتك المفضلة؟', iconHTML: hobbyIcon('الزراعة'), bodyHTML: hobbyPickerHTML(ME.hobby || ''),
       buttons: [{ label: 'حفظ الهواية', value: true, kind: 'gold' }, { label: 'بعدين', value: false, kind: 'ghost' }] });
     let picked = ME.hobby || '';
     const grid = document.querySelector('.hobby-grid');
@@ -6423,22 +6437,22 @@ SECTIONS.friends = async function (opts) {
   const loadGovPeople = async () => {
     const box = $('#fr-gov'); if (!box) return;
     if (!ME || !ME.governorate) {
-      box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك</h2>
+      box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس محافظتك</h2>
         <p class="muted">حدّد محافظتك الأول، وبعدها هنوريك كل الناس اللي من نفس المحافظة.</p>
         <button class="btn small gold" id="fr-gov-set">اختار محافظتك</button></div>`;
       const b = $('#fr-gov-set'); if (b) b.onclick = async () => { await askGovernorate(true); loadGovPeople(); };
       return;
     }
-    box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك — ${esc(ME.governorate)}</h2><p class="muted">بنجيب…</p></div>`;
+    box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس محافظتك — ${esc(ME.governorate)}</h2><p class="muted">بنجيب…</p></div>`;
     try {
       const d = await api('/api/friends/suggestions?sameGov=1&limit=50');
       const items = (d.suggestions || []);
-      box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك — ${esc(ME.governorate)}${items.length ? ' (' + items.length + ')' : ''}</h2>
+      box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس محافظتك — ${esc(ME.governorate)}${items.length ? ' (' + items.length + ')' : ''}</h2>
         <p class="muted">كل مستخدمي زرعة اللي من محافظة ${esc(ME.governorate)} — ابعت طلب صداقة لأي حد.</p>
-        ${items.length ? items.map(suggCard).join('') : '<p class="muted" style="margin-top:10px">مفيش حد من محافظتك لسه على زرعة 🌱</p>'}</div>`;
+        ${items.length ? items.map(suggCard).join('') : '<p class="muted" style="margin-top:10px">مفيش حد من محافظتك لسه على زرعة</p>'}</div>`;
       bindSugg(); bindProfileLinks(box);
     } catch (e) {
-      box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك</h2><p class="muted">${esc(e.message || 'مش قادر أجيب القايمة دلوقتي')}</p></div>`;
+      box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس محافظتك</h2><p class="muted">${esc(e.message || 'مش قادر أجيب القايمة دلوقتي')}</p></div>`;
     }
   };
   loadGovPeople();
