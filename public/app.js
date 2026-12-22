@@ -1663,8 +1663,9 @@ function loadWeatherSaved() {
 }
 // v97: طقس النهاردة لشاشة «مهام النهاردة» — نفس مصدر كارت الرئيسية (Open-Meteo)،
 // وبيستخدم آخر طقس متجاب لو لسه طازة (أقل من نص ساعة) بدل ما يطلب الشبكة تاني.
-async function todayWeather() {
-  if (lastWeather && Date.now() - lastWeather.at < 30 * 60 * 1000) return lastWeather;
+// v98: force=true بيجيب الفوركاست تاني مهما كان عمره (تحديث الشاشة المفتوحة).
+async function todayWeather(force) {
+  if (!force && lastWeather && Date.now() - lastWeather.at < 30 * 60 * 1000) return lastWeather;
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem('zr3a_loc')); } catch (e) {}
   const lat = (saved && typeof saved.lat === 'number') ? saved.lat : (ME && typeof ME.lat === 'number') ? ME.lat : 31.106;
@@ -1677,6 +1678,115 @@ async function todayWeather() {
     return lastWeather;
   } catch (e) { return null; }
 }
+// ---------- v98: الطقس بيحرّك الخطة ----------
+// خطوة رش أو ري وقعت على يوم الطقس مش مناسب ليه: بتتعلم بسبب واضح من نفس
+// حدود تنبيهات كارت الطقس فوق (agriAdvice): مطر ٥ مم أو أكتر، رياح ٣٠ كم/س
+// أو أكتر — مفيش رقم جديد ومفيش قاعدة زراعية مخترعة. ومع السبب بنقترح أقرب
+// يوم مناسب من نفس الفوركاست السبعة. التحذير بيتحسب وقت العرض من آخر فوركاست
+// مش متخزن على الخطوة، فلو الطقس اتغير التحذير بيتغير معاه لوحده.
+const WX_RAIN_MM = 5, WX_WIND_KMH = 30;
+const WX_STEP_KINDS = ['spray', 'water']; // اللي الطقس بيمنع عمله من خطوات الخطة
+const wxIsWxStep = kind => WX_STEP_KINDS.includes(kind);
+function wxDayAt(daily, iso) {
+  if (!daily || !Array.isArray(daily.time)) return null;
+  const i = daily.time.indexOf(iso);
+  if (i < 0) return null;
+  return { i, date: iso,
+    rain: Number((daily.precipitation_sum || [])[i] || 0),
+    wind: Number((daily.wind_speed_10m_max || [])[i] || 0) };
+}
+// أسباب المنع من حدود التطبيق نفسها — مصفوفة فاضية يعني اليوم مناسب للنوع ده
+function wxWhy(kind, day) {
+  const out = [];
+  if (!day || !wxIsWxStep(kind)) return out;
+  const rain = Math.round(day.rain * 10) / 10, wind = Math.round(day.wind);
+  if (rain >= WX_RAIN_MM) out.push({ t: 'rain', text: 'مطر متوقع ' + rain + ' مم' });
+  if (kind === 'spray' && wind >= WX_WIND_KMH) out.push({ t: 'wind', text: 'رياح ' + wind + ' كم/س' });
+  return out;
+}
+// أقرب يوم بعد يوم الخطوة ينفع لنفس النوع، من أيام الفوركاست المتاحة
+function wxNextGood(daily, kind, iso) {
+  if (!daily || !Array.isArray(daily.time)) return null;
+  const at = daily.time.indexOf(iso);
+  for (let i = (at < 0 ? 0 : at + 1); i < daily.time.length; i++) {
+    const day = wxDayAt(daily, daily.time[i]);
+    if (day && !wxWhy(kind, day).length) return day;
+  }
+  return null;
+}
+const wxDayParts = (iso, opts) => {
+  if (!iso) return [];
+  const parts = new Intl.DateTimeFormat('ar-EG', opts).formatToParts(new Date(iso + 'T12:00'));
+  return ['weekday', 'day', 'month'].map(t => (parts.find(x => x.type === t) || {}).value).filter(Boolean);
+};
+const wxDayLabel = iso => wxDayParts(iso, { weekday: 'long', day: 'numeric', month: 'long' }).join(' ');
+const wxDayShort = iso => wxDayParts(iso, { weekday: 'long', day: 'numeric' }).join(' ');
+// يوم الخطوة بالكلام: النهاردة / بكرة / اسم اليوم
+function wxWhenWord(iso) {
+  const today = tdDayISO();
+  if (iso === today) return 'النهاردة';
+  if (iso === addDays(today, 1)) return 'بكرة';
+  return wxDayLabel(iso);
+}
+function wxFlagHTML(kind, iso, opt) {
+  const why = wxWhy(kind, wxDayAt(lastWeather && lastWeather.daily, iso));
+  if (!why.length) return '';
+  const o = opt || {}, hasRain = why.some(w => w.t === 'rain');
+  const head = (hasRain ? '🌧️ ' : '💨 ') + wxWhenWord(iso) + ' ' + why.map(w => w.text).join(' + ');
+  const hasWind = why.some(w => w.t === 'wind');
+  const advice = kind === 'spray'
+    ? (hasRain && hasWind ? 'أجّل الرش لحد ما المطر يخلص والرياح تهدى.'
+      : hasRain ? 'أجّل الرش لحد ما المطر يخلص.'
+      : 'بلاش رش النهاردة عشان المبيد ما ينجرفش.')
+    : 'مش محتاج تروي قبل مطر زي ده.';
+  const good = wxNextGood(lastWeather && lastWeather.daily, kind, iso);
+  const sug = good
+    ? '<div class="wx-sugg">أقرب يوم مناسب: <b>' + wxDayLabel(good.date) + '</b> (مطر ' + Math.round(good.rain * 10) / 10 + ' مم، رياح ' + Math.round(good.wind) + ' كم/س)</div>'
+    : '<div class="wx-sugg wx-none">مفيش يوم مناسب في توقعات الأسبوع الجاي — شوف الطقس بكرة الصبح.</div>';
+  const move = good && o.planId && o.stepIndex != null
+    ? `<button type="button" class="wx-move" data-wx-move="${esc(o.planId)}" data-wx-i="${o.stepIndex}" data-wx-to="${good.date}">أجّلها لـ ${wxDayShort(good.date)}</button>`
+    : '';
+  return `<div class="wx-flag"><div class="wx-head"><b>${head}</b> — ${advice}</div>${sug}${move}</div>`;
+}
+// بيملا خانات التحذير اللي في الشاشة المفتوحة من آخر فوركاست — بيتنادى بعد كل
+// رسم وبعد أي تحديث للطقس، والشاشة بتفضل على أحدث فوركاست مش على يوم الخطة.
+function wxPaint(root) {
+  root = root || document;
+  const filled = [];
+  root.querySelectorAll('.wx-slot').forEach(el => {
+    const html = el.dataset.wxKind ? wxFlagHTML(el.dataset.wxKind, el.dataset.wxDate,
+      { planId: el.dataset.wxPlan, stepIndex: el.dataset.wxI == null || el.dataset.wxI === '' ? null : +el.dataset.wxI }) : '';
+    if (el.innerHTML !== html) el.innerHTML = html;
+    el.classList.toggle('on', !!html);
+    if (html) {
+      const card = el.closest('.card');
+      if (card && !filled.includes(card)) filled.push(card);
+    }
+    el.querySelectorAll('[data-wx-move]').forEach(b => b.onclick = () => wxPostpone(b.dataset.wxMove, +b.dataset.wxI, b.dataset.wxTo, b));
+  });
+  root.querySelectorAll('.wx-note').forEach(n => n.remove());
+  if (filled.length) {
+    const n = document.createElement('p');
+    n.className = 'wx-note';
+    n.textContent = '⚠️ التحذير مبني على نفس حدود تنبيهات الطقس في التطبيق: مطر ' + WX_RAIN_MM + ' مم أو أكتر، ورياح ' + WX_WIND_KMH + ' كم/س أو أكتر.';
+    filled[0].appendChild(n);
+  }
+}
+// تأجيل الخطوة لليوم المقترح: نفس PUT /api/plans/:id اللي تعليم «تم» بيستخدمه
+async function wxPostpone(planId, stepIndex, toISO, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const { items } = await api('/api/plans');
+    const pl = items.find(x => x.id === planId);
+    if (!pl) throw new Error('الخطة مش موجودة، حدّث الصفحة وجرّب تاني.');
+    const steps = (pl.steps || []).map((s, i) => i === stepIndex ? Object.assign({}, s, { date: toISO }) : s);
+    await api('/api/plans/' + planId, { method: 'PUT', body: { steps } });
+    toast(`اتأجلت لـ ${wxDayShort(toISO)} ✅ — الطقس هناك مناسب`);
+    if (wxRefresh) wxRefresh();
+  } catch (e) { if (btn) btn.disabled = false; toast(e.message); }
+}
+let wxRefresh = null;
+
 $('#city-go').onclick = () => { const c = $('#city').value.trim(); if (c) weatherByCity(c); };
 $('#gps-go').onclick = async () => {
   const askCityOrRetry = async (title, intro) => {
@@ -1764,10 +1874,16 @@ SECTIONS.plans = async function (prefillCrop, focus) {
         .sort((a, b) => String(a.s.date).localeCompare(String(b.s.date)) || a.i - b.i);
       return `<div class="card">${cropImg(cropByName(pl.crop), true)}<h2>${esc(pl.crop)} — ${esc(pl.areaLabel || (pl.area + ' فدان'))}</h2>
       <div class="muted">تربة ${esc(pl.soil)} • ري ${esc(pl.irrigation)} • بدء ${fmtDate(pl.start)} • أنجزت ${done}/${pl.steps.length}</div>
-      ${ordered.map(({ s, i }) => `<div class="step ${s.done ? 'done' : ''} ${focus && focus.planId === pl.id && +focus.stepIndex === i ? 'focus-step' : ''}" id="step-${pl.id}-${i}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
-        <div class="st"><b>${fmtDate(s.date)}</b><br>${esc(s.text)}</div></div>`).join('')}
+      ${ordered.map(({ s, i }) => {
+        const kind = tdKindOf(s.text).key;
+        const wxSlot = !s.done && wxIsWxStep(kind)
+          ? `<div class="wx-slot" data-wx-kind="${kind}" data-wx-date="${esc(s.date)}" data-wx-plan="${esc(pl.id)}" data-wx-i="${i}"></div>` : '';
+        return `<div class="step ${s.done ? 'done' : ''} ${focus && focus.planId === pl.id && +focus.stepIndex === i ? 'focus-step' : ''}" id="step-${pl.id}-${i}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
+        <div class="st"><b>${fmtDate(s.date)}</b><br>${esc(s.text)}${wxSlot}</div></div>`;
+      }).join('')}
       <div style="height:10px"></div><button class="btn ghost small" data-del="${pl.id}">حذف الخطة</button></div>`;
     }).join('') || '<div class="card muted">لسه معملتش خطط، اعمل أول خطة فوق 🌱</div>';
+    wxPaint();
     document.querySelectorAll('#p-list input[type=checkbox]').forEach(cb => cb.onchange = async () => {
       const { items } = await api('/api/plans');
       const pl = items.find(x => x.id === cb.dataset.plan);
@@ -1835,7 +1951,11 @@ SECTIONS.plans = async function (prefillCrop, focus) {
       render();
     } catch (e) { fail(e.message); }
   };
+  wxRefresh = () => render();
   await render();
+  // v98: نفس طقس الرئيسية — أول ما الفوركاست يوصل، خطوات الرش والري اللي
+  // أيامها مش مناسبة بتتعلم لوحدها من غير ما نعيد رسم الشاشة.
+  todayWeather().then(w => { if (w && $('#p-list')) wxPaint(); });
   if (focus && focus.planId) {
     const el = document.getElementById(`step-${focus.planId}-${focus.stepIndex}`);
     if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
@@ -1890,6 +2010,7 @@ const tdLeftText = min => {
 };
 SECTIONS.today = async function () {
   const myNavSeq = navSeq;
+  wxRefresh = () => SECTIONS.today();
   const today = tdDayISO();
   const greg = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   let hijri = '';
@@ -1918,6 +2039,10 @@ SECTIONS.today = async function () {
     const chips = [open
       ? `<span class="today-chip">🌱 مهام النهاردة: <b>${tdNum(open)}</b></span>`
       : '<span class="today-chip">🌿 مفيش مهام مستحقة النهاردة</span>'];
+    // v98: لو الطقس مش مناسب لخطوة رش أو ري النهاردة، العدد يبان في الشرائح
+    const wxBad = tdRows().filter(r => !r.st.done &&
+      wxWhy(tdKindOf(r.st.text).key, wxDayAt(lastWeather && lastWeather.daily, today)).length).length;
+    if (wxBad) chips.push(`<span class="today-chip wx-chip">⚠️ الطقس مش مناسب لـ <b>${tdNum(wxBad)}</b> من مهام النهاردة</span>`);
     if (adhanTimes) {
       const np = tdNextPrayer();
       chips.push(`<span class="today-chip">🕌 ${TD_PRAYERS.find(x => x[0] === np.key)[1]} <b dir="ltr">${tdPrayerTime(np.key)}</b> · باقي ${tdLeftText(np.left)}</span>`);
@@ -1938,15 +2063,22 @@ SECTIONS.today = async function () {
     const groups = TD_KINDS.map(k => ({ k, items: open.filter(r => tdKindOf(r.st.text).key === k.key) })).filter(g => g.items.length);
     box.innerHTML = `<div class="card"><h2>🌱 شغل النهاردة <span class="today-chip">${tdSteps(open.length)}</span></h2>
       ${groups.map(g => `<div class="today-group"><h3>${g.k.icon} ${g.k.label}</h3>
-        ${g.items.map(r => `<div class="today-task">
+        ${g.items.map(r => {
+          const kind = tdKindOf(r.st.text).key;
+          const wxSlot = wxIsWxStep(kind)
+            ? `<div class="wx-slot" data-wx-kind="${kind}" data-wx-date="${esc(r.st.date)}" data-wx-plan="${esc(r.pl.id)}" data-wx-i="${r.i}"></div>` : '';
+          return `<div class="today-task">
           <input type="checkbox" data-td-plan="${esc(r.pl.id)}" data-td-i="${r.i}" aria-label="علّم «${esc(String(r.st.text).slice(0, 40))}» تم">
           <div class="today-task-main">
             <b>${esc(r.pl.crop || 'محصول')}${r.pl.area ? ' — ' + esc(r.pl.areaLabel || (r.pl.area + ' فدان')) : ''}</b>
             <span>${esc(r.st.text)}</span>
             <small>خطوة ${tdNum(r.i + 1)} من ${tdNum((r.pl.steps || []).length)}${r.pl.start ? ' · بدأت ' + esc(fmtDate(r.pl.start)) : ''}</small>
+            ${wxSlot}
             <button type="button" class="today-open" data-td-open="${esc(r.pl.id)}" data-td-step="${r.i}">افتح الخطة</button>
-          </div></div>`).join('')}</div>`).join('')}
+          </div></div>`;
+        }).join('')}</div>`).join('')}
       ${done.length ? `<p class="today-empty">✅ خلصت النهاردة: ${tdNum(done.length)}</p>` : ''}</div>`;
+    wxPaint();
     box.querySelectorAll('[data-td-open]').forEach(b => b.onclick = () => SECTIONS.plans(null, { planId: b.dataset.tdOpen, stepIndex: +b.dataset.tdStep }));
     box.querySelectorAll('[data-td-plan]').forEach(cb => cb.onchange = async () => {
       const planId = cb.dataset.tdPlan, idx = +cb.dataset.tdI;
@@ -1974,6 +2106,23 @@ SECTIONS.today = async function () {
       <div class="today-prayers">${TD_PRAYERS.map(([k, name]) => `<div class="today-prayer ${k === np.key ? 'next' : ''}"><span>${name}</span><b dir="ltr">${tdPrayerTime(k) || '—'}</b></div>`).join('')}</div>
       <p class="muted" style="margin-top:8px">الطريقة المصرية${place ? ' · ' + esc(place) : ''}</p></div>`;
   };
+  // v98: بكرة كمان — خطوة رش/ري مستحقة بكرة والطقس مش مناسب ليها بتظهر هنا
+  // عشان تعرف تأجلها قبل ما تجهز، والصفوف اللي طقسها مناسب مش بتظهر أصلًا.
+  const renderTomorrow = () => {
+    const box = $('#td-tomorrow'); if (!box) return;
+    const tmr = addDays(today, 1), rows = [];
+    for (const pl of plans) (pl.steps || []).forEach((st, i) => {
+      if (!st || st.done || st.date !== tmr) return;
+      const kind = tdKindOf(st.text).key;
+      if (!wxIsWxStep(kind)) return;
+      rows.push(`<div class="wx-tomorrow" data-wx-row><div class="wx-tomorrow-main"><b>${esc(pl.crop || 'محصول')}</b> · ${esc(st.text)}</div><div class="wx-slot" data-wx-kind="${kind}" data-wx-date="${tmr}" data-wx-plan="${esc(pl.id)}" data-wx-i="${i}"></div></div>`);
+    });
+    box.innerHTML = rows.length ? '<h3>بكرة في خططك</h3>' + rows.join('') : '';
+    if (!rows.length) return;
+    wxPaint();
+    box.querySelectorAll('[data-wx-row]').forEach(r => { if (!r.querySelector('.wx-slot.on')) r.remove(); });
+    if (!box.querySelector('[data-wx-row]')) box.innerHTML = '';
+  };
   const renderWeather = async () => {
     const box = $('#td-weather'); if (!box) return;
     box.innerHTML = '<div class="card"><h2>🌤️ الطقس النهاردة</h2><p class="today-empty">بنجيب الطقس…</p></div>';
@@ -1995,7 +2144,10 @@ SECTIONS.today = async function () {
     box.innerHTML = `<div class="card"><h2>🌤️ الطقس النهاردة</h2>
       <div class="today-next"><b>${Math.round(w.current.temperature_2m)}°</b><span>${esc(tdWmoText(w.current.weather_code))}</span>
       <span class="muted">من ${mn}° لـ ${mx}°${rain ? ' · مطر ' + rain + ' مم' : ''} · رياح ${wind} كم/س</span></div>
-      ${tips.map(t => `<div class="today-alert">${t}</div>`).join('')}</div>`;
+      ${tips.map(t => `<div class="today-alert">${t}</div>`).join('')}
+      <div id="td-tomorrow"></div></div>`;
+    renderTomorrow();
+    wxPaint();
     renderChips();
   };
   const renderReminders = () => {
@@ -2034,6 +2186,14 @@ SECTIONS.today = async function () {
     if (myNavSeq !== navSeq || !$('#td-prayer')) { clearInterval(tdClock); return; }
     renderPrayer(); renderChips();
   }, 60000);
+  // v98: وكل ١٠ دقايق بنجيب الفوركاست تاني والشاشة مفتوحة — لو المطر أو الرياح
+  // اتغيروا، التحذير على الخطوة بيتغير معاهم من غير ما حد يعمل حاجة.
+  const wxClock = setInterval(async () => {
+    if (myNavSeq !== navSeq || !$('#td-tasks')) { clearInterval(wxClock); return; }
+    const w = await todayWeather(true);
+    if (!w || myNavSeq !== navSeq || !$('#td-tasks')) return;
+    renderTomorrow(); wxPaint(); renderChips();
+  }, 10 * 60 * 1000);
 };
 
 // دليل المحصول — v59: النعناع الشامل + خانة الورود جنب الخضار

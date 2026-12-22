@@ -32,7 +32,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v94: من غير سبلاش تاني) */
 (function(){try{
-  var V='97';
+  var V='98';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     try{ sessionStorage.setItem('zar3a_splash_done',String(Date.now())); }catch(e){}
@@ -1447,6 +1447,27 @@ html[data-theme="dark"] .today-countdown{color:#f0c44f}
 html[data-theme="dark"] .today-alert{background:#1d1a0d;border-color:#5a4a12;color:#f3eddc}
 html[data-theme="dark"] .today-task-main b{color:var(--ink)}
 html[data-theme="dark"] .today-open{color:#8fd6a8}
+
+/* ---- v98: الطقس بيحرّك الخطة ---- */
+.wx-slot{display:none}
+.wx-slot.on{display:block}
+.wx-flag{border:1px solid #f0dcae;background:#fffaf0;border-radius:12px;padding:8px 11px;margin-top:7px;font-size:.85rem;line-height:1.7}
+.wx-head b{color:#8a5a00;font-weight:900}
+.wx-sugg{color:var(--green);font-weight:800;margin-top:3px}
+.wx-sugg.wx-none{color:var(--muted);font-weight:700}
+.wx-move{border:0;background:#f7e8c4;color:#7a5305;font-weight:900;border-radius:10px;padding:6px 11px;margin-top:7px;font-family:inherit;font-size:.82rem;cursor:pointer}
+.wx-move:disabled{opacity:.55}
+.wx-note{color:var(--muted);font-size:.75rem;line-height:1.6;margin-top:9px}
+.wx-chip{background:#fff4e0;color:#8a5a00;border-color:#f0dcae}
+.wx-tomorrow{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.wx-tomorrow-main{font-size:.88rem;line-height:1.6}
+.wx-tomorrow-main b{color:var(--ink)}
+#td-tomorrow h3{font-size:.92rem;color:var(--green);margin:6px 0 2px}
+html[data-theme="dark"] .wx-flag{background:#241d0d;border-color:#5a4a12}
+html[data-theme="dark"] .wx-head b{color:#f0c44f}
+html[data-theme="dark"] .wx-sugg{color:#8fd6a8}
+html[data-theme="dark"] .wx-move{background:#3a2f10;color:#f0c44f}
+html[data-theme="dark"] .wx-chip{background:#2b2410;color:#f0c44f;border-color:#5a4a12}
 </style><style>/* v82: إصلاح زر الكاميرا الأوسط وتداخل اسم حوكا في الشريط السفلي */
 nav.bottom{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.18fr) minmax(0,1fr) minmax(0,1fr);align-items:end;overflow:visible}
 nav.bottom button{width:100%;min-width:0;overflow:visible}
