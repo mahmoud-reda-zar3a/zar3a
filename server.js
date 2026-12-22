@@ -803,6 +803,80 @@ async function currencyContext(text) {
   } catch (e) { console.error('currency', e.message); return ''; }
 }
 const WEB_QUERY_RE = /سعر|أسعار|بكام|دولار|يورو|دهب|ذهب|النهاردة|النهارده|اليوم|دلوقتي|حاليًا|حاليا|أخبار|اخبار|لينك|رابط|أغنية|اغنية|أغاني|اغاني|موسيقى|فيديو|يوتيوب|youtube|طقس|حالة الجو|مباراة|ماتش|نتيجة|مين كسب|وظيفة|وظائف|شغل|ابحث|دور على|دورلي|هاتلي|جيبلي|موعد|امتى|إمتى|فيلم|مسلسل|كورة|رياضة|عملة|بورصة|موبايل|آيفون|ايفون|سامسونج|رئيس|حكومة|انتخابات|سوق|شراء|اشتري|منين|عنوان|رقم تليفون|مطعم|سفر|طيران|قطار|مواقيت|صلاة|مبيد|مبيدات|أرش|ارش|رش إيه|رش ايه|علاج.*(مرض|آفة|حشر)|دواء.*(زرع|محصول|نبات)/i;
+// v113: ذاكرة حوكا — سجل المحادثة محفوظ لكل مستخدم في القاعدة، وبيسترجع الموضوع اللي بيتكلم فيه
+// (المتصفح بيبعت كمان ذاكرته المحلية؛ السجل ده بيكمّل لو المتصفح مسح بياناته أو دخل من جهاز تاني)
+const HOUKA_MEM_MAX = 300;
+const HOUKA_STOP111 = new Set(('من في على عن الى إلى مع يا ايه إيه ازاي إزاي ليه ليش هو هي هم انا أنا احنا إحنا كان كانت كانو كانوا يكون تكون ده دي دا كده كدا بس برضو برضه او أو و ثم لكن كل بعض حاجة حاجه حاجات يعني طيب تمام اوكي أوكي ماشي قولي قولى قولتلي قلتلي عايز عاوز محتاج ممكن دلوقتي دلوقتى النهاردة النهارده بكره بكرة امبارح لسه لسا فيه فيها ازاى اية كمان برده اكتر أكتر اقل أقل جدا جدًا خالص اوى أوي اوي ولا مش لا نعم اة آه اه the a an and or of to in on for is are was were i you it we they me my your what how why when').split(/\s+/).filter(Boolean));
+const HOUKA_NOISE111 = new Set('كمل كمّل نكمل كملنا اللي كنا كنت بنتكلم اتكلمنا الكلام كلام موضوع موضوعنا فين وقفنا رجعنا ارجع رجعني استرجع فاكر افتكر حاجه حاجة تاني تانيين قبل كده كدا متابع'.split(' ').filter(Boolean));
+const HOUKA_RESUME111 = /(كمل|كمّل|نكمل|كملنا|فين وقفنا|وقفنا فين|اللي كنا|كنا بنتكلم|استرجع|افتكر|فاكر|نرجع|ارجع|رجعني|موضوع)/;
+function houkaNorm111(s) {
+  return String(s || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+    .replace(/[^\w\u0600-\u06FF\s]/g, ' ').toLowerCase();
+}
+function houkaTerms111(s) {
+  return houkaNorm111(s).split(/\s+/)
+    .map(t => t.replace(/^(وال|بال|كال|فال|لل|ال)/, ''))
+    .filter(t => t.length >= 2 && !HOUKA_STOP111.has(t) && !HOUKA_NOISE111.has(t));
+}
+// مهلة قصيرة: لو القاعدة اتأخرت أو وقعت، رد حوكا ما يتعلقش
+function houkaWithTimeout111(p, ms) {
+  return Promise.race([
+    Promise.resolve(p).catch(() => null),
+    new Promise(r => setTimeout(() => r(null), ms || 1500))
+  ]);
+}
+async function houkaMemLoad111(uidv) {
+  try { const r = await storeGet('houka-mem:' + uidv); return Array.isArray(r) ? r : []; } catch (e) { return []; }
+}
+async function houkaMemAppend111(uidv, turns) {
+  try {
+    const cur = await houkaMemLoad111(uidv);
+    const next = cur.concat(turns).slice(-HOUKA_MEM_MAX);
+    await storeSet('houka-mem:' + uidv, next);
+    return next;
+  } catch (e) { console.error('houka mem', e.message); return []; }
+}
+// بيرجع آخر الكلام المرتبط بالموضوع اللي بيسأل عنه، مع رد حوكا اللي بعده
+function houkaRecall111(list, text, limit) {
+  const rows = (Array.isArray(list) ? list : []).filter(m => m && m.text && (m.role === 'user' || m.role === 'assistant'));
+  const terms = [...new Set(houkaTerms111(text))];
+  if (!rows.length) return [];
+  if (!terms.length) return rows.slice(-8);
+  const df = {};
+  rows.forEach(m => { const set = new Set(houkaTerms111(m.text)); terms.forEach(t => { if (set.has(t)) df[t] = (df[t] || 0) + 1; }); });
+  const scored = [];
+  rows.forEach((m, i) => {
+    if (m.role !== 'user') return;
+    const set = new Set(houkaTerms111(m.text));
+    let sc = 0;
+    terms.forEach(t => { if (set.has(t)) sc += 1 / Math.max(1, df[t]); });
+    if (sc > 0) scored.push({ i, sc });
+  });
+  if (!scored.length) return rows.slice(-8);
+  scored.sort((a, b) => b.sc - a.sc || b.i - a.i);
+  const idx = new Set();
+  scored.slice(0, limit || 3).forEach(s => {
+    idx.add(s.i);
+    if (rows[s.i + 1] && rows[s.i + 1].role === 'assistant') idx.add(s.i + 1);
+  });
+  return [...idx].sort((a, b) => a - b).map(i => rows[i]).slice(-14);
+}
+function houkaMemoryBlock111(items, topic) {
+  const list = (Array.isArray(items) ? items : []).filter(m => m && m.text && (m.role === 'user' || m.role === 'assistant'));
+  if (!list.length) return '';
+  const when = at => {
+    if (!at) return '';
+    try { return '[' + new Date(at).toLocaleString('ar-EG', { timeZone:'Africa/Cairo', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) + '] '; }
+    catch (e) { return ''; }
+  };
+  return '--- ذاكرة محادثة محفوظة بينك وبين المستخدم (كلام حصل فعلًا قبل كده) ---\n' +
+    (topic ? 'الموضوع اللي بيسأل عنه دلوقتي: «' + String(topic).slice(0, 80) + '»\n' : '') +
+    list.map(m => when(m.at) + (m.role === 'user' ? 'المستخدم: ' : 'حوكا: ') +
+      String(m.text).replace(/\s+/g, ' ').trim().slice(0, 900)).join('\n') +
+    '\n--- آخر الذاكرة ---';
+}
 async function houkaWebContext(text) {
   if (!WEB_QUERY_RE.test(text)) return '';
   const wantsSong = /أغنية|اغنية|أغاني|اغاني|موسيقى|يوتيوب|youtube|فيديو/i.test(text);
@@ -3586,6 +3660,17 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (lastMsg.role === 'user' && /(بصوتك|بصوت|سمعني صوتك|رد عليا صوت|اتكلم صوت)/.test(lastMsg.text)) wantVoice = true;
     // v61: موجّه النوايا — فصل المواضيع مع حفظ ذاكرة كل تدفق
     const route61 = lastMsg.role === 'user' ? routeHouka61(history, me) : null;
+    // v113: ذاكرة المحادثة — ذاكرة المتصفح الأول، وبعدها سجل السيرفر لو المتصفح فاضي
+    let memItems = (Array.isArray(b.memory) ? b.memory : []).slice(-14)
+      .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text)
+      .map(m => ({ role:m.role, text:String(m.text).slice(0, 1200), at:Number(m.at) || 0 }));
+    let memArchive = [];
+    if (!memItems.length && lastMsg.role === 'user' &&
+        HOUKA_RESUME111.test(houkaNorm111(String(userTranscript || lastMsg.text || '')))) {
+      memArchive = (await houkaWithTimeout111(houkaMemLoad111(me.id), 1500)) || [];
+      if (memArchive.length) memItems = houkaRecall111(memArchive, String(userTranscript || lastMsg.text || ''), 3);
+    }
+    const memCtx = houkaMemoryBlock111(memItems, b.memoryTopic);
     // v49: أي رد وحوكا في الوضع الصوتي/رد على ريكورد يرجع معاه ريكورد صوت
     const houkaSend = async obj => {
       if (userTranscript) obj.userTranscript = userTranscript; // للسياق الداخلي بس، الواجهة بتعرض الريكورد مش النص
@@ -3595,6 +3680,12 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         obj.reply += pauseNote61(route61.pauseActive, history, me);
       if (route61) obj.flow = { target:route61.target, action:route61.action,
         active:route61.state.active, paused:route61.state.pausedList };
+      // v113: كل سؤال ورد بيتحفظوا في ذاكرة المستخدم الدائمة
+      if (obj.reply && lastMsg.role === 'user')
+        await houkaWithTimeout111(houkaMemAppend111(me.id, [
+          { role:'user', text:String(userTranscript || lastMsg.text || '').slice(0, 1200), at:Date.now() },
+          { role:'assistant', text:String(obj.reply).slice(0, 1200), at:Date.now() }
+        ]), 2000).catch(() => {});
       if (wantVoice && obj.reply) obj.voice = await makeVoice49(obj.reply, me.id).catch(()=>null);
       return sendJson(res, 200, obj);
     };
@@ -3767,6 +3858,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'إنت تقدر تتكلم صوت: المستخدم يقدر يبعت لك ريكورد وإنت بترد عليه بريكورد صوت، فممنوع تقول إنك مساعد كتابي أو ما تقدرش تتكلم بصوت. ' +
       'إنت بنفسك بتجمع البيانات عبر المحادثة وبتصمم البوستر والـCV والصورة هنا في الشات زي أي ذكاء اصطناعي ذكي. في الـCV: اعمله بنظام ATS وبمقابلة موجّهة خطوة بخطوة قبل أي إنشاء؛ اشرح بنفسك الـCV الصحيح بيتكتب فيه إيه، واسأل عن الوظيفة المستهدفة وكلمات إعلانها والتواصل والتعليم والخبرة والمشاريع والمهارات واللغات والشهادات والإنجازات، واقترح كلمات مفتاحية وأفكار إنجازات بأرقام من غير اختراع، وراجع النواقص مع المستخدم، وبعد تأكيده بس ولّد A4 صفحة واحدة PDF/Word. في التصميمات: افهم أساسيات كل نوع تصميم وطبق التسلسل البصري والتباين والمحاذاة والمساحات والخطوط ونظرية الألوان والغرض والجمهور، واسأل توضيح واقترح مفاهيم لما البريف ناقص، وممنوع تستخدم كلام عابر زي مكان أو كلمة تأكيد كعنوان. ممنوع تمامًا تقول إن النظام هو اللي بيبعت، أو إنك ما تقدرش تصمم، أو تحوّله على Canva/كانفا أو أي برنامج خارجي. لو طلب صورة، إنت بتدور وتبعت الصورة نفسها في الشات، وممنوع تبعت رابط بحث جوجل بدل الصورة. ' +
       'فصل المواضيع: المستخدم يقدر يغير الموضوع في أي وقت حتى لو كنتوا في نص CV أو بوستر أو تذكير؛ جاوب الموضوع الجديد على طول وما ترجعوش للموضوع القديم غصب عنه ولا تعتبر كلامه إجابة لخطوة قديمة. ذاكرتك لكل اللي فات محفوظة، ولو قال «كمل» ارجع لنفس النقطة. ' +
+      'الذاكرة: عندك سجل محادثاتك مع المستخدم محفوظ، ولو وصلك تحت بلوك «ذاكرة محادثة محفوظة» فده كلام حصل فعلًا بينكوا مش تخمين. لو قال «كمل» أو «نكمل الكلام في موضوع كذا» أو «فين وقفنا» أو «افتكر»: استخدم الذاكرة، قوله في سطر واحد إيه آخر حاجة اتكلمتوا فيها في الموضوع ده، وكمّل من نفس النقطة على طول من غير ما تطلب منه يعيد كلامه. ممنوع تمامًا تقول إنك ما عندكش محادثة سابقة أو إن مفيش حاجة مسجلة لو فيه ذاكرة تحت؛ ولو الذاكرة فاضية فعلًا قول «الموضوع ده مش لاقيه في اللي فات» واسأله عن نقطة واحدة بس. ' +
       (route61 && route61.state.pausedList.length
         ? 'فيه موضوع موقوف مؤقتًا ومحفوظ: ' + route61.state.pausedList.map(k=>FLOW61[k].label).join(' و') +
           '؛ ما تفرضش الرجوع له، بس لو المستخدم لمح له افتكره. '
@@ -3776,6 +3868,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           '؛ ركز في طلبه الجديد بس، والنظام هيضيف ملحوظة الإيقاف المؤقت في آخر ردك فما تكررهاش. '
         : '') +
       'اسم المستخدم الحالي: ' + me.name + '، وصفته: ' + (roleLabel(me) || 'غير محددة بعد') + '.' +
+      (memCtx ? '\n\n' + memCtx : '') +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
       const reply = cleanHoukaReply52(ensurePesticideSafety(await callAI(system, history, 1200), lastMsg.text)
