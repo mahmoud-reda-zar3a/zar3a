@@ -7,6 +7,10 @@
   },
   "rewrites": [
     {
+      "source": "/admin",
+      "destination": "https://zar3a-production-3013e6aa.up.railway.app/admin"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "https://zar3a-production-3013e6aa.up.railway.app/api/$1"
     },
