@@ -445,7 +445,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=87',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=88',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -848,17 +848,18 @@ const ICON_PATHS = {
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/>',
   bot: '<rect x="4" y="8" width="16" height="12" rx="2.5"/><line x1="12" y1="8" x2="12" y2="4.5"/><circle cx="12" cy="3" r="1.2"/><line x1="9" y1="13.5" x2="9.01" y2="13.5"/><line x1="15" y1="13.5" x2="15.01" y2="13.5"/><path d="M9.5 17h5"/>',
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
+  star: '<polygon points="12 2.5 14.9 8.6 21.5 9.5 16.7 14.1 17.9 20.7 12 17.5 6.1 20.7 7.3 14.1 2.5 9.5 9.1 8.6 12 2.5"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=87" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=87" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=87" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=87" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=87" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=87" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=87" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=87" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=87" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=88" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=88" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=88" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=88" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=88" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=88" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=88" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=88" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=88" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -1281,8 +1282,46 @@ async function doLogout() { stopRinging(); if (callState) await endCall(true); h
 function paintAvatar() {
   $('#head-account').innerHTML = ME && ME.photo ? `<img src="${ME.photo}" alt="حسابي">` : '👤';
 }
-// ---------- صوت الإشعارات (WebAudio، من غير ملفات خارجية) ----------
+// ---------- v88: أصوات الإشعارات ورنات المكالمات (٥ + ٥، معاينة وحفظ) ----------
 let audioCtx = null, lastUnread = null;
+const NOTIF_SOUNDS = [
+  ['classic','🔔','الكلاسيكي','نغمة زرعة الأصلية'],
+  ['sprout','🌱','البرعم','طالعة لفوق بخفة'],
+  ['droplet','💧','نقطة المية','نازلة بهدوء زي الري'],
+  ['bell','🛎️','الجرس','واضحة ورنانة'],
+  ['soft','🌙','الهادي','أهدى حاجة لليل'],
+];
+const CALL_RINGTONES = [
+  ['classic','📞','الكلاسيكية','رنة زرعة الأصلية'],
+  ['garden','🌿','الحديقة','ناعمة ومتدرجة'],
+  ['sunrise','🌅','الشروق','بتعلى واحدة واحدة'],
+  ['breeze','🍃','النسمة','خفيفة ورايحة جاية'],
+  ['clear','🔊','الواضحة','أعلى صوت عشان ما تفوتكش'],
+];
+const soundChoice = (kind, value) => {
+  const list = kind === 'ring' ? CALL_RINGTONES : NOTIF_SOUNDS;
+  return list.some(x => x[0] === value) ? value : 'classic';
+};
+function notificationSoundId() {
+  const fromAccount = ME && ME.notifPrefs && ME.notifPrefs.notificationSound;
+  if (fromAccount) return soundChoice('notif', fromAccount);
+  try { return soundChoice('notif', localStorage.getItem('zr3a_notification_sound')); } catch (e) { return 'classic'; }
+}
+function callRingtoneId() {
+  const fromAccount = ME && ME.notifPrefs && ME.notifPrefs.callRingtone;
+  if (fromAccount) return soundChoice('ring', fromAccount);
+  try { return soundChoice('ring', localStorage.getItem('zr3a_call_ringtone')); } catch (e) { return 'classic'; }
+}
+function syncSoundSettings() {
+  try {
+    localStorage.setItem('zr3a_notification_sound', notificationSoundId());
+    localStorage.setItem('zr3a_call_ringtone', callRingtoneId());
+  } catch (e) {}
+  try {
+    if (window.Zar3aNative && typeof Zar3aNative.setNotificationSound === 'function')
+      Zar3aNative.setNotificationSound(notificationSoundId());
+  } catch (e) {}
+}
 function notifSoundOn() {
   if (ME && ME.notifPrefs && ME.notifPrefs.sound === false) return false;
   try { return localStorage.getItem('zr3a_notif_sound') !== '0'; } catch (e) { return true; }
@@ -1294,23 +1333,34 @@ function unlockAudio() {
   } catch (e) {}
   return Promise.resolve();
 }
-function playChime(kind) {
-  if (!notifSoundOn()) return;
-  unlockAudio().then(() => {
-    if (!audioCtx || audioCtx.state !== 'running') return;
-    const notes = kind === 'prayer' ? [[659.25, 0], [523.25, 0.35], [659.25, 0.7]] : kind === 'plan' ? [[783.99, 0], [987.77, 0.16], [1318.51, 0.32]] : [[880, 0], [1174.66, 0.18]];
-    const t0 = audioCtx.currentTime + 0.02;
-    for (const [freq, off] of notes) {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t0 + off);
-      g.gain.exponentialRampToValueAtTime(kind === 'prayer' ? 0.18 : 0.22, t0 + off + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.45);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(t0 + off); o.stop(t0 + off + 0.5);
-    }
-    if (navigator.vibrate) navigator.vibrate(kind === 'plan' ? [160, 70, 160, 70, 220] : kind === 'prayer' ? [120, 80, 120] : [80, 50, 80]);
-  }).catch(() => {});
+let soundPreviewAudio = null, soundPreviewKey = '';
+function stopSoundPreview() {
+  if (soundPreviewAudio) { try { soundPreviewAudio.pause(); soundPreviewAudio.currentTime = 0; } catch (e) {} }
+  soundPreviewAudio = null; soundPreviewKey = '';
+  document.querySelectorAll('[data-sound-preview]').forEach(b => {
+    b.classList.remove('playing'); b.innerHTML = '▶️ اسمع';
+  });
+}
+function previewSound(kind, id, btn) {
+  const key = kind + ':' + id;
+  if (soundPreviewKey === key && soundPreviewAudio && !soundPreviewAudio.paused) { stopSoundPreview(); return; }
+  stopSoundPreview();
+  const a = new Audio('/sounds/' + kind + '-' + soundChoice(kind, id) + '.wav?v=88');
+  a.preload = 'auto'; a.volume = 1;
+  soundPreviewAudio = a; soundPreviewKey = key;
+  if (btn) { btn.classList.add('playing'); btn.innerHTML = '⏹️ وقّف'; }
+  a.onended = stopSoundPreview;
+  a.onerror = () => { stopSoundPreview(); toast('مش قادر أشغّل الصوت دلوقتي، جرّب تاني 🔊'); };
+  a.play().catch(() => { stopSoundPreview(); toast('دوس اسمع تاني عشان الصوت يشتغل 🔊'); });
+}
+function playChime(kind, force) {
+  if (!force && !notifSoundOn()) return;
+  stopSoundPreview();
+  const a = new Audio('/sounds/notif-' + notificationSoundId() + '.wav?v=88');
+  a.preload = 'auto';
+  a.volume = kind === 'prayer' ? 0.72 : 1;
+  a.play().catch(() => {});
+  if (navigator.vibrate) navigator.vibrate(kind === 'plan' ? [160, 70, 160, 70, 220] : kind === 'prayer' ? [120, 80, 120] : [80, 50, 80]);
 }
 async function refreshBadge() {
   if (!ME) return;
@@ -1396,7 +1446,7 @@ function cacheMeOffline() {
 function enterApp() {
   if (ME && ME.notifPrefs && ME.notifPrefs.onboardingDone) obMarkSeen();
   cacheMeOffline();
-  syncThemeFromAccount(); syncChatThemeFromAccount();
+  syncThemeFromAccount(); syncChatThemeFromAccount(); syncSoundSettings();
   paintGreeting(); renderIdentityPrompt();
   paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling(); syncSalawatNative();
 }
@@ -3825,7 +3875,7 @@ let callState = null;      // {id, peer, peerName, video, pc, stream, pendingIce
 const pendingCallSignals = new Map(); // callId -> signals that arrived before accept (ICE!) — never drop them
 let callPollBusy = false;
 let incomingCall = null;   // {id, peer:{username,name}, video, offer}
-let callPollSince = 0, callPollTimer = null, ringTimer = null, ringTimeout = null, ringNodes = [], ringKind = null;
+let callPollSince = 0, callPollTimer = null, ringTimer = null, ringTimeout = null, ringNodes = [], ringKind = null, ringAudio = null;
 let callTimer = null, callConnectedAt = 0; // v53: عدّاد مدة المكالمة HH:MM:SS
 let callSpeakerOn = false; // v56: الاسبيكر (مكبر الصوت) في مكالمات الصوت والفيديو
 const processedSignals = new Set();
@@ -4059,25 +4109,24 @@ function playRingTone(freq, at, dur, gainPeak, type) {
 function ringBeep(kind) {
   const mode = kind || ringKind || 'incoming';
   if (navigator.vibrate) navigator.vibrate(mode === 'incoming' ? [220,120,220,120,420,900] : [140,900,140]);
+  if (mode === 'incoming') return; // v88: الرنة المختارة شغالة loop في startRinging
   unlockAudio().then(() => {
     if (!audioCtx || audioCtx.state !== 'running' || !ringKind) return;
     const t = audioCtx.currentTime + 0.03;
-    if (mode === 'incoming') {
-      // v62: تشايم عصري هادي C–E–G–B مع هارموني خفيف وذيل ناعم، مش جرس حاد
-      [[523.25,0],[659.25,.22],[783.99,.44],[987.77,.66],[783.99,1.05]].forEach(([f,off]) => {
-        playRingTone(f, t + off, 0.72, 0.11, 'sine');
-        playRingTone(f * 2, t + off, 0.38, 0.022, 'triangle');
-      });
-    } else {
-      // رنة صادر ناعمة قصيرة
-      playRingTone(659.25, t, 0.55, 0.055, 'sine');
-      playRingTone(523.25, t + 0.62, 0.55, 0.05, 'sine');
-    }
+    // رنة صادر ناعمة قصيرة
+    playRingTone(659.25, t, 0.55, 0.055, 'sine');
+    playRingTone(523.25, t + 0.62, 0.55, 0.05, 'sine');
   }).catch(() => {});
 }
 function startRinging(kind, onTimeout) {
   stopRinging();
+  stopSoundPreview();
   ringKind = kind;
+  if (kind === 'incoming') {
+    ringAudio = new Audio('/sounds/ring-' + callRingtoneId() + '.wav?v=88');
+    ringAudio.loop = true; ringAudio.preload = 'auto'; ringAudio.volume = 1;
+    ringAudio.play().catch(() => {});
+  }
   ringBeep(kind);
   ringTimer = setInterval(() => ringBeep(kind), kind === 'incoming' ? 2600 : 2400);
   ringTimeout = setTimeout(() => {
@@ -4089,6 +4138,7 @@ function stopRinging() {
   if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
   if (ringTimeout) { clearTimeout(ringTimeout); ringTimeout = null; }
   ringKind = null;
+  if (ringAudio) { try { ringAudio.pause(); ringAudio.currentTime = 0; } catch (e) {} ringAudio = null; }
   for (const o of ringNodes.splice(0)) { try { o.stop(); } catch (e) {} try { o.disconnect(); } catch (e) {} }
   if (navigator.vibrate) navigator.vibrate(0);
 }
@@ -4712,6 +4762,7 @@ SECTIONS.friends = async function (opts) {
         <button class="chat-plain-btn" id="ch-back" title="رجوع" aria-label="رجوع">${icon('chevron')}</button>
         ${profileLink({ username, name: peerName || username }, `<span class="chat-peer-ava" id="ch-ava">${peerInitial}</span><span class="chat-peer-main"><span class="chat-peer-name" id="ch-peer-name">${esc(peerName || username)}${founderBadge({ username })}</span><span class="chat-peer-sub" id="ch-peer-sub"><span class="online-dot" id="ch-online-dot" style="display:none"></span><span id="ch-peer-spec">مهندس زراعي</span></span></span>`)}
         <span class="chat-tools">
+          <button class="chat-plain-btn" id="ch-gallery" title="الوسائط والرسائل المميزة" aria-label="الوسائط والرسائل المميزة">${icon('image')}</button>
           <button class="chat-plain-btn call-head-btn voice" id="ch-call-audio" title="مكالمة صوت" aria-label="مكالمة صوت">${icon('phone')}</button>
           <button class="chat-plain-btn call-head-btn video" id="ch-call-video" title="مكالمة فيديو" aria-label="مكالمة فيديو">${icon('video')}</button>
           <button class="chat-plain-btn" id="ch-more" title="خيارات" aria-label="خيارات">${icon('dots')}</button>
@@ -4810,7 +4861,8 @@ SECTIONS.friends = async function (opts) {
         ? (m.seenAt ? ` <span class="ticks seen" title="اتشافت ${fmtTime(m.seenAt)}" aria-label="اتشافت">${tickSvg(true)}</span>`
           : m.deliveredAt ? ` <span class="ticks delivered" title="وصلت ${fmtTime(m.deliveredAt)}" aria-label="وصلت">${tickSvg(true)}</span>`
           : ` <span class="ticks sent" title="اتبعتت ولسه ما وصلتش" aria-label="اتبعتت">${tickSvg(false)}</span>`) : '';
-      const meta = `<div class="msg-meta"><span class="msg-time">${fmtTime(m.at)}${receipt}</span><span class="msg-actions">
+      const meta = `<div class="msg-meta"><span class="msg-time">${m.starredByMe ? '<span class="msg-starred" title="رسالة مميزة">⭐</span> ' : ''}${fmtTime(m.at)}${receipt}</span><span class="msg-actions">
+          <button class="mini-icon-btn ${m.starredByMe ? 'starred' : ''}" data-star="${esc(m.id)}" title="${m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة'}" aria-label="${m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة'}">${icon('star')}</button>
           <button class="mini-icon-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف" aria-label="لاف">${icon('heart')}${m.loveCount ? '<span>' + m.loveCount + '</span>' : ''}</button>
           ${a ? saveBtnHTML('حفظ', `data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : a.kind === 'file' ? 'الملف' : 'الصورة'}"`) : ''}
           <button class="mini-icon-btn" data-del="${esc(m.id)}" title="حذف الرسالة" aria-label="حذف الرسالة">${icon('trash')}</button>
@@ -4830,6 +4882,163 @@ SECTIONS.friends = async function (opts) {
       const date = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(d);
       return `<div class="day-pill"><span>${label ? label + '، ' + date : date}</span></div>`;
     };
+    const openChatGallery = async (initialTab = 'all') => {
+      document.getElementById('chat-gallery-overlay')?.remove();
+      const peerLabel = ($('#ch-peer-name')?.textContent || peerName || username).trim();
+      const ov = document.createElement('div');
+      ov.id = 'chat-gallery-overlay'; ov.className = 'profile-overlay chat-gallery-overlay';
+      ov.innerHTML = `<div class="profile-card chat-gallery-card" role="dialog" aria-modal="true" aria-label="وسائط المحادثة والرسائل المميزة">
+        <button class="profile-x" id="cg-close" aria-label="إغلاق">✕</button>
+        <h2 class="chat-gallery-title">🖼️ وسائط المحادثة</h2>
+        <p class="muted chat-gallery-sub">كل الصور والفيديوهات والفويس والملفات بينك وبين ${esc(peerLabel)}، ومعاها الرسائل اللي ميّزتها بنجمة ⭐</p>
+        <div class="chat-gallery-tabs" role="tablist"></div>
+        <div class="chat-gallery-body"><p class="muted" style="text-align:center;padding:24px">بنجيب الوسائط…</p></div>
+        <button class="btn ghost small chat-gallery-more" hidden>عرض المزيد</button>
+      </div>`;
+      document.body.appendChild(ov);
+      let unregister = () => {};
+      const close = () => {
+        ov.querySelectorAll('audio,video').forEach(el => { try { el.pause(); } catch (e) {} });
+        unregister(); ov.remove();
+      };
+      unregister = registerBackLayer('chat-gallery', close);
+      ov.onclick = e => { if (e.target === ov) close(); };
+      ov.querySelector('#cg-close').onclick = close;
+      const tabsEl = ov.querySelector('.chat-gallery-tabs');
+      const bodyEl = ov.querySelector('.chat-gallery-body');
+      const moreBtn = ov.querySelector('.chat-gallery-more');
+      const TABS = [
+        ['all','الكل'], ['image','🖼️ صور'], ['video','🎥 فيديو'],
+        ['audio','🎤 فويس'], ['file','📎 ملفات'], ['starred','⭐ المميزة']
+      ];
+      let tab = initialTab, counts = null, starredTotal = null;
+      let items = [], nextOffset = null, loading = false;
+      const fmtDate = at => new Intl.DateTimeFormat('ar-EG-u-nu-latn',
+        { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }).format(new Date(at));
+      const sender = m => m.mine ? 'أنت' : peerLabel;
+      const kindLabel = k => ({ image:'صورة', video:'فيديو', audio:'فويس', file:'ملف' })[k] || 'وسائط';
+      const renderTabs = () => {
+        tabsEl.innerHTML = TABS.map(([k,label]) => {
+          const n = k === 'starred' ? starredTotal : counts ? counts[k] : null;
+          return `<button type="button" role="tab" aria-selected="${tab === k}" class="chat-gallery-tab ${tab === k ? 'on' : ''}" data-cg-tab="${k}">${label}${n === null || n === undefined ? '' : ` <span>${n}</span>`}</button>`;
+        }).join('');
+        tabsEl.querySelectorAll('[data-cg-tab]').forEach(b => b.onclick = () => loadTab(b.dataset.cgTab));
+      };
+      const actionBtns = m => `<span class="chat-gallery-actions">
+          ${m.attachment ? `<button type="button" class="mini-icon-btn" data-cg-save="${esc(m.id)}" title="حفظ" aria-label="حفظ">${icon('download')}</button>` : ''}
+          <button type="button" class="mini-icon-btn ${m.starredByMe ? 'starred' : ''}" data-cg-star="${esc(m.id)}" title="${m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة'}" aria-label="${m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة'}">${icon('star')}</button>
+          <button type="button" class="mini-icon-btn" data-cg-jump="${esc(m.id)}" title="روح للرسالة" aria-label="روح للرسالة">${icon('reply')}</button>
+        </span>`;
+      const itemHtml = m => {
+        const a = m.attachment;
+        const meta = `<span class="chat-gallery-meta"><span>${esc(sender(m))} • ${fmtDate(m.at)}</span>${actionBtns(m)}</span>`;
+        if (tab === 'starred' && !a) {
+          return `<article class="chat-gallery-row starred-text">
+            <span class="chat-gallery-row-ic">⭐</span>
+            <span class="chat-gallery-row-main"><b>${esc(m.location ? '📍 موقع' : (m.text || 'رسالة مميزة'))}</b>
+            <small>${esc(sender(m))} • ${fmtDate(m.at)}</small></span>${actionBtns(m)}</article>`;
+        }
+        if (!a) return '';
+        if (a.kind === 'image') return `<article class="chat-gallery-tile">
+          <button type="button" class="chat-gallery-thumb" data-cg-open="${esc(m.id)}" aria-label="افتح الصورة">
+            <img src="${esc(a.url)}" alt="صورة من ${esc(sender(m))}" loading="lazy"></button>${meta}
+          ${m.text ? `<span class="chat-gallery-caption">${esc(m.text)}</span>` : ''}</article>`;
+        if (a.kind === 'video') return `<article class="chat-gallery-tile">
+          <button type="button" class="chat-gallery-thumb video" data-cg-open="${esc(m.id)}" aria-label="شغّل الفيديو">
+            <video src="${esc(a.url)}" preload="metadata" muted playsinline></video>
+            <span class="chat-gallery-play">${icon('play')}</span></button>${meta}
+          ${m.text ? `<span class="chat-gallery-caption">${esc(m.text)}</span>` : ''}</article>`;
+        if (a.kind === 'audio') return `<article class="chat-gallery-row">
+          <span class="chat-gallery-row-ic">🎤</span>
+          <span class="chat-gallery-row-main"><b>فويس من ${esc(sender(m))}</b>
+            <small>${fmtDate(m.at)}${m.text ? ' • ' + esc(m.text) : ''}</small>
+            <audio src="${esc(a.url)}" controls preload="metadata"></audio></span>${actionBtns(m)}</article>`;
+        return `<article class="chat-gallery-row">
+          <span class="chat-gallery-row-ic">📎</span>
+          <span class="chat-gallery-row-main"><b dir="auto">${esc(a.name || 'ملف مرفق')}</b>
+            <small>${fmtAttSize(a.size)} • ${esc(sender(m))} • ${fmtDate(m.at)}</small>
+            ${m.text ? `<small>${esc(m.text)}</small>` : ''}</span>${actionBtns(m)}</article>`;
+      };
+      const bindItems = () => {
+        const byId = {}; items.forEach(m => { byId[m.id] = m; });
+        bodyEl.querySelectorAll('img,video,audio').forEach(retryMedia72);
+        bodyEl.querySelectorAll('[data-cg-open]').forEach(b => b.onclick = () => {
+          const m = byId[b.dataset.cgOpen]; if (m && m.attachment) openMediaViewer(m.attachment);
+        });
+        bodyEl.querySelectorAll('[data-cg-save]').forEach(b => b.onclick = () => {
+          const m = byId[b.dataset.cgSave]; if (m && m.attachment) saveMedia(m.attachment);
+        });
+        bodyEl.querySelectorAll('[data-cg-star]').forEach(b => b.onclick = async () => {
+          b.disabled = true;
+          try {
+            const d = await api('/api/chat/star', { method:'POST', body:{ username, msgId:b.dataset.cgStar } });
+            const m = byId[b.dataset.cgStar]; if (m) m.starredByMe = d.starredByMe;
+            if (starredTotal !== null) starredTotal = Math.max(0, starredTotal + (d.starredByMe ? 1 : -1));
+            toast(d.starredByMe ? 'اتميزت بنجمة ⭐' : 'اتشالت النجمة');
+            load(true);
+            if (tab === 'starred' && !d.starredByMe) await loadTab('starred');
+            else { renderTabs(); renderItems(); }
+          } catch (e) { b.disabled = false; err(e.message); }
+        });
+        bodyEl.querySelectorAll('[data-cg-jump]').forEach(b => b.onclick = () => {
+          const id = b.dataset.cgJump; close();
+          setTimeout(() => {
+            const el = document.querySelector(`[data-msg="${CSS.escape(id)}"]`);
+            if (!el) { toast('الرسالة مش ظاهرة في الشات دلوقتي'); return; }
+            el.scrollIntoView({ behavior:'smooth', block:'center' });
+            el.classList.add('msg-highlight');
+            setTimeout(() => el.classList.remove('msg-highlight'), 2200);
+          }, 60);
+        });
+        bodyEl.querySelectorAll('audio').forEach(a => a.addEventListener('play', () =>
+          bodyEl.querySelectorAll('audio').forEach(x => { if (x !== a) x.pause(); })));
+      };
+      const renderItems = () => {
+        if (!items.length) {
+          bodyEl.innerHTML = `<div class="chat-gallery-empty">${tab === 'starred'
+            ? '⭐ لسه ما ميّزتش أي رسالة هنا.<br><span class="muted">دوس نجمة على أي رسالة وهتلاقيها هنا.</span>'
+            : 'لسه مفيش ' + (tab === 'all' ? 'وسائط' : kindLabel(tab)) + ' في المحادثة دي.'}</div>`;
+        } else {
+          const grid = tab !== 'starred' && items.every(m => m.attachment && ['image','video'].includes(m.attachment.kind));
+          bodyEl.innerHTML = `<div class="${grid ? 'chat-gallery-grid' : 'chat-gallery-list'}">${items.map(itemHtml).join('')}</div>`;
+        }
+        moreBtn.hidden = nextOffset === null;
+        bindItems();
+      };
+      async function loadTab(nextTab, append = false) {
+        if (loading) return;
+        loading = true; tab = nextTab; renderTabs();
+        if (!append) { items = []; nextOffset = null;
+          bodyEl.innerHTML = '<p class="muted" style="text-align:center;padding:24px">بنجيب الوسائط…</p>'; moreBtn.hidden = true; }
+        try {
+          if (tab === 'starred') {
+            const d = await api('/api/chat/' + encodeURIComponent(username) + '/starred');
+            items = d.items || []; starredTotal = d.total ?? items.length; nextOffset = null;
+          } else {
+            const offset = append && nextOffset !== null ? nextOffset : 0;
+            const d = await api('/api/chat/' + encodeURIComponent(username) + '/media?kind=' +
+              encodeURIComponent(tab) + '&offset=' + offset + '&limit=36');
+            counts = d.counts || counts;
+            items = append ? items.concat(d.items || []) : (d.items || []);
+            nextOffset = d.nextOffset;
+            if (starredTotal === null) {
+              api('/api/chat/' + encodeURIComponent(username) + '/starred')
+                .then(sd => { starredTotal = sd.total ?? (sd.items || []).length; if (ov.isConnected) renderTabs(); })
+                .catch(() => {});
+            }
+          }
+          if (!ov.isConnected) return;
+          renderTabs(); renderItems();
+        } catch (e) {
+          if (ov.isConnected) bodyEl.innerHTML = `<div class="chat-gallery-empty">مش قادر أجيب الوسائط دلوقتي.<br><button class="btn ghost small" id="cg-retry" style="margin-top:10px">جرّب تاني</button></div>`;
+          const retry = ov.querySelector('#cg-retry');
+          if (retry) retry.onclick = () => loadTab(tab);
+        } finally { loading = false; }
+      }
+      moreBtn.onclick = () => loadTab(tab, true);
+      renderTabs();
+      loadTab(tab);
+    };
     const load = async force => {
       if (token !== chatToken || !$('#ch-msgs')) return;
       try {
@@ -4837,7 +5046,7 @@ SECTIONS.friends = async function (opts) {
         const dot = $('#ch-online-dot'); if (dot) dot.style.display = d.peer?.online ? 'inline-block' : 'none';
         const spec = $('#ch-peer-spec');
         if (spec && d.peer) spec.dataset.presence = d.peer.online ? 'متصل دلوقتي' : '';
-        const sig = (d.peer?.online ? 'on' : 'off') + '|' + d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + (m.deliveredAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0) + ':' + (m.deleted ? 1 : 0)).join('|');
+        const sig = (d.peer?.online ? 'on' : 'off') + '|' + d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + (m.deliveredAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0) + ':' + (m.starredByMe ? 1 : 0) + ':' + (m.deleted ? 1 : 0)).join('|');
         if (!force && sig === lastSig) return; // don't restart playing media
         const box = $('#ch-msgs');
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
@@ -4864,6 +5073,14 @@ SECTIONS.friends = async function (opts) {
         box.querySelectorAll('[data-react]').forEach(b => b.onclick = async () => {
           try { await api('/api/chat/react', { method: 'POST', body: { username, msgId: b.dataset.react } }); load(true); }
           catch (e) { err(e.message); }
+        });
+        box.querySelectorAll('[data-star]').forEach(b => b.onclick = async e => {
+          e.stopPropagation();
+          try {
+            const d = await api('/api/chat/star', { method: 'POST', body: { username, msgId: b.dataset.star } });
+            toast(d.starredByMe ? 'اتميزت بنجمة ⭐' : 'اتشالت النجمة');
+            load(true);
+          } catch (e2) { err(e2.message); }
         });
         const doDelete = async (msgId, mode) => {
           const q = mode === 'everyone'
@@ -4927,6 +5144,7 @@ SECTIONS.friends = async function (opts) {
             `<button class="msg-menu-item ${cls || ''}" data-menu="${act}">${icon(ic)}<span>${label}</span></button>`;
           wrap.innerHTML = `<div class="msg-menu">
             ${item('reply', 'reply', 'رد')}
+            ${item('star', 'star', m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة')}
             ${m.text ? item('copy', 'copy', 'نسخ') : ''}
             ${item('forward', 'forward', 'توجيه')}
             ${att ? item('save', 'download', 'حفظ') : ''}
@@ -4945,6 +5163,11 @@ SECTIONS.friends = async function (opts) {
               replyTo = { id: m.id, author: m.mine ? 'نفسك' : (peerName || username),
                 text: m.text || '', kind: m.location ? 'location' : att ? att.kind : 'text' };
               closeMenu(); showReplyBar(); $('#ch-in')?.focus();
+            } else if (act === 'star') {
+              closeMenu();
+              api('/api/chat/star', { method: 'POST', body: { username, msgId: m.id } })
+                .then(d => { toast(d.starredByMe ? 'اتميزت بنجمة ⭐' : 'اتشالت النجمة'); load(true); })
+                .catch(e => err(e.message));
             } else if (act === 'copy') { closeMenu(); copyText(m.text || ''); }
             else if (act === 'forward') showForwardPicker(m);
             else if (act === 'save') { closeMenu(); if (att) saveMedia(att); }
@@ -5163,6 +5386,7 @@ SECTIONS.friends = async function (opts) {
     };
     $('#ch-send').onclick = send;
     $('#ch-in').onkeydown = e => { if (e.key === 'Enter') send(); };
+    $('#ch-gallery').onclick = () => openChatGallery('all');
     $('#ch-call-audio').onclick = () => startCall(username, false, peerName, peerPhoto);
     $('#ch-call-video').onclick = () => startCall(username, true, peerName, peerPhoto);
     $('#ch-back').onclick = () => { document.body.classList.remove('chat-open'); SECTIONS.messages(); };
@@ -5516,6 +5740,7 @@ SECTIONS.account = async function () {
       <div id="ac-rec-out" style="text-align:center;font-size:1.8rem;font-weight:900;color:var(--green);direction:ltr"></div>
       <div style="height:8px"></div><button class="btn gold" id="ac-rec-go">ولّد كود استعادة</button></div>
     <div class="card" id="ac-theme"></div>
+    <div class="card" id="ac-sounds"></div>
     <div class="card" id="ac-np"></div>
     <div class="card" id="ac-adhan"></div>
     ${supportCardHTML()}
@@ -5544,6 +5769,7 @@ SECTIONS.account = async function () {
     } catch (e) { box.innerHTML = ''; }
   })();
   themeSettingsUI($('#ac-theme'));
+  soundSettingsUI($('#ac-sounds'));
   notifPrefsUI($('#ac-np'));
   adhanUI($('#ac-adhan'));
   let photoData = ME.photo || '';
@@ -6006,6 +6232,63 @@ const NOTIF_CATS = [
  ['friends','الأصدقاء','طلبات الصداقة والقلوب والرسائل'],
  ['reminders','⏰ تذكيراتي','أي حاجة تطلب من حوكا يفكرك بيها أو تكتبها بنفسك'],
 ];
+function soundSettingsUI(container) {
+  if (!container) return;
+  const group = (kind, title, hint, list, selected) => `
+    <h3 class="sound-group-title">${title}</h3>
+    <p class="muted">${hint}</p>
+    <div class="sound-options" role="radiogroup" aria-label="${title}">
+      ${list.map(x => `<div class="sound-option ${x[0] === selected ? 'selected' : ''}" data-sound-option="${kind}:${x[0]}">
+        <button type="button" class="sound-pick" data-sound-pick="${kind}:${x[0]}" role="radio" aria-checked="${x[0] === selected}">
+          <span class="sound-ic">${x[1]}</span>
+          <span class="sound-copy"><b>${x[2]}</b><small>${x[3]}</small></span>
+          <span class="sound-check">${x[0] === selected ? '✓' : ''}</span>
+        </button>
+        <button type="button" class="btn ghost small sound-preview" data-sound-preview="${kind}:${x[0]}">▶️ اسمع</button>
+      </div>`).join('')}
+    </div>`;
+  container.innerHTML = `<h2>🎵 إعدادات الأصوات</h2>
+    <p class="muted">اختار الصوت اللي يعجبك واسمعه قبل ما تختاره. الاختيار بيتحفظ في حسابك وعلى موبايلك على طول.</p>
+    ${group('notif', '🔔 صوت الإشعارات', 'ده صوت الإشعارات جوه زرعة، وفي التطبيق المثبّت هيبقى صوت إشعارات الشاشة وشاشة القفل كمان. في المتصفح صوت إشعارات الشاشة بيتحكم فيه الموبايل نفسه.', NOTIF_SOUNDS, notificationSoundId())}
+    ${group('ring', '📞 رنة المكالمات', 'دي الرنة اللي هتسمعها لما حد يكلمك مكالمة صوت أو فيديو في زرعة.', CALL_RINGTONES, callRingtoneId())}
+    <div class="ok" id="sound-ok">اتحفظ اختيارك ✓</div>`;
+  const save = async (kind, id) => {
+    id = soundChoice(kind, id);
+    const prefs = Object.assign({}, ME && ME.notifPrefs || {});
+    if (kind === 'ring') prefs.callRingtone = id; else prefs.notificationSound = id;
+    if (ME) ME.notifPrefs = prefs;
+    try {
+      localStorage.setItem(kind === 'ring' ? 'zr3a_call_ringtone' : 'zr3a_notification_sound', id);
+    } catch (e) {}
+    syncSoundSettings(); cacheMeOffline();
+    container.querySelectorAll(`[data-sound-option^="${kind}:"]`).forEach(el => {
+      const on = el.dataset.soundOption === kind + ':' + id;
+      el.classList.toggle('selected', on);
+      const pick = el.querySelector('[data-sound-pick]');
+      if (pick) pick.setAttribute('aria-checked', String(on));
+      const check = el.querySelector('.sound-check');
+      if (check) check.textContent = on ? '✓' : '';
+    });
+    try { await api('/api/profile', { method: 'POST', body: { notifPrefs: prefs } }); }
+    catch (e) { toast('اتحفظ على موبايلك، وهيتزامن مع حسابك لما النت يرجع 🎵'); }
+    const ok = container.querySelector('#sound-ok');
+    if (ok) { ok.style.display = 'block'; setTimeout(() => { if (ok.isConnected) ok.style.display = 'none'; }, 2000); }
+  };
+  container.querySelectorAll('[data-sound-preview]').forEach(btn => {
+    btn.onclick = () => {
+      const [kind, id] = btn.dataset.soundPreview.split(':');
+      previewSound(kind, id, btn);
+    };
+  });
+  container.querySelectorAll('[data-sound-pick]').forEach(btn => {
+    btn.onclick = async () => {
+      const [kind, id] = btn.dataset.soundPick.split(':');
+      await save(kind, id);
+      const previewBtn = container.querySelector(`[data-sound-preview="${kind}:${id}"]`);
+      previewSound(kind, id, previewBtn);
+    };
+  });
+}
 function notifPrefsUI(container) {
   const prefs = (ME && ME.notifPrefs) || {};
   container.innerHTML = `<h2 style="margin-top:18px">🔔 إعدادات الإشعارات</h2>
@@ -6029,7 +6312,7 @@ function notifPrefsUI(container) {
      <button class="btn small" id="np-push" style="margin-top:6px">📲 فعّل إشعارات الشاشة</button>
      <p class="muted" id="np-push-status" style="margin-top:6px"></p>` +
     '<div class="ok" id="np-ok">اتحفظت إعدادات الإشعارات ✓</div>';
-  container.querySelector('#np-test').onclick = () => { unlockAudio(); playChime('notif'); };
+  container.querySelector('#np-test').onclick = () => playChime('notif', true);
   const pushBtn = container.querySelector('#np-push');
   const pushStatus = container.querySelector('#np-push-status');
   if (IN_APP && pushBtn && pushStatus) { pushBtn.textContent = '📲 إشعارات الشاشة شغالة من التطبيق ✓'; pushStatus.textContent = 'إشعارات الشاشة شغالة من التطبيق، هتوصلك من فوق حتى والتطبيق مقفول.'; }
@@ -6044,6 +6327,7 @@ function notifPrefsUI(container) {
       planReminderTime: (container.querySelector('#np-plan-time') || {}).value || '19:00',
       planMorningTime: (container.querySelector('#np-plan-morning-time') || {}).value || '07:00',
       irrigationTime: (container.querySelector('#np-irrigation-time') || {}).value || '06:00',
+      notificationSound: notificationSoundId(), callRingtone: callRingtoneId(),
       onboardingDone: !!(ME && ME.notifPrefs && ME.notifPrefs.onboardingDone) };
     container.querySelectorAll('[data-np]').forEach(x => next[x.dataset.np] = x.checked);
     if (ME) ME.notifPrefs = next;
@@ -6148,7 +6432,7 @@ function runOnboarding() {
         <div class="ob-title" tabindex="-1">أهلاً بيك في زرعة</div>
         <p class="ob-text">رفيقك في الحقل من أول البذرة لحد الحصاد، في سطر واحد و٣ مزايا:</p>
         <div class="ob-features">
-          <div><img src="/crop-camera.svg?v=87" alt=""><span><b>صوّر المحصول واعرف علاجه</b><small>تشخيص والمبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.</small></span></div>
+          <div><img src="/crop-camera.svg?v=88" alt=""><span><b>صوّر المحصول واعرف علاجه</b><small>تشخيص والمبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.</small></span></div>
           <div><span class="ob-feature-ic">🌱</span><span><b>معاك خطوة بخطوة</b><small>خطة زراعة وتسميد يوم بيوم، وطقس موقعك وتنبيه لبكرة.</small></span></div>
           <div>${houkaIcon('ob-houka')}<span><b>حوكا AI وأصحابك وركن ديني</b><small>اسأل أي حاجة، وكلّم زمايلك، وأذكار ومواقيت صلاة وأذان.</small></span></div>
         </div>
@@ -6353,7 +6637,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '87' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '88' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -6365,7 +6649,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=87', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=88', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
