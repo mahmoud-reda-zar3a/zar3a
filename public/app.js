@@ -497,7 +497,8 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const icon = (name, cls) =>
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=68" alt="" aria-hidden="true">`;
+const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
   `<button class="save-btn" ${attrs || ''}>${icon('download', 'sm')}<span>${label || 'حفظ'}</span></button>`;
@@ -939,14 +940,14 @@ const TILES = [
  ['inherit','⚖️','الميراث الشرعي','قسمة الأرض والتركة','#fff0e0','#e65100'],
  ['pest','🐛','المبيد المناسب','اسم مبيد مناسب على طول','#f1f8e9','#558b2f'],
  ['jobs','💼','توظيف','فرص مهندسين وعمال','#e8eaf6','#283593'],
- ['houka','🤖','حوكا AI','اسأل أي حاجة','#fce4ec','#ad1457'],
+ ['houka','','حوكا AI','اسأل أي حاجة','#f7f1e5','#d9a62e'],
  ['friends','👥','الأصدقاء','ابحث واتكلم مع زمايلك','#e0f7fa','#00838f'],
  ['messages','💬','الرسايل','محادثاتك مع أصدقاءك','#e3f2fd','#1565c0'],
  ['notifications','🔔','الإشعارات','طقس وصلاة وتذكيرات','#fff8e1','#f9a825'],
  ['account','👤','حسابي','بروفايلك وإعداداتك','#efebe9','#5d4037'],
 ];
 $('#tiles').innerHTML = TILES.map(t =>
- `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[0]==='deeni' ? deeniIcon('mosque') : t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
+ `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[0]==='deeni' ? deeniIcon('mosque') : t[0]==='houka' ? houkaIcon('tile-houka') : t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
 document.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => SECTIONS[b.dataset.sec]());
 document.querySelectorAll('#bottomnav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#bottomnav button').forEach(x => x.classList.remove('on'));
@@ -4471,7 +4472,7 @@ SECTIONS.messages = async function () {
   const render = () => {
     const q = ($('#msg-q').value || '').trim().toLowerCase();
     const list = convs.filter(c => !q || c.name.toLowerCase().includes(q) || c.username.includes(q));
-    $('#msg-list').innerHTML = list.map((c, i) => `
+    $('#msg-list').innerHTML = (q ? '' : `<div class="conv houka-conv" data-houka-conv role="button" tabindex="0"><span class="conv-ava houka-conv-ava">${houkaIcon('conv-houka')}<i class="dot"></i></span><span class="conv-main"><span class="conv-top"><b>حوكا AI</b></span><span class="presence on">🟢 متصل دلوقتي</span><span class="conv-prev">اسأل أي حاجة 🌱</span></span></div>`) + list.map((c, i) => `
       <div class="conv${c.unread ? ' unread' : ''}" data-conv="${esc(c.username)}" role="button" tabindex="0">
         ${profileLink(c, avatar(c))}
         <span class="conv-main">
@@ -4520,6 +4521,7 @@ SECTIONS.messages = async function () {
       };
     });
     bindProfileLinks($('#msg-list'));
+    const hc = document.querySelector('[data-houka-conv]'); if (hc) hc.onclick = () => SECTIONS.houka();
   };
   $('#msg-settings').onclick = () => {
     const panel = $('#msg-settings-panel');
@@ -4571,7 +4573,7 @@ SECTIONS.notifications = async function () {
       $('#rm-list').innerHTML = upcoming.map(r =>
         `<div class="surah"><span>⏰ ${esc(r.text)}<br><span class="muted">${when(r.at)}</span></span>
          <button class="btn ghost small" data-rmdel="${r.id}">حذف</button></div>`).join('')
-        || '<p class="muted" style="margin-top:8px">مفيش تذكيرات جاية. تقدر كمان تقول لحوكا: «فكرني بكرة الساعة ٦ أروي البطاطس» 🤖</p>';
+        || '<p class="muted" style="margin-top:8px">مفيش تذكيرات جاية. تقدر كمان تقول لحوكا: «فكرني بكرة الساعة ٦ أروي البطاطس»</p>';
       document.querySelectorAll('[data-rmdel]').forEach(b => b.onclick = async () => {
         await api('/api/reminders/' + b.dataset.rmdel, { method: 'DELETE' }); renderReminders();
       });
@@ -4584,7 +4586,7 @@ SECTIONS.notifications = async function () {
       $('#nt-list').innerHTML = d.items.map(n => {
         const isPlan = n.meta && n.meta.kind === 'plan-step';
         return `<div class="notif ${n.read ? '' : 'unread'}">
-           <span class="ic">${esc(n.icon || '🔔')}</span>
+           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : esc(n.icon || '🔔')}</span>
            <span style="flex:1"><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
            <br><span class="when">${when(n.at)}</span>
            <span class="notif-actions">
