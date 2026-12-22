@@ -1715,17 +1715,35 @@ SECTIONS.plans = async function (prefillCrop, focus) {
     <div><label>تاريخ البدء</label><input id="p-start" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
     <div style="height:12px"></div><button class="btn" id="p-create">اعمل الخطة</button>
     <div class="err" id="p-err"></div></div>
+    <div class="card" id="p-phi"><h2>🧪 سجل رشّة: فترة الأمان قبل الحصاد</h2>
+    <p class="muted">سجّل الرشّة وفترة الأمان المكتوبة على ملصق العبوة، والتطبيق يحسب أول يوم يبقى فيه الحصاد آمن ويضيفه خطوة في خطة المحصول. والإشعارات هتفكرك قبل الميعاد بيوم وفي صباح يومه.</p>
+    <label>الخطة/المحصول</label><select id="p-phi-plan"><option value="">اختار من خططك</option></select>
+    <div class="flex"><div><label>المبيد/المنتج</label><input id="p-phi-product" placeholder="اسم المنتج"></div>
+    <div><label>تاريخ الرش</label><input id="p-phi-date" type="date" value="${new Date().toISOString().slice(0,10)}"></div></div>
+    <div class="flex"><div><label>فترة الأمان PHI (بالأيام)</label><input id="p-phi-days" type="number" min="0" max="365" step="1" inputmode="numeric" placeholder="الرقم اللي على الملصق"></div>
+    <div><label>مصدر الرقم</label><input id="p-phi-source" placeholder="ملصق العبوة"></div></div>
+    <p class="muted">⚠️ فترة الأمان بتتاخد من ملصق العبوة أو من مصدر مكتوب بس. التطبيق مش بيخترع رقم، ولو الرقم مش مكتوب عندك راجع الملصق قبل ما تسجل.</p>
+    <div style="height:10px"></div><button class="btn" id="p-phi-save">سجّل الرشّة واحسب يوم الحصاد الآمن</button>
+    <div class="err" id="p-phi-err"></div></div>
     <div id="p-list"></div>`);
   bindAreaPicker('p');
   const updImg = () => { const el=$('#p-img'); if(el) el.innerHTML = cropImg(CROPS.find(c => c.name === $('#p-crop').value), true); };
   $('#p-crop').onchange = updImg; updImg();
   const render = async () => {
     const { items } = await api('/api/plans');
+    const phiSel = $('#p-phi-plan');
+    if (phiSel) {
+      const cur = phiSel.value;
+      phiSel.innerHTML = '<option value="">' + (items.length ? 'اختار من خططك' : 'مفيش خطط لسه — اعمل خطة الأول') + '</option>' + items.map(pl =>
+        `<option value="${esc(pl.id)}"${pl.id === cur ? ' selected' : ''}>${esc(pl.crop)} — ${esc(pl.areaLabel || (pl.area + ' فدان'))} (بدء ${fmtDate(pl.start)})</option>`).join('');
+    }
     $('#p-list').innerHTML = items.map(pl => {
       const done = pl.steps.filter(s => s.done).length;
+      const ordered = pl.steps.map((s, i) => ({ s, i }))
+        .sort((a, b) => String(a.s.date).localeCompare(String(b.s.date)) || a.i - b.i);
       return `<div class="card">${cropImg(cropByName(pl.crop), true)}<h2>${esc(pl.crop)} — ${esc(pl.areaLabel || (pl.area + ' فدان'))}</h2>
       <div class="muted">تربة ${esc(pl.soil)} • ري ${esc(pl.irrigation)} • بدء ${fmtDate(pl.start)} • أنجزت ${done}/${pl.steps.length}</div>
-      ${pl.steps.map((s, i) => `<div class="step ${s.done ? 'done' : ''} ${focus && focus.planId === pl.id && +focus.stepIndex === i ? 'focus-step' : ''}" id="step-${pl.id}-${i}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
+      ${ordered.map(({ s, i }) => `<div class="step ${s.done ? 'done' : ''} ${focus && focus.planId === pl.id && +focus.stepIndex === i ? 'focus-step' : ''}" id="step-${pl.id}-${i}"><input type="checkbox" data-plan="${pl.id}" data-i="${i}" ${s.done ? 'checked' : ''}>
         <div class="st"><b>${fmtDate(s.date)}</b><br>${esc(s.text)}</div></div>`).join('')}
       <div style="height:10px"></div><button class="btn ghost small" data-del="${pl.id}">حذف الخطة</button></div>`;
     }).join('') || '<div class="card muted">لسه معملتش خطط، اعمل أول خطة فوق 🌱</div>';
@@ -1751,6 +1769,50 @@ SECTIONS.plans = async function (prefillCrop, focus) {
         irrigation: $('#p-irr').value, start, steps: genSteps(crop, start, $('#p-irr').value, area) } });
       render();
     } catch (e) { const x = $('#p-err'); if(x){x.textContent = e.message; x.style.display = 'block';} }
+  };
+  // فترة الأمان قبل الحصاد (PHI): الرقم لازم يكون من ملصق العبوة أو من مصدر مكتوب —
+  // مفيش رقم افتراضي في التطبيق. الخطوة بتتضاف آخر الخطة (مش بترتيب التاريخ)
+  // عشان ترقيم الخطوات القديمة ما يتغيرش، والعرض بيرتب بالتاريخ في render.
+  $('#p-phi-save').onclick = async () => {
+    const err = $('#p-phi-err'); err.style.display = 'none';
+    const fail = m => { err.textContent = m; err.style.display = 'block'; };
+    try {
+      const planId = $('#p-phi-plan').value;
+      if (!planId) return fail('اختار الخطة اللي اترشت الأول — لو مفيش خطة للمحصول ده، اعملها من فوق.');
+      const product = $('#p-phi-product').value.trim();
+      if (!product) return fail('اكتب اسم المبيد/المنتج زي ما هو على العبوة.');
+      const sprayDate = $('#p-phi-date').value;
+      if (!sprayDate) return fail('اختار تاريخ الرش.');
+      const rawDays = $('#p-phi-days').value.trim();
+      if (rawDays === '') return fail('فترة الأمان لازم تيجي من ملصق العبوة — اكتب عدد الأيام المكتوب على الملصق. التطبيق مش بيحط رقم من عنده.');
+      const days = Number(rawDays);
+      if (!Number.isFinite(days) || days < 0 || days > 365 || Math.round(days) !== days)
+        return fail('فترة الأمان لازم تكون عدد أيام صحيح من ٠ لـ ٣٦٥ — راجع ملصق العبوة.');
+      const source = $('#p-phi-source').value.trim();
+      if (!source) return fail('اكتب مصدر فترة الأمان — ملصق العبوة أو المصدر المكتوب اللي الرقم منه.');
+      const safeDate = addDays(sprayDate, days);
+      const dur = days === 0 ? '٠ يوم (يوم الرش نفسه)' : days === 1 ? 'يوم واحد' : days === 2 ? 'يومين' : `${Number(days).toLocaleString('ar-EG')} أيام`;
+      const text = `فترة الأمان خلصت — الحصاد آمن بعد رشة «${product}» (فترة أمان ${dur} من ${source}). الرش ${fmtDate(sprayDate)}، والحصاد آمن من ${fmtDate(safeDate)}.`;
+      const { items } = await api('/api/plans');
+      const pl = items.find(x => x.id === planId);
+      if (!pl) return fail('الخطة مش موجودة، حدّث الصفحة وجرّب تاني.');
+      const steps = (pl.steps || []).slice();
+      if (steps.some(s => s && s.phi && s.phi.product === product && s.phi.sprayDate === sprayDate))
+        return fail('الرشة دي متسجلة قبل كده على نفس الخطة.');
+      steps.push({ date: safeDate, text, done: false, phi: { product, days, source, sprayDate, safeDate } });
+      // الخطوة بتتضاف آخر الخطة (مش بالترتيب) عشان ترقيم الخطوات القديمة ما يتغيرش —
+      // الإشعارات بتشاور على رقم الخطوة. وبنسجل harvestDate (لو مش مسجل) على آخر
+      // خطوة حقيقية عشان تذكير الحصاد يفضل على ميعاد الحصاد مش على يوم أمان الرش.
+      const body = { steps };
+      if (!pl.harvestDate) {
+        const real = steps.filter(s => s && s.date && !s.phi);
+        if (real.length) body.harvestDate = real[real.length - 1].date;
+      }
+      await api('/api/plans/' + pl.id, { method: 'PUT', body });
+      $('#p-phi-product').value = ''; $('#p-phi-days').value = ''; $('#p-phi-source').value = '';
+      toast(`اتسجلت ✅ الحصاد آمن من ${fmtDate(safeDate)} — ضفتها خطوة في ${pl.crop}`);
+      render();
+    } catch (e) { fail(e.message); }
   };
   await render();
   if (focus && focus.planId) {
