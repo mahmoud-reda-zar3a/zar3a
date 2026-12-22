@@ -22,15 +22,15 @@
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh */
 (function(){try{
-  var V='64';
+  var V='65';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
     if('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister();}));}).catch(function(){}));
     if(window.caches) jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k);}));}).catch(function(){}));
     Promise.all(jobs).then(function(){
-      if(!/[?&]v=64(&|$)/.test(location.search)){
-        var u=new URL(location.href); u.searchParams.set('v','63'); u.searchParams.set('_r',Date.now());
+      if(!/[?&]v=65(&|$)/.test(location.search)){
+        var u=new URL(location.href); u.searchParams.set('v','65'); u.searchParams.set('_r',Date.now());
         location.replace(u.toString());
       }
     });
@@ -38,7 +38,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=64">
+<link rel="manifest" href="/manifest.json?v=65">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -979,6 +979,20 @@ html[data-theme="dark"] .quran-actions a,html[data-theme="dark"] .quran-play{bac
 .chat-send,.houka-send{background:#00a884;color:#fff;box-shadow:0 4px 14px rgba(0,168,132,.38)}
 .chat-hint,.houka-hint{background:transparent;color:#8696a0}
 .chat-card .err{background:rgba(179,38,30,.16);color:#ffb4ab;border:1px solid rgba(255,138,128,.28);border-radius:12px;padding:7px 11px}
+
+/* ---- v65: نفس خط ديني القرآني لتاريخ ووقت وحديث الرئيسية وموقع وحالة وتنبيه الطقس ---- */
+#dates,#clock,.home-hadith,#weather-location,.home-weather-now,.home-weather-advice,.weather-action-btn{font-family:var(--quran-font);letter-spacing:0}
+#dates{font-size:1.08rem;line-height:2}
+#clock{font-size:1.85rem;line-height:1.65}
+.home-hadith{font-size:1.16rem;line-height:2.15}
+#weather-location{font-size:1.3rem;line-height:1.9}
+.home-weather-now,.home-weather-advice{font-size:1.14rem;line-height:2}
+.weather-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.weather-controls #city{grid-column:1/-1;min-width:0;min-height:48px}.weather-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:.42rem .72rem;font-size:1.14rem;font-weight:700;line-height:1.65;white-space:nowrap;box-shadow:0 4px 12px rgba(20,83,47,.14)}
+.weather-action-btn .weather-btn-ic{width:23px;height:23px;flex:0 0 23px;display:block}
+#city-go .weather-btn-ic{color:#ffe9a8}
+#gps-go .weather-btn-ic{color:#14532F}
+.weather-action-btn:active{transform:translateY(1px);box-shadow:0 2px 7px rgba(20,83,47,.16)}
+@media(max-width:420px){.weather-action-btn{gap:5px;padding-inline:.42rem;font-size:1.04rem}.weather-action-btn .weather-btn-ic{width:21px;height:21px;flex-basis:21px}}
 </style>
 </head>
 <body>
@@ -1090,17 +1104,17 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
     <div class="greet" id="greet">صباح الخير</div>
     <div class="muted" id="dates"></div>
     <div class="clock" id="clock"></div>
-    <p class="muted" style="margin-top:6px">قال رسول الله ﷺ: «ما من مسلم يغرس غرسًا أو يزرع زرعًا فيأكل منه طير أو إنسان أو بهيمة إلا كان له به صدقة» — متفق عليه</p>
+    <p class="muted home-hadith" style="margin-top:6px">قال رسول الله ﷺ: «ما من مسلم يغرس غرسًا أو يزرع زرعًا فيأكل منه طير أو إنسان أو بهيمة إلا كان له به صدقة» — متفق عليه</p>
   </div>
   <div id="identity-prompt"></div>
   <div class="card" id="weather-card">
     <h2>🌤️ الطقس والتنبيه الزراعي</h2>
     <div id="weather-location" style="font-weight:700;color:var(--green);margin:2px 0 6px">📍 موقعك: أبو حمص، البحيرة</div>
     <div id="weather-body" class="muted">هنحدد موقعك أو اكتب اسم المدينة…</div>
-    <div class="flex" style="margin-top:10px">
+    <div class="flex weather-controls" style="margin-top:10px">
       <input id="city" placeholder="اسم المدينة، مثال: أبو حمص" style="flex:2">
-      <button class="btn small" id="city-go">هات الطقس</button>
-      <button class="btn small gold" id="gps-go">📍 موقعي</button>
+      <button class="btn small weather-action-btn" id="city-go"><svg class="weather-btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 2.4v2M2.4 8h2M4.1 4.1l1.4 1.4M11.9 4.1l-1.4 1.4"/><path d="M10.2 20h7a3.8 3.8 0 0 0 .8-7.5A5.3 5.3 0 0 0 8.1 14a3.4 3.4 0 0 0 2.1 6z"/></svg><span>هات الطقس</span></button>
+      <button class="btn small gold weather-action-btn" id="gps-go"><svg class="weather-btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg><span>موقعي</span></button>
     </div>
   </div>
   <div class="grid" id="tiles"></div>
@@ -1134,7 +1148,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=64"></script>
-<script src="/app.js?v=64"></script>
+<script src="/data.js?v=65"></script>
+<script src="/app.js?v=65"></script>
 </body>
 </html>

@@ -990,9 +990,9 @@ async function fetchWeather(lat, lon, label, opts) {
     const locEl = $('#weather-location');
     if (locEl) locEl.textContent = '📍 موقعك: ' + place;
     $('#weather-body').innerHTML =
-      `دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%` +
+      `<div class="home-weather-now">دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%</div>` +
       `<div style="margin:12px 0">${days}</div>` +
-      agriAdvice(d.daily).map(t => `<div>${t}</div>`).join('');
+      agriAdvice(d.daily).map(t => `<div class="home-weather-advice">${t}</div>`).join('');
     localStorage.setItem('zr3a_loc', JSON.stringify({ lat, lon, label: place }));
     if (ME) { ME.lat = lat; ME.lon = lon; ME.locLabel = place;
       api('/api/profile', { method: 'POST', body: { lat, lon, locLabel: place } }).catch(() => {}); }
@@ -5024,7 +5024,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '64' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '65' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -5036,7 +5036,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=64', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=65', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
