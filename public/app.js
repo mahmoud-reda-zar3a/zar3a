@@ -380,7 +380,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=82',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=83',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -580,6 +580,61 @@ function toast(msg, ms = 4500) {
   requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 250); }, ms);
 }
+// v83: كارت إشعار أبيض من فوق جوه البرنامج (أيقونة زرعة + نقطة دهبية + شريط تقدم + افتح/تم)
+const __notifBannerQueue = [];
+let __notifBannerBusy = false;
+function queueNotificationBanner(n) {
+  if (!n || !n.id || document.body.classList.contains('notifications-open')) return;
+  if (__notifBannerQueue.some(x => x.id === n.id)) return;
+  __notifBannerQueue.push(n);
+  showNextNotificationBanner();
+}
+function showNextNotificationBanner() {
+  if (__notifBannerBusy || !__notifBannerQueue.length) return;
+  if (document.body.classList.contains('notifications-open')) { __notifBannerQueue.length = 0; return; }
+  const n = __notifBannerQueue.shift();
+  __notifBannerBusy = true;
+  document.querySelector('.zar3a-notif-banner')?.remove();
+  const wrap = document.createElement('div');
+  wrap.className = 'zar3a-notif-banner';
+  wrap.setAttribute('role', 'status');
+  wrap.setAttribute('aria-live', 'polite');
+  const isPlan = n.meta && n.meta.kind === 'plan-step';
+  wrap.innerHTML = `<div class="zar3a-notif-card">
+    <div class="zar3a-notif-top"><span class="zar3a-notif-app"><img src="/icon-192.png" alt="">زرعة</span><span>الآن</span><span class="zar3a-notif-new"><i></i>جديد</span></div>
+    <p class="zar3a-notif-title">${esc(n.title || 'إشعار جديد')}</p>
+    ${n.body ? `<p class="zar3a-notif-body">${esc(n.body).replace(/\n/g, '<br>')}</p>` : ''}
+    <div class="zar3a-notif-actions"><button type="button" class="zar3a-notif-open">افتح</button><button type="button" class="zar3a-notif-done">تم</button></div>
+    <span class="zar3a-notif-progress" aria-hidden="true"></span></div>`;
+  document.body.appendChild(wrap);
+  requestAnimationFrame(() => wrap.classList.add('show'));
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    clearTimeout(timer);
+    wrap.classList.remove('show');
+    setTimeout(() => { wrap.remove(); __notifBannerBusy = false; showNextNotificationBanner(); }, 280);
+  };
+  const timer = setTimeout(close, 8000);
+  const openBtn = wrap.querySelector('.zar3a-notif-open');
+  const doneBtn = wrap.querySelector('.zar3a-notif-done');
+  openBtn.onclick = async () => {
+    openBtn.disabled = true; doneBtn.disabled = true;
+    await api('/api/notifications/read', { method: 'POST', body: { id: n.id } }).catch(() => {});
+    close(); refreshBadge();
+    if (isPlan) return SECTIONS.plans(null, n.meta);
+    const t = n.target || 'home';
+    if (t === 'home' || !SECTIONS[t]) show('home'); else SECTIONS[t]();
+  };
+  doneBtn.onclick = async () => {
+    openBtn.disabled = true; doneBtn.disabled = true;
+    try {
+      if (isPlan) await api('/api/notifications/action', { method: 'POST', body: { id: n.id, action: 'done' } });
+      else await api('/api/notifications/read', { method: 'POST', body: { id: n.id } });
+      close(); refreshBadge();
+    } catch (e) { openBtn.disabled = false; doneBtn.disabled = false; toast(e.message); }
+  };
+}
 function closeAppModal(value) {
   document.getElementById('app-modal')?.remove();
   document.body.classList.remove('app-modal-open');
@@ -730,15 +785,15 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=82" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=82" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=82" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=82" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=82" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=82" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=82" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=82" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=82" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=83" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=83" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=83" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=83" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=83" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=83" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=83" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=83" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=83" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -1204,6 +1259,7 @@ async function refreshBadge() {
       const plan = fresh.some(n => n.meta && n.meta.kind === 'plan-step');
       const prayer = fresh.some(n => /صلاة|صليت|أذان|الكهف/.test((n.title || '') + (n.body || '')));
       playChime(plan ? 'plan' : prayer ? 'prayer' : 'notif');
+      fresh.slice().reverse().forEach(queueNotificationBanner);
     }
     lastUnread = d.unread;
   } catch (e) {}
@@ -1407,7 +1463,7 @@ async function fetchWeather(lat, lon, label, opts) {
     if (locEl) locEl.textContent = '📍 موقعك: ' + place;
     $('#weather-body').innerHTML =
       `<div class="home-weather-now">دلوقتي ${Math.round(d.current.temperature_2m)}° ${WMO[d.current.weather_code] || ''}، رطوبة ${d.current.relative_humidity_2m}%</div>` +
-      `<div style="margin:12px 0">${days}</div>` +
+      `<div class="weather-days">${days}</div>` +
       agriAdvice(d.daily).map(t => `<div class="home-weather-advice">${t}</div>`).join('');
     localStorage.setItem('zr3a_loc', JSON.stringify({ lat, lon, label: place }));
     if (ME) { ME.lat = lat; ME.lon = lon; ME.locLabel = place;
@@ -5670,7 +5726,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=82' });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: s.label || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'zar3a-prayer-' + k, dir: 'rtl', lang: 'ar' });
     }
   }
 }, 20000);
@@ -5926,7 +5982,7 @@ function notifPrefsUI(container) {
 const OB_SCREENS = [
   { cls: 'c1', title: 'صوّر المحصول واعرف علاجه',
     text: 'صوّر أي زرعة، وزرعة تشخّص المشكلة وتقولك على المبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.',
-    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=82" alt="" aria-hidden="true">' },
+    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=83" alt="" aria-hidden="true">' },
   { cls: 'c2', title: 'معاك خطوة بخطوة',
     text: 'خطة زراعة وبرنامج تسميد يوم بيوم، وتذكير بصوت قبل كل خطوة، وطقس موقعك وتنبيه زراعي لبكرة عشان تاخد بالك.',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg>' },
@@ -6029,7 +6085,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '82' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '83' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -6041,7 +6097,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=82', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=83', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();

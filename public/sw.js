@@ -1,6 +1,6 @@
-// زرعة service worker v82: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
-const CACHE = 'zar3a-v82';
-const SHELL = ['/', '/index.html', '/app.js?v=82', '/data.js?v=82', '/manifest.json?v=82', '/icon.svg', '/houka.svg?v=82', '/houka-plain.svg?v=82', '/prayer-times.svg?v=82', '/mushaf.svg?v=82', '/crop-camera.svg?v=82', '/crop-camera-plain.svg?v=82', '/nav-camera.svg?v=82', '/azkar-morning.svg?v=82', '/azkar-evening.svg?v=82', '/friends.svg?v=82', '/friends-plain.svg?v=82', '/deeni.svg?v=82', '/icon-192.png', '/icon-512.png'];
+// زرعة service worker v83: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
+const CACHE = 'zar3a-v83';
+const SHELL = ['/', '/index.html', '/app.js?v=83', '/data.js?v=83', '/manifest.json?v=83', '/icon.svg', '/houka.svg?v=83', '/houka-plain.svg?v=83', '/prayer-times.svg?v=83', '/mushaf.svg?v=83', '/crop-camera.svg?v=83', '/crop-camera-plain.svg?v=83', '/nav-camera.svg?v=83', '/azkar-morning.svg?v=83', '/azkar-evening.svg?v=83', '/friends.svg?v=83', '/friends-plain.svg?v=83', '/deeni.svg?v=83', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });
@@ -28,15 +28,27 @@ self.addEventListener('fetch', e => {
   }).catch(() => caches.match('/index.html'))));
 });
 
-// Web Push: notification appears on the phone screen even when the app is closed.
+// Web Push: Android/Chrome owns the final card background, lock-screen layout and grouping;
+// we supply زرعة icon, clean title/body, timestamp and افتح/تم actions.
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
-  const title = d.title || '🔔 زرعة';
+  const title = d.title || 'إشعار جديد';
   e.waitUntil(self.registration.showNotification(title, {
-    body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png',
-    dir: 'rtl', lang: 'ar', vibrate: [200, 100, 200],
-    data: { target: d.target || 'notifications', meta: d.meta || null, url: '/' }
+    body: d.body || '',
+    icon: '/icon-512.png',
+    badge: '/icon-192.png',
+    image: undefined,
+    dir: 'rtl', lang: 'ar',
+    tag: d.id ? 'zar3a-' + d.id : 'zar3a-notification',
+    renotify: true,
+    timestamp: d.at || Date.now(),
+    vibrate: [200, 100, 200],
+    actions: [
+      { action: 'open', title: 'افتح' },
+      { action: 'done', title: 'تم' }
+    ],
+    data: { id: d.id || '', target: d.target || 'notifications', meta: d.meta || null, url: '/' }
   }));
 });
 self.addEventListener('notificationclick', e => {
@@ -44,12 +56,33 @@ self.addEventListener('notificationclick', e => {
   const data = e.notification.data || {};
   const target = data.target || 'notifications';
   const meta = data.meta || null;
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+  if (e.action === 'done') {
+    const isPlan = meta && meta.kind === 'plan-step';
+    const endpoint = isPlan ? '/api/notifications/action' : '/api/notifications/read';
+    const body = isPlan ? { id: data.id, action: 'done' } : { id: data.id };
+    e.waitUntil(fetch(endpoint, {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).catch(() => {}));
+    return;
+  }
+  e.waitUntil((async () => {
+    if (data.id) {
+      try {
+        await fetch('/api/notifications/read', {
+          method: 'POST', credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: data.id })
+        });
+      } catch (err) {}
+    }
+    const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of list) {
       if ('focus' in c) { c.postMessage({ type: 'zar3a-open', target, meta }); return c.focus(); }
     }
-    let url = '/?open=' + encodeURIComponent(target);
+    let url = '/?v=83&open=' + encodeURIComponent(target);
     if (meta && meta.kind === 'plan-step') url += '&plan=' + encodeURIComponent(meta.planId) + '&step=' + encodeURIComponent(meta.stepIndex);
     return clients.openWindow(url);
-  }));
+  })());
 });
