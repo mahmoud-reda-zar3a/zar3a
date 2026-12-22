@@ -3666,7 +3666,7 @@ SECTIONS.deeni = function () {
       </div>
       <div class="quran-offline-box" id="q-offline">
         <b>📥 القرآن من غير نت</b>
-        <p class="muted">نزّل مرة واحدة وانت على النت، وبعدها اقرأ واسمع من غير نت خالص. الأذكار أصلًا محفوظة جوه التطبيق وتشتغل من غير نت من أول مرة. نص المصحف كله صغير (كام ميجا)، إنما صوت قارئ كامل كبير وممكن يعدّي مئات الميجا أو يوصل لجيجا حسب القارئ، فالأحسن تنزّل السور اللي بتسمعها أو تنزّل الكل على واي فاي وتتأكد إن فيه مساحة فاضية.</p>
+        <p class="muted">نزّل مرة واحدة وانت على النت، وبعدها اقرأ واسمع من غير نت خالص.</p>
         <div class="muted" id="q-offline-status">بنحسب اللي متنزّل على جهازك…</div>
         <div class="q-offline-progress" id="q-offline-progress" hidden><i></i></div>
         <div class="q-offline-actions">
@@ -3677,7 +3677,6 @@ SECTIONS.deeni = function () {
         </div>
       </div>
       <div id="q-reader"></div>
-      <p class="muted">القراءة جوه زرعة من نص موثّق (AlQuran Cloud — الرسم العثماني)، وكل سورة تفتحها بتتحفظ على جهازك للقراءة من غير نت. السماع بصوت القارئ اللي تختاره، والسورة المتنزّلة بتشتغل من غير نت. النص القرآني لا يُعدَّل داخل التطبيق.</p>
       <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div></div>`;
     const recList = $('#q-reciters'), recQ = $('#q-reciter-q'), recStatus = $('#q-reciter-status');
     // v103: القارئ بقى صف واحد — القايمة الكاملة بتتفتح لما تدوس عليه
@@ -3754,11 +3753,10 @@ SECTIONS.deeni = function () {
       const el = statusEl(); if (!el) return;
       const info = await offlineStorageInfo();
       const mine = availableSurahs().filter(n => offlineAudioMetaFor(n));
-      const mineBytes = mine.reduce((a, n) => a + (+(offlineAudioMetaFor(n) || {}).bytes || 0), 0);
       let storage = 'إجمالي التنزيلات على الجهاز: ' + fmtBytes(info.total) + '.';
       if (info.quota) storage += ' مساحة التطبيق المتاحة على الجهاز تقريبًا ' + fmtBytes(info.quota) + ' والمستخدم منها ' + fmtBytes(info.usage || 0) + ' (المتصفح/الموبايل ممكن يقللها لو المساحة ضاقت).';
-      el.textContent = 'نص المصحف: ' + offlineIndex.text.size + ' من 114 سورة (' + fmtBytes(info.textBytes) + ') • صوت ' + quranReciter.name + ': '
-        + mine.length + ' من ' + availableSurahs().length + ' سورة (' + fmtBytes(mineBytes) + '). ' + storage;
+      el.textContent = 'نص المصحف: ' + arabicIndic(offlineIndex.text.size) + ' من ' + arabicIndic(114) + ' سورة (' + arabicIndic(fmtBytes(info.textBytes)) + ') • الصوت: '
+        + arabicIndic(mine.length) + ' من ' + arabicIndic(availableSurahs().length) + ' سورة. ' + storage;
       const stop = $('#q-dl-stop'); if (stop) stop.hidden = !offlineJob;
     }
     async function runOfflineJob(kind, work) {
