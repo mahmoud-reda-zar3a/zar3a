@@ -6875,13 +6875,24 @@ function runOpeningAnimation() {
   setTimeout(() => { box.hidden = true; }, reduced ? 950 : 3000);
 }
 async function zar3aIntro(loggedIn) {
-  // السبلاش يقعد ثانية ونص على الأقل من لحظة فتح التطبيق، وبعدين يختفي لوحده
-  const shownAt = window.__zar3aSplashShownAt || Date.now();
-  const wait = Math.max(0, 1600 - (Date.now() - shownAt));
-  await new Promise(r => setTimeout(r, wait));
-  window.__zar3aIntroDone = true;
+  // v94: لو دي إعادة تحميل عملها التطبيق بنفسه (تحديث نسخة/سيرفس وركر) السبلاش اتعرض خلاص
+  // في نفس الفتحة، فما نعرضهوش تاني — الفتحة الواحدة = سبلاش واحد.
+  const resumed = !!window.__zar3aSplashSkip;
   const splash = document.getElementById('zar3a-splash');
-  if (splash) { splash.classList.add('hide'); setTimeout(() => splash.remove(), 500); }
+  if (resumed) {
+    // الفتحة دي هي نفس الفتحة اللي السبلاش اتعرض فيها قبل الـ reload: نستهلك العلامة وخلاص
+    try { sessionStorage.removeItem('zar3a_splash_done'); } catch (e) {}
+    window.__zar3aIntroDone = true;
+    if (splash) splash.remove();
+    document.documentElement.removeAttribute('data-no-splash');
+  } else {
+    // السبلاش يقعد ثانية ونص على الأقل من لحظة فتح التطبيق، وبعدين يختفي لوحده
+    const shownAt = window.__zar3aSplashShownAt || Date.now();
+    const wait = Math.max(0, 1600 - (Date.now() - shownAt));
+    await new Promise(r => setTimeout(r, wait));
+    window.__zar3aIntroDone = true;
+    if (splash) { splash.classList.add('hide'); setTimeout(() => splash.remove(), 500); }
+  }
   // أول دخول بس قبل الرئيسية/الدخول؛ اللي داخل بحسابه أصلًا ما نزعجوش،
   // واختيارات أول دخول المحفوظة تتطبق على حسابه أول ما يدخل
   if (!obSeen() && !loggedIn) {
@@ -6890,7 +6901,7 @@ async function zar3aIntro(loggedIn) {
     if (!obSeen()) obMarkSeen();
     if (loggedIn) applyPendingOnboarding();
     document.getElementById('zar3a-onboard')?.remove();
-    setTimeout(runOpeningAnimation, 180); // الرئيسية/الدخول ظهرت: البرعم يطلع ويتروي
+    if (!resumed) setTimeout(runOpeningAnimation, 180); // الرئيسية/الدخول ظهرت: البرعم يطلع ويتروي
   }
 }
 
@@ -6925,19 +6936,29 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '88' && !sessionStorage.getItem('zar3a_version_checked')) {
-      sessionStorage.setItem('zar3a_version_checked', '1');
+    const sv = vr && vr.version ? String(vr.version) : '';
+    // v94: مقارنة بنسخة السيرفر مرة واحدة لكل نسخة (localStorage) — sessionStorage بتتصفّر
+    // مع كل فتحة للتطبيق على الموبايل، فالـ reload كان بيتكرر كل فتحة ويعيد السبلاش.
+    if (sv && sv !== '88' && localStorage.getItem('zar3a_server_version') !== sv) {
+      localStorage.setItem('zar3a_server_version', sv);
+      try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {}
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
-      const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
+      const u = new URL(location.href); u.searchParams.set('v', sv); u.searchParams.set('_r', Date.now());
       location.replace(u.toString()); return;
     }
   } catch (e) {}
   if ('serviceWorker' in navigator) {
     let reloaded = false;
+    // v94: أول تثبيت للسيرفس وركر ما يعملش reload (كان بيعيد السبلاش)،
+    // ولو ده تحديث لنسخة جديدة نعمل reload مرة واحدة من غير ما نعرض السبلاش تاني.
+    const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (reloaded) return; reloaded = true; location.reload();
+      if (reloaded || !hadController) return;
+      reloaded = true;
+      try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {}
+      location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=90', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=94', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
