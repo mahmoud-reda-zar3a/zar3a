@@ -3,9 +3,16 @@
   "functions": {
     "api/index.js": {
       "includeFiles": "public/**"
+    },
+    "api/ai.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
+    {
+      "source": "/api/ai",
+      "destination": "/api/ai.js"
+    },
     {
       "source": "/admin",
       "destination": "https://zar3a-production-3013e6aa.up.railway.app/admin"

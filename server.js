@@ -1047,8 +1047,8 @@ async function callGemini(parts, system, maxTokens) {
   }
   throw last || aiErr('Gemini', 0);
 }
-const OPENROUTER_CHAT_MODELS = ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-3.3-70b-instruct:free'];
-const OPENROUTER_VISION_MODELS = ['qwen/qwen2.5-vl-72b-instruct:free', 'google/gemini-2.0-flash-exp:free'];
+const OPENROUTER_CHAT_MODELS = ['z-ai/glm-5.3:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free'];
+const OPENROUTER_VISION_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'google/gemma-4-31b-it:free', 'particle-ai/particle-1:free'];
 async function callOpenRouter(messages, maxTokens, vision) {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw aiErr('OpenRouter', 0, 'NO_KEY');
@@ -1071,6 +1071,25 @@ async function callOpenRouter(messages, maxTokens, vision) {
     } catch (e) { console.error('openrouter fetch', model, e.message); last = aiErr('OpenRouter', 0); }
   }
   throw last || aiErr('OpenRouter', 0);
+}
+// v148: مفتاح OpenRouter مش على Railway — النداء بيمشي على دالة Vercel اللي المفتاح عندها
+async function callAIProxy(messages, maxTokens, vision) {
+  const url = process.env.AI_PROXY_URL;
+  if (!url) throw aiErr('AIProxy', 0, 'NO_KEY');
+  let r;
+  try {
+    r = await fetchTimeout(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-zar3a-ai': process.env.AI_PROXY_SECRET || '' },
+      body: JSON.stringify({ messages, maxTokens: maxTokens || 1200, vision: !!vision })
+    }, 58000);
+  } catch (e) { console.error('ai proxy fetch', e.message); throw aiErr('AIProxy', 0); }
+  if (!r.ok) { console.error('ai proxy', r.status); throw aiErr('AIProxy', r.status, r.status === 429 ? 'RATE' : null); }
+  const d = await r.json().catch(() => ({}));
+  const text = String(d.reply || '').trim();
+  if (!text) { console.error('ai proxy empty', JSON.stringify(d.errors || d).slice(0, 200)); throw aiErr('AIProxy', r.status); }
+  console.log('ai ok proxy', d.model || '');
+  return text;
 }
 // Temporary diagnostic: why is Gemini failing in production? No secrets returned.
 async function aiStatus() {
@@ -1423,6 +1442,10 @@ async function callAI(system, history, maxTokens) {
     try { return await callOpenRouter(chatMsgs, maxTokens, false); }
     catch (e) { console.error('ai openrouter fallback', e.provider, e.status); errors.push(e); }
   }
+  if (process.env.AI_PROXY_URL) {
+    try { return await callAIProxy(chatMsgs, maxTokens, false); }
+    catch (e) { console.error('ai proxy fallback', e.provider, e.status); errors.push(e); }
+  }
   if (process.env.GROQ_API_KEY) {
     try { return await callGroq(chatMsgs, maxTokens, false); }
     catch (e) { console.error('ai groq->gemini fallback', e.provider, e.status); errors.push(e); }
@@ -1448,6 +1471,10 @@ async function callVision(system, text, mime, data, maxTokens) {
   if (process.env.OPENROUTER_API_KEY) {
     try { return await callOpenRouter(visionMsgs, maxTokens, true); }
     catch (e) { console.error('vision openrouter fallback', e.provider, e.status); errors.push(e); }
+  }
+  if (process.env.AI_PROXY_URL) {
+    try { return await callAIProxy(visionMsgs, maxTokens, true); }
+    catch (e) { console.error('vision proxy fallback', e.provider, e.status); errors.push(e); }
   }
   if (process.env.GROQ_API_KEY) {
     try { return await callGroq(visionMsgs, maxTokens, true); }
