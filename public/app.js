@@ -380,7 +380,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=81',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=82',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -730,15 +730,15 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=81" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=81" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=81" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=81" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=81" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=81" alt="" aria-hidden="true">`;
-const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=81" alt="" aria-hidden="true">`;
-const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=81" alt="" aria-hidden="true">`;
-const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=81" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=82" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=82" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=82" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=82" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=82" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=82" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=82" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=82" alt="" aria-hidden="true">`;
+const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=82" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -5670,7 +5670,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=81' });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=82' });
     }
   }
 }, 20000);
@@ -5926,7 +5926,7 @@ function notifPrefsUI(container) {
 const OB_SCREENS = [
   { cls: 'c1', title: 'صوّر المحصول واعرف علاجه',
     text: 'صوّر أي زرعة، وزرعة تشخّص المشكلة وتقولك على المبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.',
-    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=81" alt="" aria-hidden="true">' },
+    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=82" alt="" aria-hidden="true">' },
   { cls: 'c2', title: 'معاك خطوة بخطوة',
     text: 'خطة زراعة وبرنامج تسميد يوم بيوم، وتذكير بصوت قبل كل خطوة، وطقس موقعك وتنبيه زراعي لبكرة عشان تاخد بالك.',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg>' },
@@ -6029,7 +6029,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '81' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '82' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => !k.startsWith('zar3a-offline')).map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -6041,7 +6041,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=81', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=82', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
