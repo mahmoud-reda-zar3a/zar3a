@@ -3878,7 +3878,7 @@ SECTIONS.deeni = function () {
       mushafPage = 0;
     }
     function fitMushaf(box, text) {
-      // v111: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
+      // v113: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
       const availH = box.clientHeight - 2;
       const vw = Math.min(window.innerWidth || 412, 560);
       const base = Math.max(0.95, Math.min(1.32, 1.15 * (vw / 412)));
@@ -4810,8 +4810,9 @@ SECTIONS.houka = function () {
     const head = document.createElement('div');
     head.className = 'muted';
     head.style.cssText = 'text-align:center;font-size:11.5px;line-height:1.7;opacity:.8;margin:4px 0 10px';
-    head.textContent = '🧠 ذاكرة حوكا — رجعت آخر ' + Math.min(houkaHistory.length, HOUKA_RENDER_MAX) + ' رسالة' +
-      (houkaHistory[0].at ? ' من ' + houkaWhen(houkaHistory[0].at) : '') +
+    const lastAt = houkaHistory[houkaHistory.length - 1].at;
+    head.textContent = '🧠 ذاكرة حوكا — رجّعت المحادثة اللي فاتت' +
+      (lastAt ? ' • آخر كلام ' + houkaWhen(lastAt) : '') +
       (houkaHistory.length > HOUKA_RENDER_MAX ? ' • فيه كلام أقدم محفوظ، قول «كمل اللي كنا بنتكلم فيه»' : '');
     msgs.appendChild(head);
   }
@@ -7324,10 +7325,19 @@ function adhanSettings() {
 let adhanAudio = null, adhanTimes = null, adhanPlayed = {};
 async function loadAdhanTimes() {
   const s = adhanSettings();
+  const today = new Date().toDateString();
+  // v114: مواقيت اليوم محفوظة على الجهاز، فالأذان يشتغل حتى من غير نت
+  try {
+    const c = JSON.parse(localStorage.getItem('zr3a_adhan_times') || 'null');
+    if (c && c.date === today && c.timings) adhanTimes = c.timings;
+  } catch (e) {}
   try {
     const ts = Math.floor(Date.now()/1000);
     const d = await (await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${s.lat}&longitude=${s.lon}&method=5`)).json();
-    if (d.data && d.data.timings) adhanTimes = d.data.timings;
+    if (d.data && d.data.timings) {
+      adhanTimes = d.data.timings;
+      try { localStorage.setItem('zr3a_adhan_times', JSON.stringify({ date: today, timings: adhanTimes })); } catch (e) {}
+    }
   } catch (e) {}
 }
 function playAdhan(voiceId) {
@@ -7335,28 +7345,47 @@ function playAdhan(voiceId) {
   const v = ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0];
   if (adhanAudio) { adhanAudio.pause(); }
   adhanAudio = new Audio(v[2]);
-  adhanAudio.onended = () => closeAdhanScreen();
   return adhanAudio.play();
 }
-setInterval(() => {
-  if (!ME) return;
-  if (!adhanTimes) { loadAdhanTimes(); return; }
-  const s = adhanSettings();
-  const now = new Date();
-  const cur = now.getHours() * 60 + now.getMinutes();
+// v114: الأذان بقى بيتحسب بنافذة سماح بدل الدقيقة بالظبط، عشان لو التطبيق كان في الخلفية
+// والموبايل بطّأ المؤقت ميفوتش الأذان، ولو رجع للتطبيق بعد الأذان بدقيقتين يلاقي الشاشة ظاهرة.
+const ADHAN_GRACE_MIN = 3;
+function adhanPlayedToday() {
+  try { const d = JSON.parse(localStorage.getItem('zr3a_adhan_played') || 'null');
+    if (d && d.date === new Date().toDateString()) return Array.isArray(d.keys) ? d.keys : []; } catch (e) {}
+  return [];
+}
+function adhanMarkPlayed(k) {
+  try { const keys = adhanPlayedToday(); if (!keys.includes(k)) keys.push(k);
+    localStorage.setItem('zr3a_adhan_played', JSON.stringify({ date: new Date().toDateString(), keys })); } catch (e) {}
+}
+function checkAdhan() {
+  if (!ME || !adhanTimes) return;
+  const s = adhanSettings(), now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+  const done = adhanPlayedToday();
   for (const k of Object.keys(PRAYER_NAMES)) {
     if (s.enabledAll === false || !s.enabled || !s.enabled[k]) continue;
     const [h, m] = String(adhanTimes[k] || '').slice(0,5).split(':').map(Number);
-    const key = now.toDateString() + k;
-    if (h * 60 + m === cur && !adhanPlayed[key]) {
-      adhanPlayed[key] = true;
-      playAdhan(s.voice).catch(() => {});
-      showAdhanScreen(k);
-      if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: s.label || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'zar3a-prayer-' + k, dir: 'rtl', lang: 'ar' });
-    }
+    if (!Number.isFinite(h) || !Number.isFinite(m)) continue;
+    const diff = cur - (h * 60 + m);
+    if (diff < 0 || diff > ADHAN_GRACE_MIN) continue;
+    if (done.includes(k)) continue;
+    adhanMarkPlayed(k);
+    adhanPlayed[now.toDateString() + k] = true;
+    playAdhan(s.voice).catch(() => {});
+    showAdhanScreen(k);
+    if ('Notification' in window && Notification.permission === 'granted')
+      new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: s.label || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'zar3a-prayer-' + k, dir: 'rtl', lang: 'ar' });
+    return;
   }
-}, 20000);
+}
+setInterval(() => { if (!adhanTimes) loadAdhanTimes().then(checkAdhan); else checkAdhan(); }, 20000);
+// أول ما التطبيق يرجع للمقدمة (من الخلفية أو من قايمة التطبيقات) نفحص فورًا
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (!adhanTimes) loadAdhanTimes().then(checkAdhan); else checkAdhan();
+});
+setTimeout(() => { if (!adhanTimes) loadAdhanTimes().then(checkAdhan); else checkAdhan(); }, 3000);
 // ---------- v92: شاشة الأذان (تصميم ب) — بتظهر لحظة الأذان والأذان شغال، والزر بيقفله ----------
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const arDigits = t => String(t).replace(/[0-9]/g, d => AR_DIGITS[+d]);
@@ -7412,6 +7441,8 @@ function showAdhanScreen(prayerKey) {
   document.body.appendChild(ov);
   document.body.classList.add('adhan-screen-open');
   ov._unreg = registerBackLayer('adhan-screen', closeAdhanScreen);
+  // v114: الشاشة تفضل مفتوحة لحد ما يدوس «تم»، وتقفل لوحدها بعد ١٥ دقيقة عشان ما تبقاش معلقة
+  setTimeout(() => { if (document.getElementById('adhan-screen-ov') === ov) closeAdhanScreen(); }, 15 * 60 * 1000);
   ov.querySelector('#adhan-screen-done').onclick = closeAdhanScreen;
   ov.querySelector('#adhan-screen-stop').onclick = () => {
     if (adhanAudio) { try { adhanAudio.pause(); } catch (e) {} }
