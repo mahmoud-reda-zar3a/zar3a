@@ -165,10 +165,11 @@ details p{color:var(--muted);padding-bottom:16px}
 
 /* showcase (ad creatives) */
 #showcase{padding:56px 0 8px}
-.showcase{display:grid;grid-template-columns:1.15fr .85fr;gap:22px;align-items:start;margin-top:26px}
+.showcase{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;align-items:start;margin-top:26px}
 .ad{margin:0;border-radius:24px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--card)}
-.ad img{display:block;width:100%;height:auto}
-@media (max-width:760px){.showcase{grid-template-columns:1fr;gap:16px}.ad{border-radius:20px}}
+.ad img{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:cover}
+@media (max-width:900px){.showcase{grid-template-columns:repeat(2,1fr);gap:16px}}
+@media (max-width:560px){.showcase{grid-template-columns:1fr;gap:14px}.ad{border-radius:20px}}
 
 /* download meta line */
 .live-line{margin-top:12px;font-size:.95rem;line-height:1.7;color:#dbeadf;background:rgba(255,255,255,.07);border:1px solid rgba(240,196,79,.35);border-radius:14px;padding:10px 14px}
@@ -286,9 +287,13 @@ footer b{color:var(--ink)}
       <h2>شكل زرعة في إيدك</h2>
       <p>التطبيق بيحمّل نسخة الموقع الحية، فشكله دايماً آخر تحديث — من غير ما تعيد تثبيت أي حاجة.</p>
     </div>
-    <div class="showcase">
-      <figure class="ad ad-story"><img src="/ads/zar3a-ad-story.png" alt="إعلان زرعة — مهندسك الزراعي في جيبك" loading="lazy" width="1080" height="1920"></figure>
-      <figure class="ad ad-square"><img src="/ads/zar3a-ad-square.png" alt="إعلان زرعة — المربع" loading="lazy" width="1080" height="1080"></figure>
+    <div class="showcase" id="ad-grid">
+      <figure class="ad"><img src="/ads/zar3a-ad-home.webp" alt="زرعة على اللابتوب والموبايل — الشاشة الرئيسية" width="1080" height="1080" loading="lazy" decoding="async"></figure>
+      <figure class="ad"><img src="/ads/zar3a-ad-scan.webp" alt="امسح ورقة النبات واعرف المرض" width="1080" height="1080" loading="lazy" decoding="async"></figure>
+      <figure class="ad"><img src="/ads/zar3a-ad-diagnose.webp" alt="نتيجة التشخيص والمبيد المناسب" width="1080" height="1080" loading="lazy" decoding="async"></figure>
+      <figure class="ad"><img src="/ads/zar3a-ad-ai.webp" alt="حوكا AI — مساعدك الزراعي" width="1080" height="1080" loading="lazy" decoding="async"></figure>
+      <figure class="ad"><img src="/ads/zar3a-ad-prayer.webp" alt="مواقيت الصلاة والركن الديني" width="1080" height="1080" loading="lazy" decoding="async"></figure>
+      <figure class="ad"><img src="/ads/zar3a-ad-tools.webp" alt="أدوات المهندس الزراعي" width="1080" height="1080" loading="lazy" decoding="async"></figure>
     </div>
   </section>
 
