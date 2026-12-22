@@ -34,7 +34,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='131';
+  var V='132';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1792,6 +1792,8 @@ nav.bottom.has-glide button.on{color:#f0c44f}
 .hobby-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:4px}
 .hobby-pick{display:flex;flex-direction:column;align-items:center;gap:5px;padding:11px 6px 9px;border:1.5px solid var(--line);border-radius:16px;background:#fff;cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s,transform .12s}
 .hobby-pick:active{transform:scale(.97)}
+.conv.friend-new{border-style:dashed}
+.conv.friend-new .conv-prev{color:var(--gold-deep,#8a6410);font-weight:600}
 .hobby-pick.wide{grid-column:1/-1;flex-direction:row;justify-content:center;gap:9px;padding:12px 10px}
 .hobby-pick.wide .hobby-ic{width:34px;height:34px}
 .hobby-pick.wide .hobby-ic .hobby-svg{width:32px;height:32px}
