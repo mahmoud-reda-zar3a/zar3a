@@ -3753,10 +3753,8 @@ SECTIONS.deeni = function () {
       const el = statusEl(); if (!el) return;
       const info = await offlineStorageInfo();
       const mine = availableSurahs().filter(n => offlineAudioMetaFor(n));
-      let storage = 'إجمالي التنزيلات على الجهاز: ' + fmtBytes(info.total) + '.';
-      if (info.quota) storage += ' مساحة التطبيق المتاحة على الجهاز تقريبًا ' + fmtBytes(info.quota) + ' والمستخدم منها ' + fmtBytes(info.usage || 0) + ' (المتصفح/الموبايل ممكن يقللها لو المساحة ضاقت).';
       el.textContent = 'نص المصحف: ' + arabicIndic(offlineIndex.text.size) + ' من ' + arabicIndic(114) + ' سورة (' + arabicIndic(fmtBytes(info.textBytes)) + ') • الصوت: '
-        + arabicIndic(mine.length) + ' من ' + arabicIndic(availableSurahs().length) + ' سورة. ' + storage;
+        + arabicIndic(mine.length) + ' من ' + arabicIndic(availableSurahs().length) + ' سورة.';
       const stop = $('#q-dl-stop'); if (stop) stop.hidden = !offlineJob;
     }
     async function runOfflineJob(kind, work) {
@@ -3834,57 +3832,148 @@ SECTIONS.deeni = function () {
       toast('اتحذفت التنزيلات من الجهاز');
     };
 
+    // ---------- v107: المصحف بنظام صفحات كاملة (٦٠٤ صفحة، زي مصحف المدينة) ----------
+    const MUSHAF_PAGES = 604;
+    const mushafPageMem = new Map();   // صفحة -> آياتها
+    let mushafIdx = null, mushafIdxBuilt = false, mushafPage = 0, mushafBusy = false;
+    const MUSHAF_API = p => 'https://api.alquran.cloud/v1/page/' + p + '/quran-uthmani';
+    async function mushafIndex() {
+      if (mushafIdxBuilt) return mushafIdx;
+      mushafIdxBuilt = true; mushafIdx = new Map();
+      try {
+        const all = await idbAll('textData');
+        for (const rec of all || []) {
+          if (!rec || rec.p || !Array.isArray(rec.ayahs)) continue;
+          for (const a of rec.ayahs) {
+            if (!a || !a.page) continue;
+            if (!mushafIdx.has(a.page)) mushafIdx.set(a.page, []);
+            mushafIdx.get(a.page).push({ t: a.t, num: a.num, surah: rec.n, name: rec.name });
+          }
+        }
+      } catch (e) {}
+      return mushafIdx;
+    }
+    async function mushafAyahs(P) {
+      if (mushafPageMem.has(P)) return mushafPageMem.get(P);
+      const idx = await mushafIndex();
+      const fromSurahs = idx.get(P);
+      if (fromSurahs && fromSurahs.length) { mushafPageMem.set(P, fromSurahs); return fromSurahs; }
+      try { const saved = await idbGet('textData', 'p' + P); if (saved && saved.ayahs && saved.ayahs.length) { mushafPageMem.set(P, saved.ayahs); return saved.ayahs; } } catch (e) {}
+      const res = await fetch(MUSHAF_API(P), { cache: 'no-store' });
+      if (!res.ok) throw new Error('http-' + res.status);
+      const j = await res.json();
+      const d = j && j.data;
+      if (!d || !Array.isArray(d.ayahs) || !d.ayahs.length) throw new Error('bad-page');
+      const ayahs = d.ayahs.map(a => ({ t: a.text, num: a.numberInSurah, surah: a.surah ? a.surah.number : 0, name: a.surah ? a.surah.name : '' }));
+      idbPut('textData', 'p' + P, { p: P, ayahs }).catch(() => {});
+      mushafPageMem.set(P, ayahs);
+      return ayahs;
+    }
+    function closeMushaf() {
+      const ov = document.getElementById('mushaf-overlay');
+      if (ov) { ov.hidden = true; ov.innerHTML = ''; }
+      document.body.classList.remove('mushaf-open');
+      mushafPage = 0;
+    }
+    function fitMushaf(box, text) {
+      // أكبر حجم خط يخلي صفحة المصحف كلها تبان كاملة من غير أي سكرول
+      const avail = () => box.clientHeight - 2;
+      let lo = 0.8, hi = 2.6, best = lo;
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2;
+        text.style.fontSize = mid + 'rem';
+        if (text.scrollHeight <= avail() + 1 && text.scrollWidth <= box.clientWidth + 1) { best = mid; lo = mid; }
+        else hi = mid;
+      }
+      let size = Math.floor(best * 100) / 100;
+      text.style.fontSize = size + 'rem';
+      // تأكيد أخير: أي زيادة بكسر بيكسل ننزّل الخط خطوة صغيرة لحد ما الصفحة تدخل كاملة
+      let guard = 0;
+      while ((text.scrollHeight > avail() || text.scrollWidth > box.clientWidth + 1) && guard++ < 40 && size > 0.7) {
+        size = Math.round((size - 0.02) * 100) / 100;
+        text.style.fontSize = size + 'rem';
+      }
+    }
+    async function openMushaf(P, dir) {
+      P = Math.max(1, Math.min(MUSHAF_PAGES, P | 0));
+      if (mushafBusy) return;
+      mushafBusy = true;
+      let ov = document.getElementById('mushaf-overlay');
+      if (!ov) { ov = document.createElement('div'); ov.id = 'mushaf-overlay'; document.body.appendChild(ov); mushafBindGestures(ov); }
+      ov.hidden = false;
+      document.body.classList.add('mushaf-open');
+      mushafPage = P;
+      try { localStorage.setItem('zar3a_mushaf_page', String(P)); } catch (e) {}
+      const num = '<span class="mushaf-num">' + arabicIndic(P) + '</span>';
+      const paint = (bodyHtml, title, anim) => {
+        ov.innerHTML = '<div class="mushaf-bar"><button type="button" id="ms-play" aria-label="اسمع السورة">🎧</button>'
+          + '<b>' + title + '</b><button type="button" id="ms-close" aria-label="إغلاق القراءة">✕</button></div>'
+          + '<div class="mushaf-frame ' + (anim || '') + '"><div class="mushaf-body">' + bodyHtml + '</div><div class="mushaf-foot">' + num + '</div></div>';
+        const c = document.getElementById('ms-close'); if (c) c.onclick = closeMushaf;
+        const pl = document.getElementById('ms-play');
+        if (pl) pl.onclick = () => {
+          const a = (mushafPageMem.get(mushafPage) || [])[0];
+          if (a && a.surah) playQuranSurah(a.surah, SURAHS[a.surah - 1]);
+        };
+      };
+      paint('<p class="mushaf-msg">بنجهّز صفحة ' + arabicIndic(P) + '…</p>', '', dir === 'prev' ? 'mushaf-anim-prev' : 'mushaf-anim-next');
+      let ayahs;
+      try { ayahs = await mushafAyahs(P); }
+      catch (e) {
+        paint('<p class="mushaf-msg">الصفحة دي لسه مش متنزّلة على جهازك، فمحتاجة نت أول مرة عشان تتحفظ وبعدها تقراها من غير نت.</p>', '', '');
+        mushafBusy = false; return;
+      }
+      const names = [...new Set(ayahs.map(a => a.name).filter(Boolean))];
+      const html = '<div class="mushaf-text">' + ayahs.map(a =>
+        esc(a.t) + ' <span class="quran-ayah-num">﴿' + arabicIndic(a.num) + '﴾</span>').join(' ') + '</div>';
+      paint(html, names.length ? esc(names.join(' • ')) : '', dir === 'prev' ? 'mushaf-anim-prev' : 'mushaf-anim-next');
+      const box = ov.querySelector('.mushaf-body'), text = ov.querySelector('.mushaf-text');
+      if (box && text) fitMushaf(box, text);
+      const first = ayahs[0];
+      if (first && first.surah) { try { localStorage.setItem('zar3a_quran_last_read', JSON.stringify({ n: first.surah, page: P, at: Date.now() })); } catch (e) {} }
+      mushafBusy = false;
+    }
+    function mushafTap(x) {
+      const w = window.innerWidth || 1;
+      if (x < w * 0.3) mushafTurn(1);        // الشمال: الصفحة اللي بعدها (اتجاه الورق RTL)
+      else if (x > w * 0.7) mushafTurn(-1);  // اليمين: الصفحة اللي قبلها
+      else closeMushaf();                    // دوسة في النص: نقفل القراءة والهيدر وشريط التنقل يرجعوا
+    }
+    function mushafTurn(dir) {
+      const next = mushafPage + dir;
+      if (next < 1 || next > MUSHAF_PAGES) return;
+      openMushaf(next, dir > 0 ? 'next' : 'prev');
+    }
+    function mushafBindGestures(ov) {
+      let sx = 0, sy = 0, touched = 0;
+      ov.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) { sx = t.clientX; sy = t.clientY; } }, { passive: true });
+      ov.addEventListener('touchend', e => {
+        touched = Date.now();
+        const t = e.changedTouches[0]; if (!t) return;
+        const dx = t.clientX - sx, dy = t.clientY - sy;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { mushafTurn(dx > 0 ? 1 : -1); return; }
+        if (Math.abs(dx) < 14 && Math.abs(dy) < 14) mushafTap(t.clientX);
+      }, { passive: true });
+      ov.addEventListener('click', e => {
+        if (Date.now() - touched < 700) return;
+        if (e.target && e.target.closest && e.target.closest('button')) return;
+        mushafTap(e.clientX);
+      });
+    }
     async function openReader(n) {
-      const box = $('#q-reader');
-      box.innerHTML = '<div class="quran-reader"><p class="muted">بنجيب سورة ' + esc(SURAHS[n - 1]) + '…</p></div>';
-      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // v107: «اقرأ» بيفتح صفحة المصحف اللي السورة بتبدأ فيها
       let result;
       try { result = await getSurahText(n); }
       catch (e) {
+        const box = $('#q-reader');
         box.innerHTML = '<div class="quran-reader"><p>سورة ' + esc(SURAHS[n - 1]) + ' لسه مش متنزّلة على جهازك، فمحتاجة نت أول مرة عشان تتحفظ وبعدها تقراها من غير نت.</p>'
           + '<button type="button" class="btn small" id="q-reader-retry">حاول تاني</button></div>';
         const retry = $('#q-reader-retry'); if (retry) retry.onclick = () => openReader(n);
         return;
       }
-      const data = result.data;
-      let fontSize = 1.55;
-      try { fontSize = Math.min(2.4, Math.max(1.15, parseFloat(localStorage.getItem('zar3a_quran_font')) || 1.55)); } catch (e) {}
-      let lastPage = null;
-      const ayahsHtml = data.ayahs.map(a => {
-        const pageMark = a.page && a.page !== lastPage
-          ? '<span class="quran-page-mark">صفحة ' + arabicIndic(a.page) + ' من المصحف</span>' : '';
-        lastPage = a.page || lastPage;
-        return pageMark + '<span class="quran-ayah" id="q-ayah-' + a.num + '">' + esc(a.t)
-          + ' <span class="quran-ayah-num">﴿' + arabicIndic(a.num) + '﴾</span></span> ';
-      }).join('');
-      box.innerHTML = `<div class="quran-reader">
-        <div class="quran-reader-head">
-          <b>${mushafIcon('head-mushaf')} سورة ${esc(data.name)}</b>
-          <span class="quran-reader-tools">
-            <button type="button" data-qfont="-1" aria-label="تصغير الخط">أ−</button>
-            <button type="button" data-qfont="1" aria-label="تكبير الخط">أ+</button>
-            <button type="button" id="q-reader-play">اسمع 🎧</button>
-            <button type="button" id="q-reader-close" aria-label="إغلاق القراءة">✕</button>
-          </span>
-        </div>
-        <p class="muted">${result.fromCache ? 'بتقرأ من التنزيلات على جهازك، من غير نت ✓' : 'اتحفظت السورة على جهازك، المرة الجاية تقراها من غير نت ✓'} • ${arabicIndic(data.ayahs.length)} آية</p>
-        <div class="quran-reader-text" style="font-size:${fontSize}rem">${ayahsHtml}</div>
-        <div class="q-offline-actions">
-          ${n > 1 ? '<button type="button" class="btn small ghost" id="q-reader-prev">السورة اللي قبلها</button>' : ''}
-          ${n < 114 ? '<button type="button" class="btn small" id="q-reader-next">السورة اللي بعدها</button>' : ''}
-        </div>
-      </div>`;
-      try { localStorage.setItem('zar3a_quran_last_read', JSON.stringify({ n, at: Date.now() })); } catch (e) {}
-      box.querySelectorAll('[data-qfont]').forEach(b => b.onclick = () => {
-        fontSize = Math.min(2.4, Math.max(1.15, fontSize + (+b.dataset.qfont) * 0.12));
-        box.querySelector('.quran-reader-text').style.fontSize = fontSize + 'rem';
-        try { localStorage.setItem('zar3a_quran_font', String(fontSize)); } catch (e) {}
-      });
-      $('#q-reader-close').onclick = () => { box.innerHTML = ''; };
-      $('#q-reader-play').onclick = () => playQuranSurah(n, data.name);
-      const prev = $('#q-reader-prev'); if (prev) prev.onclick = () => openReader(n - 1);
-      const next = $('#q-reader-next'); if (next) next.onclick = () => openReader(n + 1);
+      const first = (result.data.ayahs || [])[0];
       render(); paintOfflineStatus();
+      openMushaf(first && first.page ? first.page : 1);
     }
 
     const render = () => {
@@ -3892,7 +3981,7 @@ SECTIONS.deeni = function () {
       let lastRead = null;
       try { lastRead = JSON.parse(localStorage.getItem('zar3a_quran_last_read') || 'null'); } catch (e) {}
       const resume = lastRead && lastRead.n && !q
-        ? `<div class="quran-resume"><span>آخر قراءة: سورة ${esc(SURAHS[lastRead.n - 1])}</span><button type="button" class="quran-play" data-quran-read="${lastRead.n}">كمّل قراءة</button></div>` : '';
+        ? `<div class="quran-resume"><span>آخر قراءة: سورة ${esc(SURAHS[lastRead.n - 1])}${lastRead.page ? ' • صفحة ' + arabicIndic(lastRead.page) : ''}</span><button type="button" class="quran-play" data-quran-page="${lastRead.page || 0}" data-quran-read="${lastRead.n}">كمّل قراءة</button></div>` : '';
       $('#q-list').innerHTML = resume + SURAHS.map((s, i) => ({ s, n: i + 1 })).filter(x => x.s.includes(q))
         .map(x => {
           const hasText = offlineIndex.text.has(x.n);
@@ -3907,7 +3996,12 @@ SECTIONS.deeni = function () {
           </span></div>`;
         }).join('');
       $('#q-list').querySelectorAll('[data-quran-play]').forEach(b => b.onclick = () => playQuranSurah(+b.dataset.quranPlay, b.dataset.quranName));
-      $('#q-list').querySelectorAll('[data-quran-read]').forEach(b => b.onclick = () => openReader(+b.dataset.quranRead));
+      // v107: «كمّل قراءة» بيفتح آخر صفحة مصحف وقف عندها، والباقي بيفتح صفحة بداية السورة
+      $('#q-list').querySelectorAll('[data-quran-read]').forEach(b => b.onclick = () => {
+        const pg = +(b.dataset.quranPage || 0);
+        if (pg >= 1 && pg <= MUSHAF_PAGES) openMushaf(pg);
+        else openReader(+b.dataset.quranRead);
+      });
       $('#q-list').querySelectorAll('[data-quran-dl]').forEach(b => b.onclick = () => {
         const n = +b.dataset.quranDl;
         b.disabled = true; b.textContent = 'بينزّل…';
