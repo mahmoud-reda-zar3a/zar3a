@@ -530,7 +530,7 @@ quranAudio.addEventListener('timeupdate',()=>renderQuranMini());
 let mushafReciteHook=null; // v113: بيتظبط من شاشة المصحف، وبيحرّك الهايلايت مع الصوت
 quranAudio.addEventListener('timeupdate',()=>{ if(mushafReciteHook){ try{mushafReciteHook()}catch(e){} } });
 quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
-quranAudio.addEventListener('ended',()=>{ const nx=quranState.n?quranNextAvailable(quranState.n):0; if(nx) playQuranSurah(nx); else renderQuranMini('خلصت السورة'); });
+quranAudio.addEventListener('ended',()=>{ if(quranState.n) quranDoneAdd(quranState.n); const nx=quranState.n?quranNextAvailable(quranState.n):0; if(nx) playQuranSurah(nx); else renderQuranMini('خلصت السورة'); });
 quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini(quranObjectUrl?'الصوت المحفوظ وقف، دوس تشغيل':'الصوت وقف، السورة مش متنزلة فمحتاجة نت'); });
 document.addEventListener('DOMContentLoaded',()=>{
   const e=quranMiniEls();
@@ -7294,11 +7294,28 @@ SECTIONS.notifications = async function () {
 };
 
 // حسابي
+// ---------- v119: كارت الإنجاز — أرقام من بيانات المستخدم الحقيقية ----------
+function achDaysWith() {
+  const at = ME && ME.created ? Date.parse(ME.created) : 0;
+  if (!at || !isFinite(at)) return 1;
+  return Math.max(1, Math.floor((Date.now() - at) / 86400000) + 1);
+}
+function quranDoneList() {
+  try { const a = JSON.parse(localStorage.getItem('zar3a_quran_done') || '[]'); return Array.isArray(a) ? a.filter(n => n >= 1 && n <= 114) : []; } catch (e) { return []; }
+}
+function quranDoneAdd(n) {
+  n = +n; if (!(n >= 1 && n <= 114)) return;
+  const list = quranDoneList();
+  if (list.includes(n)) return;
+  list.push(n);
+  try { localStorage.setItem('zar3a_quran_done', JSON.stringify(list)); } catch (e) {}
+}
 SECTIONS.account = async function () {
   const myNavSeq = navSeq;
   section(`<div class="card"><h2>👤 حسابي</h2><p class="muted">بنجيب بياناتك…</p></div>`);
-  let counts = { plans: 0, reports: 0, notes: 0, friends: 0 };
+  let counts = { plans: 0, reports: 0, notes: 0, friends: 0 }, photos = 0;
   try { const d = await api('/api/me'); ME = d.user; counts = d.counts || counts; syncThemeFromAccount(); syncChatThemeFromAccount(); paintAvatar(); } catch (e) {}
+  try { const dg = await api('/api/diagnose'); photos = Number(dg.total != null ? dg.total : (dg.items || []).length) || 0; } catch (e) {}
   if (myNavSeq !== navSeq || !ME) return; // المستخدم اتنقل لشاشة تانية قبل ما البيانات توصل
   section(`<div class="card" style="text-align:center">
     ${ME.photo ? `<img class="avatar-big" id="ac-photo" src="${ME.photo}" alt="صورتي">`
@@ -7340,6 +7357,15 @@ SECTIONS.account = async function () {
     <textarea id="ac-bio" rows="3" placeholder="مهندس زراعي من…">${esc(ME.bio || '')}</textarea>
     <div class="err" id="ac-err"></div><div class="ok" id="ac-ok"></div>
     <div style="height:12px"></div><button class="btn" id="ac-save">احفظ بياناتي</button></div>
+    <div class="card ach-c">
+      <div class="ach-c-top"><div class="ach-c-title">إنجازك</div><div class="seal">زرعة</div></div>
+      <div class="ach-c-big"><b>${achDaysWith()}</b><span>يوم مع زرعة</span></div>
+      <div class="ach-c-line"></div>
+      <div class="ach-c-rows">
+        <div><span class="ctick">✓</span>${arabicIndic(quranDoneList().length)} سورة خلّصتها</div>
+        <div><span class="ctick">✓</span>${arabicIndic(photos)} صورة حلّلتها</div>
+      </div>
+    </div>
     <div class="card" style="text-align:right"><h2>📄 السيرة الذاتية (CV)</h2>
       <div id="ac-cv-info" class="muted">${ME.cv ? `${esc(ME.cv.name)} • ${(ME.cv.size/1024).toFixed(0)} كيلوبايت • اترفعت ${new Date(ME.cv.at).toLocaleDateString('ar-EG')}` : 'لسه ما رفعتش سيرتك الذاتية.'}</div>
       <label>ارفع CV (PDF أو Word، لحد ٥ ميجا)</label>
