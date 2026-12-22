@@ -3873,7 +3873,7 @@ SECTIONS.deeni = function () {
     }
     function closeMushaf() {
       const ov = document.getElementById('mushaf-overlay');
-      if (ov) { ov.hidden = true; ov.innerHTML = ''; }
+      if (ov) { ov.hidden = true; if (!document.getElementById('ms-frame')) ov.innerHTML = ''; }
       document.body.classList.remove('mushaf-open');
       mushafPage = 0;
     }
@@ -3975,11 +3975,311 @@ SECTIONS.deeni = function () {
       // لو إحنا فعلاً على صفحة من نفس السورة، والصوت عدّى آخر آية في الصفحة، نقلب لوحدنا
       const here = mushafPageMem.get(mushafPage) || [];
       const follows = here.some(a => a.surah === n);
-      if (follows && row.page && row.page !== mushafPage) openMushaf(row.page, row.page > mushafPage ? 'next' : 'prev');
+      if (!MUSHAF_FLASH && follows && row.page && row.page !== mushafPage) openMushaf(row.page, row.page > mushafPage ? 'next' : 'prev');
     }
     mushafReciteHook = mushafReciteTick;
 
+    // ---------- v117: المصحف من Quran Flash جوه إطار + تحميل الصفحات للأوفلاين ----------
+    // MUSHAF_FLASH = true: المصحف بيفتح من موقع Quran Flash (محتاج نت) وجنبه زرار تحميل الصفحات.
+    // MUSHAF_FLASH = false: يرجّع عارض المصحف القديم بتاعنا (الرسم العثماني + هايلايت التلاوة) — كوده كله تحت ما اتشالش.
+    const MUSHAF_FLASH = true;
+    const MUSHAF_FLASH_URL = 'https://app.quranflash.com/book/Medina1?ar';
+    const MUSHAF_PAGES_TOTAL = 625;
+    const MUSHAF_IMG_BASE = 'https://app.quranflash.com/book/Medina1/epub/EPUB/imgs/';
+    const MUSHAF_CACHE = 'zar3a-offline-mushaf-v1';   // الاسم بيبدأ بـ zar3a-offline عشان الـservice worker ما يمسحهوش
+    const MUSHAF_META = 'zar3a_mushaf_pages_dl';
+    const mushafImgUrl = n => MUSHAF_IMG_BASE + String(n).padStart(4, '0') + '.gif';
+    let mushafJob = null, mushafOffPage = 0, mushafOffPaint = 0;
+    const mushafOffUrls = new Map();
+    const mushafOfflineNow = () => navigator.onLine === false;
+    async function mushafCacheOpen() { try { return await caches.open(MUSHAF_CACHE); } catch (e) { return null; } }
+    function mushafMetaGet() { try { return JSON.parse(localStorage.getItem(MUSHAF_META) || 'null') || { pages: 0, bytes: 0 }; } catch (e) { return { pages: 0, bytes: 0 }; } }
+    function mushafMetaSet(m) { try { localStorage.setItem(MUSHAF_META, JSON.stringify(m)); } catch (e) {} }
+    async function mushafSavedSet() {
+      const set = new Set();
+      const c = await mushafCacheOpen(); if (!c) return set;
+      try { (await c.keys()).forEach(r => { const m = /\/imgs\/(\d{4})\.gif$/.exec(r.url); if (m) set.add(+m[1]); }); } catch (e) {}
+      return set;
+    }
+    async function mushafPageBlobUrl(n) {
+      if (mushafOffUrls.has(n)) return mushafOffUrls.get(n);
+      const c = await mushafCacheOpen(); if (!c) return null;
+      let hit = null;
+      try { hit = await c.match(mushafImgUrl(n)); } catch (e) {}
+      if (!hit) return null;
+      const blob = await hit.blob();
+      if (!blob || !blob.size) return null;
+      const u = URL.createObjectURL(blob);
+      mushafOffUrls.set(n, u);
+      if (mushafOffUrls.size > 7) {
+        for (const [k, v] of mushafOffUrls) {
+          if (k !== n && k !== mushafOffPage) { try { URL.revokeObjectURL(v); } catch (e) {} mushafOffUrls.delete(k); }
+          if (mushafOffUrls.size <= 6) break;
+        }
+      }
+      return u;
+    }
+    function mushafOverlayEl() {
+      let ov = document.getElementById('mushaf-overlay');
+      if (!ov) { ov = document.createElement('div'); ov.id = 'mushaf-overlay'; document.body.appendChild(ov); }
+      return ov;
+    }
+    function mushafShow(ov) { ov.hidden = false; document.body.classList.add('mushaf-open'); }
+
+    // ===== شاشة المصحف من الموقع (iframe) =====
+    async function openMushafFlash(P, dir) {
+      if (mushafOfflineNow()) {
+        const saved = await mushafSavedSet();
+        if (saved.size) return openMushafOffline(0);
+        return mushafNoNet();
+      }
+      const ov = mushafOverlayEl();
+      mushafShow(ov);
+      if (!document.getElementById('ms-frame')) {
+        ov.innerHTML = '<div class="mushaf-frame">'
+          + '<div class="mushaf-band">'
+          + '<button type="button" id="ms-dl" class="mushaf-dl-btn" aria-label="تحميل المصحف للأوفلاين">⬇ تحميل</button>'
+          + '<b>المصحف</b>'
+          + '<button type="button" id="ms-close" aria-label="إغلاق القراءة">✕</button></div>'
+          + '<div class="mushaf-flash-body"><iframe id="ms-frame" src="' + MUSHAF_FLASH_URL + '" title="مصحف المدينة" allow="autoplay; fullscreen"></iframe></div>'
+          + '<div class="mushaf-flash-foot">مصحف المدينة — طبعة مجمع الملك فهد لطباعة المصحف الشريف</div>'
+          + '<div class="mushaf-dl-sheet" id="ms-sheet" hidden></div></div>';
+        document.getElementById('ms-close').onclick = closeMushaf;
+        document.getElementById('ms-dl').onclick = () => { mushafDlTap(); };
+      }
+      await paintMushafDlBtn();
+    }
+    async function paintMushafDlBtn() {
+      const b = document.getElementById('ms-dl'); if (!b) return;
+      if (mushafJob) { b.textContent = '⏸ التحميل شغال'; return; }
+      const saved = await mushafSavedSet();
+      b.textContent = saved.size >= MUSHAF_PAGES_TOTAL ? '✓ متنزّل' : (saved.size ? '⬇ كمّل التحميل' : '⬇ تحميل');
+    }
+    function mushafNoNet() {
+      const ov = mushafOverlayEl();
+      mushafShow(ov);
+      ov.innerHTML = '<div class="mushaf-frame"><div class="mushaf-band">'
+        + '<button type="button" id="ms-dl" class="mushaf-dl-btn" aria-label="تحميل المصحف للأوفلاين">⬇ تحميل</button>'
+        + '<b>المصحف</b><button type="button" id="ms-close" aria-label="إغلاق القراءة">✕</button></div>'
+        + '<div class="mushaf-body"><p class="mushaf-msg">المصحف من الموقع محتاج نت. حمّل الصفحات مرة واحدة وانت على النت (زرار «تحميل») وبعدها المصحف يفتح من غير نت خالص.</p></div>'
+        + '<div class="mushaf-dl-sheet" id="ms-sheet" hidden></div></div>';
+      document.getElementById('ms-close').onclick = closeMushaf;
+      document.getElementById('ms-dl').onclick = () => { mushafDlTap(); };
+      paintMushafDlBtn();
+    }
+
+    // ===== شيت التحميل (تقدم / إيقاف / مسح) =====
+    function mushafSheetOpen() {
+      let s = document.getElementById('ms-sheet');
+      if (!s) return null;
+      s.hidden = false;
+      if (!document.getElementById('ms-sheet-x')) {
+        s.innerHTML = '<div class="mushaf-sheet-in">'
+          + '<div class="mushaf-sheet-head"><b>تحميل المصحف للأوفلاين</b>'
+          + '<button type="button" class="mushaf-sheet-x" id="ms-sheet-x" aria-label="قفل">✕</button></div>'
+          + '<div class="mushaf-dl-bar"><i id="ms-dl-fill" style="width:0%"></i></div>'
+          + '<div class="mushaf-dl-status" id="ms-dl-status"></div>'
+          + '<div class="mushaf-sheet-actions" id="ms-sheet-actions"></div></div>';
+        document.getElementById('ms-sheet-x').onclick = () => { s.hidden = true; };
+      }
+      return s;
+    }
+    function mushafSheetHide() { const s = document.getElementById('ms-sheet'); if (s) { s.hidden = true; s.innerHTML = ''; } }
+    async function mushafDlTap() {
+      const saved = await mushafSavedSet();
+      const meta = mushafMetaGet();
+      if (mushafJob) return mushafSheetRefresh();
+      if (saved.size >= MUSHAF_PAGES_TOTAL) {
+        mushafSheetOpen();
+        document.getElementById('ms-dl-fill').style.width = '100%';
+        document.getElementById('ms-dl-status').innerHTML = 'المصحف كله متنزّل على جهازك (' + arabicIndic(saved.size) + ' من ' + arabicIndic(MUSHAF_PAGES_TOTAL) + ' صفحة • ' + fmtBytes(meta.bytes) + ').<br>من غير نت المصحف بيفتح من الصفحات اللي عندك.';
+        document.getElementById('ms-sheet-actions').innerHTML = '<button type="button" class="btn small ghost" id="ms-dl-del">امسح التحميل</button>';
+        document.getElementById('ms-dl-del').onclick = async () => {
+          const ok = await confirmModal('هنمسح ' + arabicIndic(MUSHAF_PAGES_TOTAL) + ' صفحة مصحف متنزّلة (' + fmtBytes(mushafMetaGet().bytes) + ') من الجهاز. بعدها المصحف هيحتاج نت لحد ما تنزّل تاني. أكمل؟',
+            { title: 'مسح تحميل المصحف', okLabel: 'أيوه، امسح' });
+          if (!ok) return;
+          try { await caches.delete(MUSHAF_CACHE); } catch (e) {}
+          for (const u of mushafOffUrls.values()) { try { URL.revokeObjectURL(u); } catch (e) {} }
+          mushafOffUrls.clear();
+          mushafMetaSet({ pages: 0, bytes: 0, at: 0 });
+          mushafSheetHide();
+          toast('اتمسح تحميل المصحف من الجهاز');
+          paintMushafDlBtn();
+          if (!document.getElementById('ms-frame')) { await openMushafFlash(0); }
+        };
+        return;
+      }
+      mushafSheetOpen();
+      const pct = saved.size / MUSHAF_PAGES_TOTAL * 100;
+      document.getElementById('ms-dl-fill').style.width = pct.toFixed(1) + '%';
+      document.getElementById('ms-dl-status').innerHTML = 'هننزّل ' + arabicIndic(MUSHAF_PAGES_TOTAL) + ' صفحة مصحف المدينة (حوالي ٦٥ ميجا) مرة واحدة، وبعدها المصحف يفتح من غير نت.'
+        + (saved.size ? '<br>نزل خلاص ' + arabicIndic(saved.size) + ' صفحة (' + fmtBytes(meta.bytes) + ') — نقدر نكمّل من عندها.' : '')
+        + '<br>الأحسن تكون على واي فاي.';
+      document.getElementById('ms-sheet-actions').innerHTML = '<button type="button" class="btn small gold" id="ms-dl-go">' + (saved.size ? 'كمّل التحميل' : 'ابدأ التحميل') + '</button>';
+      document.getElementById('ms-dl-go').onclick = () => { mushafDownloadStart(); };
+    }
+    function mushafSheetRefresh() {
+      if (!mushafSheetOpen()) return;
+      const job = mushafJob;
+      document.getElementById('ms-sheet-actions').innerHTML = job
+        ? '<button type="button" class="btn small ghost" id="ms-dl-stop">إيقاف التنزيل</button>'
+        : '';
+      const stop = document.getElementById('ms-dl-stop');
+      if (stop) stop.onclick = () => { if (mushafJob) { mushafJob.cancelled = true; try { mushafJob.controller.abort(); } catch (e) {} } };
+    }
+    function mushafDlPaint(doneCount, bytes, failed, lastN) {
+      const fill = document.getElementById('ms-dl-fill'), st = document.getElementById('ms-dl-status');
+      const pct = Math.max(0, Math.min(100, doneCount / MUSHAF_PAGES_TOTAL * 100));
+      if (fill) fill.style.width = pct.toFixed(1) + '%';
+      if (st) st.innerHTML = 'بننزّل صفحة ' + arabicIndic(lastN || 0) + ' من ' + arabicIndic(MUSHAF_PAGES_TOTAL)
+        + ' • خلصنا ' + arabicIndic(doneCount) + ' (' + pct.toFixed(0) + '%)'
+        + ' • خد ' + fmtBytes(bytes) + (failed ? ' • ' + arabicIndic(failed) + ' ما نزلتش' : '');
+    }
+    async function mushafDownloadStart() {
+      if (mushafJob) return;
+      await requestPersistentStorage();
+      const cache = await mushafCacheOpen();
+      if (!cache) { toast('المتصفح مش مسامح نخزّن الصفحات على الجهاز'); return; }
+      const have = await mushafSavedSet();
+      const queue = [];
+      for (let n = 1; n <= MUSHAF_PAGES_TOTAL; n++) if (!have.has(n)) queue.push(n);
+      if (!queue.length) { toast('المصحف كله متنزّل خلاص ✓'); paintMushafDlBtn(); return; }
+      const job = { cancelled: false, controller: new AbortController() };
+      mushafJob = job;
+      let doneCount = have.size, bytes = mushafMetaGet().bytes || 0, failed = 0, lastN = 0, lastPaint = 0;
+      mushafSheetOpen(); mushafSheetRefresh(); mushafDlPaint(doneCount, bytes, failed, 0);
+      paintMushafDlBtn();
+      const tick = () => {
+        const now = Date.now();
+        if (now - lastPaint < 180) return;
+        lastPaint = now;
+        mushafDlPaint(doneCount, bytes, failed, lastN);
+      };
+      const worker = async () => {
+        while (queue.length && !job.cancelled) {
+          const n = queue.shift();
+          if (n == null) return;
+          lastN = n;
+          try {
+            const res = await fetch(mushafImgUrl(n), { signal: job.controller.signal, mode: 'cors' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const buf = await res.arrayBuffer();
+            if (!buf.byteLength) throw new Error('صفحة فاضية');
+            await cache.put(mushafImgUrl(n), new Response(buf, { headers: { 'Content-Type': 'image/gif', 'Content-Length': String(buf.byteLength) } }));
+            bytes += buf.byteLength; doneCount++;
+            mushafMetaSet({ pages: doneCount, bytes, at: Date.now() });
+          } catch (e) {
+            if (job.cancelled) return;
+            failed++;
+            if (e && /quota/i.test((e.name || '') + ' ' + (e.message || ''))) {
+              job.quota = true; job.cancelled = true;
+              try { job.controller.abort(); } catch (err) {}
+              return;
+            }
+          }
+          tick();
+        }
+      };
+      const workers = [];
+      for (let i = 0; i < 6; i++) workers.push(worker());
+      try { await Promise.all(workers); } catch (e) {}
+      mushafJob = null;
+      mushafDlPaint(doneCount, bytes, failed, lastN);
+      mushafSheetRefresh();
+      paintMushafDlBtn();
+      if (job.quota) toast('مساحة الجهاز مش مكفية لتحميل المصحف، فضّي مساحة أو امسح تنزيلات تانية وجرّب تاني — واللي نزل محفوظ');
+      else if (job.cancelled) toast('وقفنا التحميل — نزل ' + arabicIndic(doneCount) + ' من ' + arabicIndic(MUSHAF_PAGES_TOTAL) + ' صفحة، واللي نزل محفوظ وتقدر تكمّل بعدين');
+      else if (failed) toast('نزل ' + arabicIndic(doneCount - failed) + ' صفحة، و' + arabicIndic(failed) + ' ما نزلتش — دوس «كمّل التحميل» تاني');
+      else {
+        toast('المصحف كله بقى على جهازك (' + fmtBytes(bytes) + ') — يفتح من غير نت 📖');
+        const st = document.getElementById('ms-dl-status');
+        if (st) st.innerHTML = 'خلصنا. المصحف كله متنزّل (' + arabicIndic(doneCount) + ' صفحة • ' + fmtBytes(bytes) + ') — من غير نت بيفتح من الصفحات دي.';
+        mushafSheetRefresh();
+        await mushafDlTap();
+      }
+    }
+
+    // ===== عارض الصفحات المحفوظة (من غير نت) =====
+    async function openMushafOffline(P) {
+      const saved = await mushafSavedSet();
+      if (!saved.size) return mushafNoNet();
+      const all = [...saved].sort((a, b) => a - b);
+      let p = P | 0;
+      if (!p) { try { p = +(localStorage.getItem('zar3a_mushaf_off_page') || 0) || 0; } catch (e) { p = 0; } }
+      if (!p || !saved.has(p)) {
+        let q = p || 1;
+        while (q > all[0] && !saved.has(q)) q--;
+        p = saved.has(q) ? q : all[0];
+      }
+      mushafOffPage = p;
+      const ov = mushafOverlayEl();
+      mushafShow(ov);
+      ov.innerHTML = '<div class="mushaf-frame">'
+        + '<div class="mushaf-band">'
+        + '<button type="button" id="ms-dl" class="mushaf-dl-btn" aria-label="تحميل المصحف للأوفلاين">⬇ تحميل</button>'
+        + '<b>المصحف — من غير نت</b>'
+        + '<button type="button" id="ms-close" aria-label="إغلاق القراءة">✕</button></div>'
+        + '<div class="mushaf-off-body">'
+        + '<button type="button" class="mushaf-off-nav" id="ms-off-next" aria-label="الصفحة اللي بعدها">‹</button>'
+        + '<img id="ms-off-img" alt="صفحة من مصحف المدينة">'
+        + '<button type="button" class="mushaf-off-nav" id="ms-off-prev" aria-label="الصفحة اللي قبلها">›</button>'
+        + '</div>'
+        + '<div class="mushaf-foot"><span class="mushaf-num" id="ms-off-num"></span></div>'
+        + '<div class="mushaf-dl-sheet" id="ms-sheet" hidden></div></div>';
+      document.getElementById('ms-close').onclick = closeMushaf;
+      document.getElementById('ms-dl').onclick = () => { mushafDlTap(); };
+      document.getElementById('ms-off-next').onclick = () => mushafOffTurn(1);
+      document.getElementById('ms-off-prev').onclick = () => mushafOffTurn(-1);
+      const body = ov.querySelector('.mushaf-off-body');
+      if (body) mushafBindOffGestures(body);
+      await paintMushafOff(0);
+      paintMushafDlBtn();
+    }
+    async function paintMushafOff(dir) {
+      const img = document.getElementById('ms-off-img');
+      if (!img) return;
+      const saved = await mushafSavedSet();
+      if (!saved.has(mushafOffPage)) {
+        const all = [...saved].sort((a, b) => a - b);
+        if (!all.length) return mushafNoNet();
+        mushafOffPage = all[0];
+      }
+      const token = ++mushafOffPaint;
+      const url = await mushafPageBlobUrl(mushafOffPage);
+      if (token !== mushafOffPaint || !img.isConnected) return;
+      if (!url) { toast('الصفحة دي مش محفوظة على الجهاز، نزّل التحميل تكمّل'); return; }
+      img.src = url;
+      const num = document.getElementById('ms-off-num');
+      if (num) num.textContent = arabicIndic(mushafOffPage) + ' من ' + arabicIndic(MUSHAF_PAGES_TOTAL);
+      const prev = document.getElementById('ms-off-prev'), next = document.getElementById('ms-off-next');
+      if (prev) prev.disabled = !saved.has(mushafOffPage - 1);
+      if (next) next.disabled = !saved.has(mushafOffPage + 1);
+      try { localStorage.setItem('zar3a_mushaf_off_page', String(mushafOffPage)); } catch (e) {}
+      if (dir) { const f = img.parentElement; if (f) { f.classList.remove('mushaf-anim-next', 'mushaf-anim-prev'); void f.offsetWidth; f.classList.add(dir > 0 ? 'mushaf-anim-next' : 'mushaf-anim-prev'); } }
+      const ahead = mushafOffPage + (dir < 0 ? -1 : 1);
+      mushafPageBlobUrl(ahead).catch(() => {});
+    }
+    function mushafOffTurn(dir) {
+      const next = mushafOffPage + dir;
+      if (next < 1 || next > MUSHAF_PAGES_TOTAL) return;
+      mushafOffPage = next;
+      paintMushafOff(dir);
+    }
+    function mushafBindOffGestures(el) {
+      let sx = 0, sy = 0;
+      el.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) { sx = t.clientX; sy = t.clientY; } }, { passive: true });
+      el.addEventListener('touchend', e => {
+        const t = e.changedTouches[0]; if (!t) return;
+        const dx = t.clientX - sx, dy = t.clientY - sy;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) mushafOffTurn(dx > 0 ? 1 : -1);
+      }, { passive: true });
+    }
+
     async function openMushaf(P, dir) {
+      if (MUSHAF_FLASH) return openMushafFlash(P, dir);
+      return openMushafLocal(P, dir);
+    }
+    async function openMushafLocal(P, dir) {
       P = Math.max(1, Math.min(MUSHAF_PAGES, P | 0));
       if (mushafBusy) return;
       mushafBusy = true;

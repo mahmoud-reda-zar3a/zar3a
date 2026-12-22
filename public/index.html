@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='115';
+  var V='117';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1768,6 +1768,27 @@ html[data-theme="dark"] #mushaf-overlay{background:#0b1a12;color:#e6f1e9}
 html[data-theme="dark"] .mushaf-frame{background:#10251a;border-color:var(--line)}
 html[data-theme="dark"] .mushaf-text{color:#e6f1e9}
 html[data-theme="dark"] .mushaf-bar b{color:#a9dcb9}
+/* v117: المصحف من Quran Flash جوه إطار + تحميل الصفحات للأوفلاين */
+.mushaf-flash-body{flex:1 1 auto;min-height:0;display:flex;overflow:hidden;background:#efe6cf;padding:0}
+.mushaf-flash-body iframe{flex:1 1 auto;width:100%;height:100%;border:0;display:block;background:#efe6cf}
+.mushaf-flash-foot{flex:0 0 auto;text-align:center;font-size:.7rem;color:#6b5416;padding:2px 6px 0;font-family:var(--quran-font)}
+.mushaf-dl-btn{font-size:.78rem!important;white-space:nowrap;color:#14532F!important;font-weight:700}
+.mushaf-dl-sheet{position:absolute;inset:auto 0 0 0;background:#fdf8ea;border-top:2px solid #b08d3f;padding:10px 12px calc(10px + env(safe-area-inset-bottom));z-index:6;box-shadow:0 -8px 22px rgba(20,83,47,.16)}
+.mushaf-dl-sheet[hidden]{display:none}
+.mushaf-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.mushaf-sheet-head b{font-size:.95rem;color:#14532F}
+.mushaf-sheet-x{background:none;border:0;font-size:1rem;color:#6b7563;cursor:pointer;padding:2px 4px}
+.mushaf-dl-bar{height:8px;border-radius:999px;background:#e6dcc0;overflow:hidden;margin:6px 0}
+.mushaf-dl-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#d9a228,#14532F);transition:width .25s ease}
+.mushaf-dl-status{font-size:.8rem;color:#5c6b57;line-height:1.65;min-height:2.4em}
+.mushaf-sheet-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.mushaf-off-body{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;gap:2px;overflow:hidden;background:#efe6cf;padding:2px}
+.mushaf-off-body img{max-width:100%;max-height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-select:none}
+.mushaf-off-nav{flex:0 0 auto;background:rgba(20,83,47,.07);border:0;color:#14532F;font-size:1.5rem;line-height:1;padding:18px 5px;border-radius:8px;cursor:pointer}
+.mushaf-off-nav[disabled]{opacity:.22}
+html[data-theme="dark"] .mushaf-dl-sheet{background:#10251a;border-top-color:var(--line)}
+html[data-theme="dark"] .mushaf-off-body{background:#0b1a12}
+html[data-theme="dark"] .mushaf-flash-body{background:#0b1a12}
 /* v103: خانة القارئ صف واحد — تدوس عليها تفتح قايمة القراء (مفضلة أولًا + بحث) */
 .qrec-cur{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:2px;text-align:right;cursor:pointer;font-family:var(--quran-font)}
 .qrec-cur-ic{flex:0 0 auto;font-size:1.35rem;line-height:1}
