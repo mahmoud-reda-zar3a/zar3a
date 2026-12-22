@@ -205,6 +205,47 @@ const egMobileLocal = v => {
   else if (s.length === 10 && s.startsWith('1')) s = '0' + s;
   return /^01[0-9]{9}$/.test(s) ? s : null;
 };
+
+// ---------- v144: أرقام الموبايل حسب الدولة (طول الرقم بيختلف من دولة لدولة) ----------
+const PHONE_COUNTRIES = {"IS":["354",[7],7,"",0],"ET":["251",[9,10],10,"0",1],"AZ":["994",[9,10],10,"0",1],"AM":["374",[8,9],9,"0",1],"AW":["297",[7],7,"",0],"ER":["291",[7,8],8,"0",1],"ES":["34",[9],9,"",0],"AU":["61",[9,10],10,"0",1],"EE":["372",[8],8,"",0],"IL":["972",[9,10],10,"0",1],"SZ":["268",[8],8,"",0],"AF":["93",[9,10],10,"0",1],"IO":["246",[7],7,"",0],"AR":["54",[12,13],13,"0",1],"JO":["962",[9,10],10,"0",1],"EC":["593",[9,10],10,"0",1],"AE":["971",[9,10],10,"0",1],"UY":["598",[8,9],9,"0",1],"AL":["355",[9,10],10,"0",1],"BH":["973",[8],8,"",0],"BR":["55",[11],11,"0",0],"PT":["351",[9],9,"",0],"BS":["1",[10],10,"1",0],"BA":["387",[8,9],9,"0",1],"CZ":["420",[9],9,"",0],"ME":["382",[8,9],9,"0",1],"DZ":["213",[9,10],10,"0",1],"BQ":["599",[7],7,"",0],"DK":["45",[8],8,"",0],"SA":["966",[9,10],10,"0",1],"SV":["503",[8],8,"",0],"SN":["221",[9],9,"",0],"SD":["249",[9,10],10,"0",1],"SE":["46",[9,10],10,"0",1],"EH":["212",[9,10],10,"0",1],"SO":["252",[8],8,"0",0],"CN":["86",[11],11,"0",0],"IQ":["964",[10,11],11,"0",1],"GA":["241",[8],8,"",0],"PH":["63",[10,11],11,"0",1],"CM":["237",[9],9,"",0],"CD":["243",[9,10],10,"0",1],"KW":["965",[8],8,"",0],"MV":["960",[7],7,"",0],"DE":["49",[11,12],12,"0",1],"HU":["36",[9,11],11,"06",1],"MX":["52",[10],10,"",0],"MA":["212",[9,10],10,"0",1],"GB":["44",[10,11],11,"0",1],"NO":["47",[8],8,"",0],"AT":["43",[9,10],10,"0",1],"NE":["227",[8],8,"",0],"IN":["91",[10,11],11,"0",1],"US":["1",[10],10,"1",0],"JP":["81",[10,11],11,"0",1],"YE":["967",[9,10],10,"0",1],"GR":["30",[10],10,"",0],"AG":["1",[10],10,"1",0],"AD":["376",[6],6,"",0],"ID":["62",[9,10],10,"0",1],"AI":["1",[10],10,"1",0],"UZ":["998",[9],9,"",0],"UG":["256",[9,10],10,"0",1],"UA":["380",[9,10],10,"0",1],"IR":["98",[10,11],11,"0",1],"IE":["353",[9,10],10,"0",1],"IT":["39",[10],10,"",0],"PG":["675",[8],8,"",0],"PY":["595",[9,10],10,"0",1],"BB":["1",[10],10,"1",0],"PK":["92",[10,11],11,"0",1],"PW":["680",[7],7,"",0],"BM":["1",[10],10,"1",0],"BN":["673",[7],7,"",0],"BE":["32",[9,10],10,"0",1],"BG":["359",[8,9],9,"0",1],"BZ":["501",[7],7,"",0],"BD":["880",[10,11],11,"0",1],"PA":["507",[8],8,"",0],"BJ":["229",[10],10,"",0],"BT":["975",[8],8,"",0],"BW":["267",[8],8,"",0],"BF":["226",[8],8,"",0],"BI":["257",[8],8,"",0],"PL":["48",[9],9,"",0],"BO":["591",[8],8,"0",0],"PF":["689",[8],8,"",0],"PR":["1",[10],10,"1",0],"PE":["51",[9],9,"0",0],"BY":["375",[10,11],11,"8",1],"TH":["66",[9,10],10,"0",1],"TW":["886",[9,10],10,"0",1],"TM":["993",[8,9],9,"8",1],"TR":["90",[10,11],11,"0",1],"TT":["1",[10],10,"1",0],"TD":["235",[8],8,"",0],"CL":["56",[9],9,"",0],"TZ":["255",[9,10],10,"0",1],"TG":["228",[8],8,"",0],"TV":["688",[6],6,"",0],"TK":["690",[4],4,"",0],"TN":["216",[8],8,"",0],"TO":["676",[7],7,"",0],"TL":["670",[8],8,"",0],"JM":["1",[10],10,"1",0],"GI":["350",[8],8,"",0],"GL":["299",[6],6,"",0],"VG":["1",[10],10,"1",0],"VI":["1",[10],10,"1",0],"KM":["269",[7],7,"",0],"AX":["358",[9,10],10,"0",1],"TC":["1",[10],10,"1",0],"SB":["677",[7],7,"",0],"FO":["298",[6],6,"",0],"FK":["500",[5],5,"",0],"KY":["1",[10],10,"1",0],"CK":["682",[5],5,"",0],"CC":["61",[9,10],10,"0",1],"MH":["692",[7],7,"1",0],"MP":["1",[10],10,"1",0],"CX":["61",[9,10],10,"0",1],"IM":["44",[10,11],11,"0",1],"NF":["672",[6],6,"",0],"CF":["236",[8],8,"",0],"DO":["1",[10],10,"1",0],"CG":["242",[9],9,"",0],"AO":["244",[9],9,"",0],"ZA":["27",[9,10],10,"0",1],"SS":["211",[9,10],10,"0",1],"GE":["995",[9],9,"0",0],"DJ":["253",[8],8,"",0],"JE":["44",[10,11],11,"0",1],"DM":["1",[10],10,"1",0],"RW":["250",[9,10],10,"0",1],"RU":["7",[10,11],11,"8",1],"RO":["40",[9,10],10,"0",1],"ZM":["260",[9,10],10,"0",1],"ZW":["263",[9,10],10,"0",1],"CI":["225",[10],10,"",0],"WS":["685",[7],7,"",0],"AS":["1",[10],10,"1",0],"BL":["590",[9,10],10,"0",1],"PM":["508",[6,7],7,"0",1],"SM":["378",[8],8,"",0],"VC":["1",[10],10,"1",0],"KN":["1",[10],10,"1",0],"LC":["1",[10],10,"1",0],"MF":["590",[9,10],10,"0",1],"SH":["290",[5],5,"",0],"ST":["239",[7],7,"",0],"LK":["94",[9,10],10,"0",1],"SJ":["47",[8],8,"",0],"SK":["421",[9,10],10,"0",1],"SI":["386",[8,9],9,"0",1],"SG":["65",[8],8,"",0],"SY":["963",[9,10],10,"0",1],"SR":["597",[7],7,"",0],"CH":["41",[9,10],10,"0",1],"SL":["232",[8,9],9,"0",1],"SC":["248",[7],7,"",0],"SX":["1",[10],10,"1",0],"MK":["389",[8,9],9,"0",1],"RS":["381",[9,10],10,"0",1],"TJ":["992",[9],9,"",0],"OM":["968",[8],8,"",0],"GM":["220",[7],7,"",0],"GH":["233",[9,10],10,"0",1],"GD":["1",[10],10,"1",0],"GT":["502",[8],8,"",0],"GP":["590",[9,10],10,"0",1],"GU":["1",[10],10,"1",0],"GF":["594",[9,10],10,"0",1],"GY":["592",[7],7,"",0],"GG":["44",[10,11],11,"0",1],"GN":["224",[9],9,"",0],"GQ":["240",[9],9,"",0],"GW":["245",[9],9,"",0],"VU":["678",[7],7,"",0],"FR":["33",[9,10],10,"0",1],"PS":["970",[9,10],10,"0",1],"VE":["58",[10,11],11,"0",1],"FI":["358",[9,10],10,"0",1],"VN":["84",[9,10],10,"0",1],"FJ":["679",[7],7,"",0],"CY":["357",[8],8,"",0],"QA":["974",[8],8,"",0],"KG":["996",[9,10],10,"0",1],"CV":["238",[7],7,"",0],"KZ":["7",[10,11],11,"8",1],"NC":["687",[6],6,"",0],"HR":["385",[9,10],10,"0",1],"KH":["855",[8,9],9,"0",1],"CA":["1",[10],10,"1",0],"CU":["53",[8,9],9,"0",1],"CW":["599",[8],8,"",0],"KR":["82",[10,11],11,"0",1],"KP":["850",[10,11],11,"0",1],"CR":["506",[8],8,"",0],"XK":["383",[8,9],9,"0",1],"CO":["57",[10],10,"0",0],"KI":["686",[8],8,"0",0],"KE":["254",[9,10],10,"0",1],"RE":["262",[9,10],10,"0",1],"LV":["371",[8],8,"",0],"LA":["856",[10,11],11,"0",1],"LB":["961",[8],8,"0",0],"LU":["352",[9],9,"",0],"LY":["218",[9,10],10,"0",1],"LR":["231",[9,10],10,"0",1],"LT":["370",[8,9],9,"0",1],"LI":["423",[9],9,"0",0],"LS":["266",[8],8,"",0],"MQ":["596",[9,10],10,"0",1],"MO":["853",[8],8,"",0],"MW":["265",[9,10],10,"0",1],"MT":["356",[8],8,"",0],"ML":["223",[8],8,"",0],"MY":["60",[9,10],10,"0",1],"YT":["262",[9,10],10,"0",1],"MG":["261",[9,10],10,"0",1],"VA":["39",[10],10,"",0],"EG":["20",[10,11],11,"0",1],"MN":["976",[8],8,"0",0],"MR":["222",[8],8,"",0],"MU":["230",[8],8,"",0],"MZ":["258",[9],9,"",0],"MD":["373",[8,9],9,"0",1],"MC":["377",[9,10],10,"0",1],"MS":["1",[10],10,"1",0],"MM":["95",[8,9],9,"0",1],"FM":["691",[7],7,"",0],"NA":["264",[9,10],10,"0",1],"NR":["674",[7],7,"",0],"NP":["977",[10],10,"0",0],"NG":["234",[10,11],11,"0",1],"NI":["505",[8],8,"",0],"NZ":["64",[9,10],10,"0",1],"NU":["683",[7],7,"",0],"HT":["509",[8],8,"",0],"HN":["504",[8],8,"",0],"NL":["31",[9,10],10,"0",1],"HK":["852",[8],8,"",0],"WF":["681",[6],6,"",0]};
+const countryPhone = iso => PHONE_COUNTRIES[String(iso || 'EG').toUpperCase()] || PHONE_COUNTRIES.EG;
+const digitsAr = v => String(v == null ? '' : v)
+  .replace(/[\u0660-\u0669]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  .replace(/[\u06F0-\u06F9]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+  .replace(/[^\d]/g, '');
+// بيرجّع الرقم بصيغة محلية للدولة أو null لو مش مطابق لطولها
+const mobileFor = (iso, v) => {
+  const key = String(iso || 'EG').toUpperCase();
+  const [dial, lens, expected, pref, usesPref] = countryPhone(key);
+  let d = digitsAr(v);
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith(dial) && d.length > Math.max.apply(null, lens)) d = d.slice(dial.length);
+  if (key === 'EG') {
+    if (d.length === 10 && d.startsWith('1')) d = '0' + d;
+    return /^01[0-9]{9}$/.test(d) ? d : null;
+  }
+  if (usesPref && pref) return d.startsWith(pref) ? (d.length === expected ? d : null) : (d.length === expected - pref.length ? d : null);
+  return d.length === expected ? d : null;
+};
+const mobileError = iso => {
+  const [, , expected] = countryPhone(iso);
+  return 'رقم الموبايل مش مظبوط — الدولة دي محتاجة ' + expected + ' رقم';
+};
+const mobileKey = u => (u && u.dial) ? String(u.dial) + digitsAr(u.mobile) : normMobile(u && u.mobile);
+const mobileMatches = (u, d) => {
+  if (!u || !d) return false;
+  const m = digitsAr(u.mobile);
+  const dial = u.dial ? String(u.dial) : '';
+  const nd = normMobile(d);
+  const keys = new Set([m, normMobile(u.mobile)]);
+  if (dial) { keys.add(dial + m); keys.add(dial + m.replace(/^0+/, '')); }
+  if (keys.has(d) || keys.has(nd)) return true;
+  // المستخدم كتب الرقم الوطني من غير كود الدولة (بصفر أو من غيره)
+  const local = m.replace(/^0+/, '');
+  const typed = String(d).replace(/^0+/, '');
+  if (dial && (typed === local || typed === dial + local)) return true;
+  return false;
+};
 const validGender = v => GENDERS.includes(v);
 const validRole = v => ROLES.includes(v);
 const userTitle = u => {
@@ -224,7 +265,7 @@ const THEMES = ['light','dark','system'];
 const validTheme = v => THEMES.includes(v);
 const CHAT_THEMES = ['dark','light'];
 const validChatTheme = v => CHAT_THEMES.includes(v);
-const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, ...publicIdentity(u), bio: u.bio || '',
+const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, country: String(u.country || 'EG').toUpperCase(), ...publicIdentity(u), bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', hobby: u.hobby || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', nearbyOptIn: !!u.nearbyOptIn, nearbyAt: u.nearbyAt || null, isOwner: isOwner(u), isFounder: isFounder(u),
   hasRecovery: !!u.recoveryHash,
@@ -2405,26 +2446,31 @@ async function api(req, res, url) {
 
   if (p === '/api/register' && method === 'POST') {
     const b = await readBody(req);
-    const name = String(b.name || '').trim(), mobile = egMobileLocal(b.mobile),
+    const country = String(b.country || 'EG').toUpperCase();
+    const dial = String(b.dial || countryPhone(country)[0]).replace(/\D/g, '') || countryPhone(country)[0];
+    const name = String(b.name || '').trim(), mobile = mobileFor(country, b.mobile),
       username = String(b.username || '').trim().toLowerCase(), password = String(b.password || ''),
       gender = String(b.gender || ''), role = String(b.role || '');
+    if (b.mobile !== undefined && b.mobile !== '' && !mobile)
+      return sendJson(res, 400, { error: mobileError(country) });
     if (!name || !mobile || !username || password.length < 6)
       return sendJson(res, 400, { error: 'اكتب الاسم والموبايل واليوزر وكلمة سر ٦ حروف على الأقل' });
     if (!validGender(gender) || !validRole(role))
       return sendJson(res, 400, { error: 'اختار ذكر ولا أنثى، ومهندس ولا مهتم بالزراعة' });
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
-    if (db.users.some(u => normMobile(u.mobile) === normMobile(mobile))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
-    const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', hobby: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
+    if (db.users.some(u => mobileKey(u) === mobileKey({ mobile, dial }))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
+    const user = { id: uid(), name, mobile, country, dial, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', hobby: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
     db.users.push(user); save(); setSession(res, user, req);
     return sendJson(res, 201, { user: pubUser(user) });
   }
   if (p === '/api/login' && method === 'POST') {
     const b = await readBody(req);
     const idf = String(b.identifier || '').trim().toLowerCase().replace(/\s/g, '');
-    const idfMobile = normMobile(idf);
+    const idfDigits = digitsAr(idf);
     const user = db.users.find(u => u.username === idf ||
-      (idfMobile.length >= 8 && normMobile(u.mobile) === idfMobile));
+      (idfDigits.length >= 6 && mobileMatches(u, idfDigits)) ||
+      (idfDigits.length >= 6 && mobileMatches(u, normMobile(idf))));
     if (!user || !verifyPw(String(b.password || ''), user.pw))
       return sendJson(res, 401, { error: 'اليوزر/الموبايل أو كلمة السر غلط' });
     user.lastActive = Date.now(); save(); setSession(res, user, req);
@@ -2450,9 +2496,9 @@ async function api(req, res, url) {
     const b = await readBody(req);
     if (b.name !== undefined) { const v = String(b.name).trim().slice(0, 80); if (!v) return sendJson(res, 400, { error: 'الاسم ما ينفعش يبقى فاضي' }); me.name = v; }
     if (b.mobile !== undefined) {
-      const v = egMobileLocal(b.mobile);
-      if (!v) return sendJson(res, 400, { error: 'اكتب رقم موبايل مصري صحيح ١١ رقم بيبدأ بـ 01' });
-      if (db.users.some(u => u.id !== me.id && normMobile(u.mobile) === normMobile(v))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل لحساب تاني' });
+      const v = mobileFor(me.country || 'EG', b.mobile);
+      if (!v) return sendJson(res, 400, { error: mobileError(me.country || 'EG') });
+      if (db.users.some(u => u.id !== me.id && mobileKey(u) === mobileKey({ mobile: v, dial: me.dial || countryPhone(me.country || 'EG')[0] }))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل لحساب تاني' });
       me.mobile = v;
     }
     if (b.gender !== undefined) {
@@ -2902,6 +2948,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const q = norm(url.searchParams.get('q') || '');
     const limit = Math.min(50, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || 20));
     const offset = Math.max(0, parseInt(url.searchParams.get('offset'), 10) || 0);
+    // v144: ناس من نفس دولتك
+    const wantCountry = url.searchParams.get('sameCountry') === '1';
+    const myCountry = String(me.country || 'EG').toUpperCase();
     const rel = new Map(); // userId -> 'friend' | 'pending_sent' | 'pending_received'
     const myFriendIds = new Set();
     for (const f of db.friends) {
@@ -2920,11 +2969,13 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     };
     const all = db.users
       .filter(u => u.id !== me.id && rel.get(u.id) !== 'friend' && !blockedEitherWay(me, u))
+      .filter(u => !wantCountry || String(u.country || 'EG').toUpperCase() === myCountry)
       .filter(u => !q || [u.name, u.username, u.specialisation, u.governorate, u.bio]
         .some(v => norm(v).includes(q)))
       .map(u => ({
         username: u.username, name: u.name, ...publicIdentity(u), photo: u.photo || '',
         specialisation: u.specialisation || '', governorate: u.governorate || '',
+        country: String(u.country || 'EG').toUpperCase(),
         bio: String(u.bio || '').slice(0, 120),
         status: rel.get(u.id) || 'none', mutual: mutualOf(u.id), isFounder: isFounder(u),
         _sameGov: !!(me.governorate && u.governorate && norm(u.governorate) === norm(me.governorate)),
