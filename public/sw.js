@@ -1,5 +1,5 @@
-// زرعة service worker v120: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
-const CACHE = 'zar3a-v120';
+// زرعة service worker v122: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
+const CACHE = 'zar3a-v122';
 const SHELL = ['/', '/index.html', '/app.js?v=94', '/data.js?v=94', '/manifest.json?v=94', '/icon.svg', '/houka.svg?v=94', '/houka-plain.svg?v=94', '/prayer-times.svg?v=94', '/mushaf.svg?v=94', '/crop-camera.svg?v=94', '/crop-camera-plain.svg?v=94', '/nav-camera.svg?v=94', '/azkar-morning.svg?v=94', '/azkar-evening.svg?v=94', '/friends.svg?v=94', '/friends-plain.svg?v=94', '/deeni.svg?v=94', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));

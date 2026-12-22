@@ -1400,6 +1400,8 @@ function show(view) {
     show.__t = setTimeout(() => { prevView.classList.remove('view-out'); nextView.classList.remove('view-in'); }, 380);
   }
   $('#bottomnav').style.display = ME ? 'grid' : 'none';
+  // v122: المؤشر الذهبي لازم يتقاس بعد ما الشريط يظهر (قبل كده الشريط مخفي وعرضه صفر)
+  if (ME) requestAnimationFrame(() => { try { navGlideCurrent(false); } catch (e) {} });
   $('#head-actions').style.display = ME ? 'flex' : 'none';
   window.scrollTo(0, 0);
 }

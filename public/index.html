@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='120';
+  var V='122';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1768,6 +1768,7 @@ body.mushaf-open{overflow:hidden}
 @keyframes zrViewIn{from{transform:translateX(-100%)}to{transform:none}}
 @keyframes zrViewOut{from{transform:none;opacity:1}to{transform:translateX(26%);opacity:.65}}
 #nav-glide{position:absolute;left:0;top:0;width:0;height:0;border-radius:999px;background:linear-gradient(180deg,#f6cf5f,var(--gold));box-shadow:0 0 0 3px rgba(217,162,40,.22),0 6px 18px rgba(217,162,40,.55);pointer-events:none;z-index:0;opacity:0;transition:left .36s cubic-bezier(.22,.78,.34,1),top .36s cubic-bezier(.22,.78,.34,1),width .36s cubic-bezier(.22,.78,.34,1),height .36s cubic-bezier(.22,.78,.34,1)}
+nav.bottom.has-glide button{position:relative;z-index:1}
 nav.bottom.has-glide button.on .ni{background:none;box-shadow:none;color:#3a2c05}
 nav.bottom.has-glide button.on{color:#f0c44f}
 @media(prefers-reduced-motion:reduce){.view.view-in,.view.view-out{animation:none}#nav-glide{transition:none}}
