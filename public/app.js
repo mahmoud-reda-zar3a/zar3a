@@ -471,6 +471,7 @@ const arabicIndic = num => String(num).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩
 
 // ---------- v62: مشغل قرآن عالمي يكمل وانت بتتنقل ----------
 const quranAudio = new Audio(); quranAudio.preload = 'none';
+let quranUserPaused = false; // v144: نفرّق بين إيقاف المستخدم وإيقاف النظام عشان نكمّل الصوت في الخلفية
 let quranState = { n:0, name:'', playing:false };
 const fmtAudioTime = sec => { sec=Math.max(0,Math.floor(sec||0)); return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); };
 function quranMiniEls(){ return {box:document.getElementById('quran-mini'),title:document.getElementById('qm-title'),sub:document.getElementById('qm-sub'),toggle:document.getElementById('qm-toggle'),seek:document.getElementById('qm-seek'),cur:document.getElementById('qm-cur'),dur:document.getElementById('qm-dur')}; }
@@ -500,7 +501,7 @@ function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
     navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:quranReciter.name,album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=90',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
-    set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
+    set('play',()=>{ quranUserPaused=false; quranAudio.play().catch(()=>{}); }); set('pause',()=>{ quranUserPaused=true; quranAudio.pause(); }); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
     set('nexttrack',()=>{ const nx=quranNextAvailable(quranState.n); if(nx) playQuranSurah(nx); });
     set('seekbackward',d=>{quranAudio.currentTime=Math.max(0,quranAudio.currentTime-(d.seekOffset||10))});
@@ -513,7 +514,7 @@ async function playQuranSurah(n, name) {
   name=name || (typeof SURAHS!=='undefined' ? SURAHS[n-1] : '') || '';
   if(quranState.n===n && quranAudio.src){ if(quranAudio.paused) await quranAudio.play().catch(()=>toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت')); else quranAudio.pause(); renderQuranMini(); return; }
   if(!quranSurahAvailable(n)){ toast('سورة '+name+' مش متاحة بصوت '+quranReciter.name+'، اختار قارئ أو سورة تانية'); return; }
-  quranState={n,name,playing:true};
+  quranState={n,name,playing:true}; quranUserPaused=false;
   let offlineHit=null;
   try{ offlineHit=await getOfflineAudioBlob(n); }catch(e){}
   if(quranObjectUrl){ try{URL.revokeObjectURL(quranObjectUrl)}catch(e){} quranObjectUrl=null; }
@@ -523,9 +524,20 @@ async function playQuranSurah(n, name) {
   try{ await quranAudio.play(); }catch(e){ renderQuranMini('دوس تشغيل عشان يبدأ'); toast(offlineHit?'مش قادر أشغّل السورة المحفوظة دلوقتي، جرّب تاني':'السورة دي مش متنزلة على الجهاز، فمحتاجة نت — أو نزّلها من خانة القرآن عشان تشتغل من غير نت'); }
   renderQuranMini();
 }
-function stopQuran(){ try{ if(mushafReciteHook) mushafReciteHook('clear'); }catch(e){} quranAudio.pause(); try{quranAudio.currentTime=0}catch(e){} quranAudio.removeAttribute('src'); quranAudio.load(); if(quranObjectUrl){try{URL.revokeObjectURL(quranObjectUrl)}catch(e){} quranObjectUrl=null;} quranState={n:0,name:'',playing:false}; renderQuranMini(); }
+function stopQuran(){ quranUserPaused=true; try{ if(mushafReciteHook) mushafReciteHook('clear'); }catch(e){} quranAudio.pause(); try{quranAudio.currentTime=0}catch(e){} quranAudio.removeAttribute('src'); quranAudio.load(); if(quranObjectUrl){try{URL.revokeObjectURL(quranObjectUrl)}catch(e){} quranObjectUrl=null;} quranState={n:0,name:'',playing:false}; renderQuranMini(); }
 quranAudio.addEventListener('play',()=>renderQuranMini());
-quranAudio.addEventListener('pause',()=>renderQuranMini());
+quranAudio.addEventListener('pause',()=>{
+  renderQuranMini();
+  // v144: لو النظام (قفل الشاشة/الخلفية) هو اللي وقف الصوت، نجرّب نكمّله لوحده
+  if(!quranUserPaused && document.hidden && quranState.n) setTimeout(()=>{
+    if(quranUserPaused || !quranState.n || !quranAudio.paused || !document.hidden) return;
+    quranAudio.play().catch(()=>{});
+  }, 900);
+});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) return;
+  if(quranState.n && quranState.playing && quranAudio.paused && !quranUserPaused) quranAudio.play().catch(()=>{});
+});
 quranAudio.addEventListener('timeupdate',()=>renderQuranMini());
 let mushafReciteHook=null; // v113: بيتظبط من شاشة المصحف، وبيحرّك الهايلايت مع الصوت
 quranAudio.addEventListener('timeupdate',()=>{ if(mushafReciteHook){ try{mushafReciteHook()}catch(e){} } });
@@ -1478,7 +1490,10 @@ async function openUserProfile(username) {
     : u.status === 'self' ? 'ده حسابك' : 'مش في أصدقائك لسه';
   const info = [
     ['اللقب', userTitle(u)], ['النوع', genderLabel], ['الصفة', roleLabel(u) || 'غير محددة'],
-    ['التخصص', u.specialisation || 'غير مكتوب'], ['المحافظة', u.governorate || 'غير مكتوبة'],
+    ['التخصص', u.specialisation || 'غير مكتوب'],
+    ...(String(u.country || 'EG').toUpperCase() === 'EG'
+      ? [['المحافظة', u.governorate || 'غير مكتوبة']]
+      : [['الدولة', countryOf(u.country)[1]]]),
     ['حالة الصداقة', statusText],
     ...(u.joined ? [['عضو في زرعة من', fmtD(u.joined)]] : []),
     ...(u.status === 'friend' && u.since ? [['أصدقاء من', fmtD(u.since)]] : []),
@@ -1583,8 +1598,162 @@ const profileLink = (u, inner) =>
 
 $('#back').onclick = () => { if (!handleZar3aBack()) show('home'); };
 
+// ---------- v144: اختيار الدولة وطول رقم الموبايل ----------
+const COUNTRIES = [["IS","آيسلندا","354",[7],7,"6111234","",0],["ET","إثيوبيا","251",[9,10],10,"0911234567","0",1],["AZ","أذربيجان","994",[9,10],10,"0401234567","0",1],["AM","أرمينيا","374",[8,9],9,"077123456","0",1],["AW","أروبا","297",[7],7,"5601234","",0],["ER","إريتريا","291",[7,8],8,"07123456","0",1],["ES","إسبانيا","34",[9],9,"612345678","",0],["AU","أستراليا","61",[9,10],10,"0412345678","0",1],["EE","إستونيا","372",[8],8,"51234567","",0],["IL","إسرائيل","972",[9,10],10,"0502345678","0",1],["SZ","إسواتيني","268",[8],8,"76123456","",0],["AF","أفغانستان","93",[9,10],10,"0701234567","0",1],["IO","إقليم المحيط الهندي البريطاني","246",[7],7,"3801234","",0],["AR","الأرجنتين","54",[12,13],13,"0111523456789","0",1],["JO","الأردن","962",[9,10],10,"0790123456","0",1],["EC","الإكوادور","593",[9,10],10,"0991234567","0",1],["AE","الإمارات","971",[9,10],10,"0501234567","0",1],["UY","الأوروغواي","598",[8,9],9,"094231234","0",1],["AL","ألبانيا","355",[9,10],10,"0672123456","0",1],["BH","البحرين","973",[8],8,"36001234","",0],["BR","البرازيل","55",[11],11,"11961234567","0",0],["PT","البرتغال","351",[9],9,"912345678","",0],["BS","البهاما","1",[10],10,"2423591234","1",0],["BA","البوسنة والهرسك","387",[8,9],9,"061123456","0",1],["CZ","التشيك","420",[9],9,"601123456","",0],["ME","الجبل الاسود","382",[8,9],9,"060123456","0",1],["DZ","الجزائر","213",[9,10],10,"0551234567","0",1],["BQ","الجزر الكاريبية الهولندية","599",[7],7,"3181234","",0],["DK","الدنمارك","45",[8],8,"34412345","",0],["SA","السعودية","966",[9,10],10,"0512345678","0",1],["SV","السلفادور","503",[8],8,"70123456","",0],["SN","السنغال","221",[9],9,"701234567","",0],["SD","السودان","249",[9,10],10,"0911231234","0",1],["SE","السويد","46",[9,10],10,"0701234567","0",1],["EH","الصحراء الغربية","212",[9,10],10,"0650123456","0",1],["SO","الصومال","252",[8],8,"71123456","0",0],["CN","الصين","86",[11],11,"13123456789","0",0],["IQ","العراق","964",[10,11],11,"07912345678","0",1],["GA","الغابون","241",[8],8,"06031234","",0],["PH","الفلبين","63",[10,11],11,"09051234567","0",1],["CM","الكاميرون","237",[9],9,"671234567","",0],["CD","الكونغو","243",[9,10],10,"0991234567","0",1],["KW","الكويت","965",[8],8,"50012345","",0],["MV","المالديف","960",[7],7,"7712345","",0],["DE","ألمانيا","49",[11,12],12,"015123456789","0",1],["HU","المجر","36",[9,11],11,"06201234567","06",1],["MX","المسكيك","52",[10],10,"2221234567","",0],["MA","المغرب","212",[9,10],10,"0650123456","0",1],["GB","المملكة المتحدة","44",[10,11],11,"07400123456","0",1],["NO","النرويج","47",[8],8,"40612345","",0],["AT","النمسا","43",[9,10],10,"0664123456","0",1],["NE","النيجر","227",[8],8,"93123456","",0],["IN","الهند","91",[10,11],11,"08123456789","0",1],["US","الولايات المتحدة","1",[10],10,"2015550123","1",0],["JP","اليابان","81",[10,11],11,"09012345678","0",1],["YE","اليمن","967",[9,10],10,"0712345678","0",1],["GR","اليونان","30",[10],10,"6912345678","",0],["AG","أنتيغوا وباربودا","1",[10],10,"2684641234","1",0],["AD","أندورا","376",[6],6,"312345","",0],["ID","إندونيسيا","62",[9,10],10,"0812345678","0",1],["AI","أنغويلا","1",[10],10,"2642351234","1",0],["UZ","أوزباكستان","998",[9],9,"912345678","",0],["UG","أوغندا","256",[9,10],10,"0712345678","0",1],["UA","أوكرانيا","380",[9,10],10,"0501234567","0",1],["IR","إيران","98",[10,11],11,"09123456789","0",1],["IE","أيرلندا","353",[9,10],10,"0850123456","0",1],["IT","إيطاليا","39",[10],10,"3123456789","",0],["PG","بابوا غينيا الجديدة","675",[8],8,"70123456","",0],["PY","باراغواي","595",[9,10],10,"0961456789","0",1],["BB","باربادوس","1",[10],10,"2462501234","1",0],["PK","باكستان","92",[10,11],11,"03012345678","0",1],["PW","بالاو","680",[7],7,"6201234","",0],["BM","برمودا","1",[10],10,"4413701234","1",0],["BN","بروناي","673",[7],7,"7123456","",0],["BE","بلجيكا","32",[9,10],10,"0450001234","0",1],["BG","بلغاريا","359",[8,9],9,"043012345","0",1],["BZ","بليز","501",[7],7,"6221234","",0],["BD","بنغلاديش","880",[10,11],11,"01812345678","0",1],["PA","بنما","507",[8],8,"61234567","",0],["BJ","بنين","229",[10],10,"0195123456","",0],["BT","بوتان","975",[8],8,"17123456","",0],["BW","بوتسوانا","267",[8],8,"71123456","",0],["BF","بوركينا فاسو","226",[8],8,"70123456","",0],["BI","بوروندي","257",[8],8,"79561234","",0],["PL","بولندا","48",[9],9,"512345678","",0],["BO","بوليفيا","591",[8],8,"71234567","0",0],["PF","بولينزيا الفرنسية","689",[8],8,"87123456","",0],["PR","بويرتوريكو","1",[10],10,"7872345678","1",0],["PE","بيرو","51",[9],9,"912345678","0",0],["BY","بيلاروسيا","375",[10,11],11,"80294911911","8",1],["TH","تايلند","66",[9,10],10,"0812345678","0",1],["TW","تايوان","886",[9,10],10,"0912345678","0",1],["TM","تركمانستان","993",[8,9],9,"866123456","8",1],["TR","تركيا","90",[10,11],11,"05012345678","0",1],["TT","ترينيداد وتوباغو","1",[10],10,"8682911234","1",0],["TD","تشاد","235",[8],8,"63012345","",0],["CL","تشيلي","56",[9],9,"221234567","",0],["TZ","تنزانيا","255",[9,10],10,"0621234567","0",1],["TG","توغو","228",[8],8,"90112345","",0],["TV","توفالو","688",[6],6,"901234","",0],["TK","توكيلاو","690",[4],4,"7290","",0],["TN","تونس","216",[8],8,"20123456","",0],["TO","تونغا","676",[7],7,"7715123","",0],["TL","تيمور الشرقية","670",[8],8,"77212345","",0],["JM","جامايكا","1",[10],10,"8762101234","1",0],["GI","جبل طارق","350",[8],8,"57123456","",0],["GL","جرينلاند","299",[6],6,"221234","",0],["VG","جزر العذراء","1",[10],10,"2843001234","1",0],["VI","جزر العذراء الامريكية","1",[10],10,"3406421234","1",0],["KM","جزر القمر","269",[7],7,"3212345","",0],["AX","جزر أولاند","358",[9,10],10,"0412345678","0",1],["TC","جزر توركس وكايكوس","1",[10],10,"6492311234","1",0],["SB","جزر سليمان","677",[7],7,"7421234","",0],["FO","جزر فارو","298",[6],6,"211234","",0],["FK","جزر فوكلاند","500",[5],5,"51234","",0],["KY","جزر كايمان","1",[10],10,"3453231234","1",0],["CK","جزر كوك","682",[5],5,"71234","",0],["CC","جزر كوكوس","61",[9,10],10,"0412345678","0",1],["MH","جزر مارشال","692",[7],7,"2351234","1",0],["MP","جزر ماريانا الشمالية","1",[10],10,"6702345678","1",0],["CX","جزيرة كريسماس","61",[9,10],10,"0412345678","0",1],["IM","جزيرة مان","44",[10,11],11,"07924123456","0",1],["NF","جزيرة نورفولك","672",[6],6,"381234","",0],["CF","جمهورية أفريقيا الوسطى","236",[8],8,"70012345","",0],["DO","جمهورية الدومينيكان","1",[10],10,"8092345678","1",0],["CG","جمهورية الكونغو","242",[9],9,"061234567","",0],["AO","جمهورية أنغولا","244",[9],9,"923123456","",0],["ZA","جنوب أفريقيا","27",[9,10],10,"0711234567","0",1],["SS","جنوب السودان","211",[9,10],10,"0977123456","0",1],["GE","جورجيا","995",[9],9,"555123456","0",0],["DJ","جيبوتي","253",[8],8,"77831001","",0],["JE","جيرزي","44",[10,11],11,"07797712345","0",1],["DM","دومينيكا","1",[10],10,"7672251234","1",0],["RW","رواندا","250",[9,10],10,"0720123456","0",1],["RU","روسيا","7",[10,11],11,"89123456789","8",1],["RO","رومانيا","40",[9,10],10,"0712034567","0",1],["ZM","زامبيا","260",[9,10],10,"0955123456","0",1],["ZW","زيمبابوي","263",[9,10],10,"0712345678","0",1],["CI","ساحل العاج","225",[10],10,"0123456789","",0],["WS","ساموا","685",[7],7,"7212345","",0],["AS","ساموا الأمريكية","1",[10],10,"6847331234","1",0],["BL","سان بارتليمي","590",[9,10],10,"0690001234","0",1],["PM","سان بيير وميكلون","508",[6,7],7,"0551234","0",1],["SM","سان مارينو","378",[8],8,"66661212","",0],["VC","سانت فينسنت والغرينادين","1",[10],10,"7844301234","1",0],["KN","سانت كيتس ونيفيس","1",[10],10,"8697652917","1",0],["LC","سانت لوسيا","1",[10],10,"7582845678","1",0],["MF","سانت مارتن","590",[9,10],10,"0690001234","0",1],["SH","سانت هيلينا وأسينشين وتريستان دا كونا","290",[5],5,"51234","",0],["ST","ساو تومي وبرينسيب","239",[7],7,"9812345","",0],["LK","سريلانكا","94",[9,10],10,"0712345678","0",1],["SJ","سفالبارد ويان ماين","47",[8],8,"41234567","",0],["SK","سلوفاكيا","421",[9,10],10,"0912123456","0",1],["SI","سلوفينيا","386",[8,9],9,"031234567","0",1],["SG","سنغافورة","65",[8],8,"81234567","",0],["SY","سوريا","963",[9,10],10,"0944567890","0",1],["SR","سورينام","597",[7],7,"7412345","",0],["CH","سويسرا","41",[9,10],10,"0781234567","0",1],["SL","سيراليون","232",[8,9],9,"025123456","0",1],["SC","سيشل","248",[7],7,"2510123","",0],["SX","سينت مارتن","1",[10],10,"7215205678","1",0],["MK","شمال مقدونيا","389",[8,9],9,"072345678","0",1],["RS","صيربيا","381",[9,10],10,"0601234567","0",1],["TJ","طاجيكستان","992",[9],9,"917123456","",0],["OM","عمان","968",[8],8,"92123456","",0],["GM","غامبيا","220",[7],7,"3012345","",0],["GH","غانا","233",[9,10],10,"0231234567","0",1],["GD","غرينادا","1",[10],10,"4734031234","1",0],["GT","غواتيمالا","502",[8],8,"51234567","",0],["GP","غوادلوب","590",[9,10],10,"0690001234","0",1],["GU","غوام","1",[10],10,"6713001234","1",0],["GF","غويانا","594",[9,10],10,"0694201234","0",1],["GY","غيانا","592",[7],7,"6091234","",0],["GG","غيرنزي","44",[10,11],11,"07781123456","0",1],["GN","غينيا","224",[9],9,"601123456","",0],["GQ","غينيا الاستوائية","240",[9],9,"222123456","",0],["GW","غينيا بيساو","245",[9],9,"955012345","",0],["VU","فانواتو","678",[7],7,"5912345","",0],["FR","فرنسا","33",[9,10],10,"0612345678","0",1],["PS","فلسطين","970",[9,10],10,"0599123456","0",1],["VE","فنزويلا","58",[10,11],11,"04121234567","0",1],["FI","فنلندا","358",[9,10],10,"0412345678","0",1],["VN","فيتنام","84",[9,10],10,"0912345678","0",1],["FJ","فيجي","679",[7],7,"7012345","",0],["CY","قبرص","357",[8],8,"96123456","",0],["QA","قطر","974",[8],8,"33123456","",0],["KG","قيرغيزستان","996",[9,10],10,"0700123456","0",1],["CV","كابو فيردي","238",[7],7,"9911234","",0],["KZ","كازاخستان","7",[10,11],11,"87710009998","8",1],["NC","كاليدونيا الجديدة","687",[6],6,"751234","",0],["HR","كرواتيا","385",[9,10],10,"0921234567","0",1],["KH","كمبوديا","855",[8,9],9,"091234567","0",1],["CA","كندا","1",[10],10,"5062345678","1",0],["CU","كوبا","53",[8,9],9,"051234567","0",1],["CW","كوراساو","599",[8],8,"95181234","",0],["KR","كوريا الجنوبية","82",[10,11],11,"01020000000","0",1],["KP","كوريا الشمالية","850",[10,11],11,"01921234567","0",1],["CR","كوستاريكا","506",[8],8,"83123456","",0],["XK","كوسوفو","383",[8,9],9,"043201234","0",1],["CO","كولومبيا","57",[10],10,"3211234567","0",0],["KI","كيريباتي","686",[8],8,"72001234","0",0],["KE","كينيا","254",[9,10],10,"0712123456","0",1],["RE","لا ريونيون","262",[9,10],10,"0692123456","0",1],["LV","لاتفيا","371",[8],8,"21234567","",0],["LA","لاوس","856",[10,11],11,"02023123456","0",1],["LB","لبنان","961",[8],8,"71123456","0",0],["LU","لوكسمبورغ","352",[9],9,"628123456","",0],["LY","ليبيا","218",[9,10],10,"0912345678","0",1],["LR","ليبيريا","231",[9,10],10,"0770123456","0",1],["LT","ليتوانيا","370",[8,9],9,"061234567","0",1],["LI","ليختنشتاين","423",[9],9,"660234567","0",0],["LS","ليسوتو","266",[8],8,"50123456","",0],["MQ","مارتينيك","596",[9,10],10,"0696201234","0",1],["MO","ماكاو","853",[8],8,"66123456","",0],["MW","مالاوي","265",[9,10],10,"0991234567","0",1],["MT","مالطا","356",[8],8,"96961234","",0],["ML","مالي","223",[8],8,"65012345","",0],["MY","ماليزيا","60",[9,10],10,"0123456789","0",1],["YT","مايوت","262",[9,10],10,"0639012345","0",1],["MG","مدغشقر","261",[9,10],10,"0321234567","0",1],["VA","مدينة الفاتيكان","39",[10],10,"3123456789","",0],["EG","مصر","20",[10,11],11,"01001234567","0",1],["MN","منغوليا","976",[8],8,"88123456","0",0],["MR","موريتانيا","222",[8],8,"22123456","",0],["MU","موريشيوس","230",[8],8,"52512345","",0],["MZ","موزمبيق","258",[9],9,"821234567","",0],["MD","مولدوڤا","373",[8,9],9,"062112345","0",1],["MC","موناكو","377",[9,10],10,"0612345678","0",1],["MS","مونتسرات","1",[10],10,"6644923456","1",0],["MM","ميانمار","95",[8,9],9,"092123456","0",1],["FM","ميكرونيسيا","691",[7],7,"3501234","",0],["NA","ناميبيا","264",[9,10],10,"0811234567","0",1],["NR","ناورو","674",[7],7,"5551234","",0],["NP","نيبال","977",[10],10,"9841234567","0",0],["NG","نيجيريا","234",[10,11],11,"08021234567","0",1],["NI","نيكاراغوا","505",[8],8,"81234567","",0],["NZ","نيوزيلندا","64",[9,10],10,"0211234567","0",1],["NU","نييوي","683",[7],7,"8884012","",0],["HT","هايتي","509",[8],8,"34101234","",0],["HN","هندوراس","504",[8],8,"91234567","",0],["NL","هولندا","31",[9,10],10,"0612345678","0",1],["HK","هونغ كونغ","852",[8],8,"51234567","",0],["WF","واليس وفوتونا","681",[6],6,"821234","",0]];
+const COUNTRY_BY_ISO = {}; COUNTRIES.forEach(c => { COUNTRY_BY_ISO[c[0]] = c; });
+const COUNTRY_DEFAULT = 'EG';
+function countryOf(iso) { return COUNTRY_BY_ISO[String(iso || COUNTRY_DEFAULT).toUpperCase()] || COUNTRY_BY_ISO[COUNTRY_DEFAULT]; }
+// v144: المحافظة للمصريين بس — أي دولة تانية شغالة بالدولة
+function isEgyptian() { return !ME || !ME.country || String(ME.country).toUpperCase() === 'EG'; }
+function myCountryName() { return countryOf(ME && ME.country)[1]; }
+function countryMaxLen(iso) { const c = countryOf(iso); return Math.max.apply(null, c[3]); }
+function digitsOnly(v) {
+  return String(v == null ? '' : v)
+    .replace(/[\u0660-\u0669]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[\u06F0-\u06F9]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[^\d]/g, '');
+}
+function normalizeMobile(iso, raw) {
+  const c = countryOf(iso);
+  let s = digitsOnly(raw);
+  if (s.startsWith('00')) s = s.slice(2);
+  if (s.startsWith(c[2]) && s.length > Math.max.apply(null, c[3])) s = s.slice(c[2].length);
+  if (c[0] === 'EG') {
+    if (s.length === 10 && s.startsWith('1')) s = '0' + s;
+    return /^01[0-9]{9}$/.test(s) ? s : null;
+  }
+  const pref = c[6] || '';
+  if (c[7] && pref) return s.startsWith(pref) ? (s.length === c[4] ? s : null) : (s.length === c[4] - pref.length ? s : null);
+  return s.length === c[4] ? s : null;
+}
+function mobileErrorMsg(iso) {
+  const c = countryOf(iso);
+  return 'رقم الموبايل مش مظبوط — ' + c[1] + ' محتاجة ' + c[4] + ' رقم';
+}
+function paintMobileHint() {
+  const sel = document.getElementById('r-country');
+  const inp = document.getElementById('r-mobile');
+  const hint = document.getElementById('r-mobile-hint');
+  if (!inp || !hint) return;
+  const c = countryOf(sel ? sel.value : COUNTRY_DEFAULT);
+  const digits = digitsOnly(inp.value);
+  const ok = !!normalizeMobile(c[0], digits);
+  hint.className = 'phone-hint' + (digits.length === 0 ? '' : ok ? ' ok' : ' bad');
+  if (!digits.length) { hint.textContent = 'المطلوب ' + c[4] + ' رقم — ' + c[1] + ' — مثال: ' + c[5]; return; }
+  if (ok) { hint.textContent = 'تمام ✓ ' + digits.length + ' رقم'; return; }
+  const need = c[4] - digits.length;
+  hint.textContent = need > 0 ? ('ناقص ' + need + ' رقم — ' + c[1] + ' محتاجة ' + c[4] + ' رقم')
+    : ('الرقم أطول من اللازم — ' + c[1] + ' محتاجة ' + c[4] + ' رقم');
+}
+function applyCountryToPhone() {
+  const sel = document.getElementById('r-country');
+  const iso = sel ? sel.value : COUNTRY_DEFAULT;
+  const c = countryOf(iso);
+  const dial = document.getElementById('r-dial');
+  if (dial) dial.textContent = '+' + c[2];
+  const inp = document.getElementById('r-mobile');
+  if (inp) {
+    inp.placeholder = c[5] || '';
+    inp.maxLength = countryMaxLen(iso);
+    inp.dir = 'ltr';
+    inp.style.textAlign = 'left';
+  }
+  paintMobileHint();
+}
+function setupCountryPicker() {
+  const sel = document.getElementById('r-country');
+  if (!sel) return;
+  if (!sel.options.length) {
+    sel.innerHTML = COUNTRIES.map(c => '<option value="' + c[0] + '">' + c[1] + ' \u2066(+' + c[2] + ')\u2069</option>').join('');
+  }
+  let saved = COUNTRY_DEFAULT;
+  try { saved = localStorage.getItem('zar3a_country') || COUNTRY_DEFAULT; } catch (e) {}
+  sel.value = COUNTRY_BY_ISO[saved] ? saved : COUNTRY_DEFAULT;
+  sel.onchange = () => {
+    try { localStorage.setItem('zar3a_country', sel.value); } catch (e) {}
+    const inp = document.getElementById('r-mobile');
+    if (inp) { const d = digitsOnly(inp.value).slice(0, countryMaxLen(sel.value)); if (inp.value !== d) inp.value = d; }
+    applyCountryToPhone();
+  };
+  const inp = document.getElementById('r-mobile');
+  if (inp) {
+    inp.oninput = () => {
+      const d = digitsOnly(inp.value).slice(0, countryMaxLen(sel.value));
+      if (inp.value !== d) inp.value = d;
+      paintMobileHint();
+    };
+    inp.onblur = paintMobileHint;
+  }
+  applyCountryToPhone();
+}
+// ---------- v144: إذن الإشعارات — مرة واحدة ويفضل مفعّل على طول ----------
+const NOTIF_ASKED_KEY = 'zr3a_notif_asked';
+const NOTIF_GRANTED_KEY = 'zr3a_notif_granted';
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function notifGrantedCached() { return lsGet(NOTIF_GRANTED_KEY) === '1'; }
+function notifAsked() { return lsGet(NOTIF_ASKED_KEY) === '1'; }
+function notifGrantedNow() {
+  if (IN_APP) return notifGrantedCached();
+  try { return ('Notification' in window) && Notification.permission === 'granted'; } catch (e) { return notifGrantedCached(); }
+}
+function markNotifAsked() { lsSet(NOTIF_ASKED_KEY, '1'); }
+function markNotifGranted() { lsSet(NOTIF_GRANTED_KEY, '1'); lsSet(NOTIF_ASKED_KEY, '1'); }
+async function askNotifPermission() {
+  if (IN_APP) {
+    const bridge = window.Zar3aNative;
+    if (bridge && typeof bridge.requestNotificationPermission === 'function') {
+      const id = 'perm_' + Date.now();
+      const prev = window.__zar3aNotificationPermissionResult;
+      const granted = await new Promise(resolve => {
+        let done = false;
+        window.__zar3aNotificationPermissionResult = (cb, ok) => {
+          try { if (prev) prev(cb, ok); } catch (e) {}
+          if (cb === id && !done) { done = true; resolve(!!ok); }
+        };
+        try { bridge.requestNotificationPermission(id); } catch (e) { done = true; resolve(false); }
+        setTimeout(() => { if (!done) { done = true; resolve(notifGrantedCached()); } }, 25000);
+      });
+      markNotifAsked();
+      if (granted) markNotifGranted();
+      return granted;
+    }
+    markNotifAsked();
+    return false;
+  }
+  try {
+    if (!('Notification' in window)) { markNotifAsked(); return false; }
+    if (Notification.permission === 'granted') { markNotifGranted(); return true; }
+    if (Notification.permission === 'denied') { markNotifAsked(); return false; }
+    const perm = await Notification.requestPermission();
+    markNotifAsked();
+    if (perm === 'granted') { markNotifGranted(); return true; }
+    return false;
+  } catch (e) { markNotifAsked(); return false; }
+}
+function renderNotifPermCard() {
+  const card = document.getElementById('nt-perm');
+  if (!card) return;
+  const granted = notifGrantedNow();
+  card.classList.toggle('granted', granted);
+  const t = document.getElementById('nt-perm-title');
+  const s = document.getElementById('nt-perm-sub');
+  const b = document.getElementById('nt-perm-btn');
+  if (granted) {
+    if (t) t.textContent = 'الإشعارات مفعّلة ✓';
+    if (s) s.textContent = 'سماح واحد بس — هتفضل مفعّلة على طول ومش هنسألك تاني.';
+    if (b) b.style.display = 'none';
+  } else {
+    if (t) t.textContent = 'اسمح بالإشعارات';
+    if (s) s.textContent = 'مرة واحدة بس وتفضل مفعّلة على طول — الإشعارات هتوصلك حتى والتطبيق مقفول.';
+    if (b) { b.style.display = ''; b.disabled = false; b.textContent = 'اسمح'; }
+  }
+}
+
 // ---------- auth ----------
 let authMode = 'register';
+setupCountryPicker();
+document.addEventListener('DOMContentLoaded', setupCountryPicker);
 $('#auth-toggle').onclick = () => {
   authMode = authMode === 'register' ? 'login' : 'register';
   $('#reg-fields').style.display = authMode === 'register' ? '' : 'none';
@@ -1596,9 +1765,17 @@ $('#auth-toggle').onclick = () => {
 $('#auth-go').onclick = async () => {
   const err = $('#auth-err'); err.style.display = 'none';
   try {
-    const body = authMode === 'register'
-      ? { name: $('#r-name').value, mobile: $('#r-mobile').value, username: $('#r-username').value, gender: $('#r-gender').value, role: $('#r-role').value, password: $('#auth-pw').value }
-      : { identifier: $('#l-id').value, password: $('#auth-pw').value };
+    let body;
+    if (authMode === 'register') {
+      const sel = document.getElementById('r-country');
+      const iso = sel ? sel.value : COUNTRY_DEFAULT;
+      const mobile = normalizeMobile(iso, $('#r-mobile').value);
+      if (!mobile) throw new Error(mobileErrorMsg(iso));
+      body = { name: $('#r-name').value, mobile, country: iso, dial: countryOf(iso)[2],
+        username: $('#r-username').value, gender: $('#r-gender').value, role: $('#r-role').value, password: $('#auth-pw').value };
+    } else {
+      body = { identifier: $('#l-id').value, password: $('#auth-pw').value };
+    }
     const d = await api('/api/' + authMode, { method: 'POST', body });
     ME = d.user; enterApp(); applyPendingOnboarding();
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
@@ -1779,6 +1956,7 @@ function govPickerHTML(current) {
 let __govAsking = false;
 async function askGovernorate(force) {
   if (!ME || __govAsking) return false;
+  if (!isEgyptian()) return false; // v144: المحافظة للمصريين بس
   if (!force) {
     if (ME.governorate) return false;
     try { if (localStorage.getItem('zr3a_gov_asked') === '1') return false; } catch (e) {}
@@ -6442,9 +6620,24 @@ SECTIONS.friends = async function (opts) {
     document.querySelectorAll('[data-sugg-acc]').forEach(b => b.onclick = () => respond(true)(b));
     document.querySelectorAll('[data-sugg-rej]').forEach(b => b.onclick = () => respond(false)(b));
   };
-  // v126: ناس من نفس محافظتك
+  // v126: ناس من نفس محافظتك — وv144: ناس من نفس دولتك لغير المصريين
   const loadGovPeople = async () => {
     const box = $('#fr-gov'); if (!box) return;
+    if (!isEgyptian()) {
+      const cname = myCountryName();
+      box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس دولتك — ${esc(cname)}</h2><p class="muted">بنجيب…</p></div>`;
+      try {
+        const d = await api('/api/friends/suggestions?sameCountry=1&limit=50');
+        const items = (d.suggestions || []);
+        box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس دولتك — ${esc(cname)}${items.length ? ' (' + items.length + ')' : ''}</h2>
+          <p class="muted">كل مستخدمي زرعة اللي من ${esc(cname)} — ابعت طلب صداقة لأي حد.</p>
+          ${items.length ? items.map(suggCard).join('') : '<p class="muted" style="margin-top:10px">مفيش حد من دولتك لسه على زرعة</p>'}</div>`;
+        bindSugg(); bindProfileLinks(box);
+      } catch (e) {
+        box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس دولتك</h2><p class="muted">${esc(e.message || 'مش قادر أجيب القايمة دلوقتي')}</p></div>`;
+      }
+      return;
+    }
     if (!ME || !ME.governorate) {
       box.innerHTML = `<div class="card"><h2>${pinIcon('head-pin')} ناس من نفس محافظتك</h2>
         <p class="muted">حدّد محافظتك الأول، وبعدها هنوريك كل الناس اللي من نفس المحافظة.</p>
@@ -6478,7 +6671,7 @@ SECTIONS.friends = async function (opts) {
       if (reset || !$('#fr-sugg-items')) {
         box.innerHTML = `<div class="card"><h2>✨ اقتراحات أصدقاء${d.total ? ' (' + d.total + ')' : ''}</h2>
           <p class="muted">كل مستخدمي زرعة — ابعت طلب صداقة لأي حد يعجبك.</p>
-          <div class="flex"><input id="fr-sugg-q" placeholder="ابحث بالاسم أو اليوزر أو المحافظة أو التخصص" style="flex:2" value="${esc(suggQ)}">
+          <div class="flex"><input id="fr-sugg-q" placeholder="${isEgyptian() ? 'ابحث بالاسم أو اليوزر أو المحافظة أو التخصص' : 'ابحث بالاسم أو اليوزر أو الدولة أو التخصص'}" style="flex:2" value="${esc(suggQ)}">
           <button class="btn small" id="fr-sugg-go">ابحث</button></div>
           <div id="fr-sugg-items">${items || '<p class="muted" style="margin-top:10px">' +
             (suggQ ? 'مفيش حد بالبحث ده.' : 'مفيش مستخدمين تانيين لسه، ادعي زمايلك يحملوا زرعة 🌱') + '</p>'}</div>
@@ -7431,7 +7624,7 @@ SECTIONS.messages = async function () {
 SECTIONS.notifications = async function () {
   section(`<div class="notifications-shell" aria-labelledby="notifications-title">
     <div class="notifications-topbar"><button type="button" class="notifications-home" id="nt-home"><span>رجوع للرئيسية</span><span aria-hidden="true">←</span></button></div>
-    <div class="notif-push-top" id="nt-push-top" hidden><button type="button" class="notif-push-btn" id="nt-push">🔔 فعّل إشعارات الشاشة</button><span class="notif-push-status" id="nt-push-status"></span></div>
+    <div class="notif-perm-card" id="nt-perm"><span class="np-ic">🔔</span><div><b id="nt-perm-title">اسمح بالإشعارات</b><span class="np-sub" id="nt-perm-sub">مرة واحدة بس وتفضل مفعّلة على طول.</span></div><button type="button" class="btn small" id="nt-perm-btn">اسمح</button></div>
     <div class="notifications-head"><h2 id="notifications-title">الإشعارات</h2><span class="notifications-new-badge" id="nt-new-badge">بنجيب الجديد…</span><span class="notifications-head-actions"><button type="button" class="notifications-mark-all" id="nt-all" disabled>تحديد الكل كمقروء</button><button type="button" class="notifications-delete-all" id="nt-delete-all" disabled>🗑 مسح الكل</button></span></div>
     <p class="notifications-intro">الصلاة والأذكار والطقس والزراعة والوظائف والأصدقاء وتذكيراتك — وفعّل «إشعارات الشاشة» من الزرار اللي فوق عشان توصلك من فوق حتى والتطبيق مقفول.</p>
     <div class="notifications-list" id="nt-list"><div class="notif-empty">بنجيب إشعاراتك…</div></div></div>
@@ -7442,28 +7635,22 @@ SECTIONS.notifications = async function () {
     <div class="err" id="rm-err"></div><div id="rm-list"></div></div>
     <div class="card" id="np-box"></div>`);
   document.body.classList.add('notifications-open');
-  // v137: زرار تفعيل إشعارات الشاشة بقى أول حاجة فوق في شاشة الإشعارات، صغير، وبيختفي لما تكون مفعّلة
-  const ntPushWrap = $('#nt-push-top'), ntPushBtn = $('#nt-push'), ntPushStatus = $('#nt-push-status');
-  if (ntPushWrap && ntPushBtn) {
-    const ntPushHide = () => { ntPushWrap.hidden = true; };
-    if (IN_APP) ntPushHide();
-    else pushState().then(st => {
-      if (!ntPushWrap.isConnected) return;
-      if (!st.supported) return ntPushHide();
-      if (st.subscribed && st.permission === 'granted') return ntPushHide();
-      ntPushWrap.hidden = false;
-      if (st.permission === 'denied' && ntPushStatus)
-        ntPushStatus.textContent = 'الإشعارات مرفوضة من إعدادات المتصفح/الموبايل — اسمح بيها وجرّب تاني.';
-    }).catch(() => {});
-    ntPushBtn.onclick = async () => {
-      ntPushBtn.disabled = true;
-      const ok = await enableScreenPush(ntPushStatus);
-      ntPushBtn.disabled = false;
-      if (ok) {
-        ntPushBtn.textContent = '🔔 إشعارات الشاشة اتفعّلت ✓';
-        setTimeout(() => { ntPushWrap.hidden = true; if (ntPushStatus) ntPushStatus.textContent = ''; }, 2500);
-      }
-    };
+  // v144: إذن الإشعارات بقى أول حاجة مثبتة فوق في شاشة الإشعارات، وسماح مرة واحدة بيفضل على طول
+  renderNotifPermCard();
+  const ntPermBtn = $('#nt-perm-btn');
+  if (ntPermBtn) ntPermBtn.onclick = async () => {
+    ntPermBtn.disabled = true; ntPermBtn.textContent = '…';
+    const ok = await askNotifPermission();
+    if (ok && !IN_APP) { try { await enableScreenPush(null, { sendTest: false }); } catch (e) {} }
+    renderNotifPermCard();
+    if (!ok) toast('الإشعارات لسه مرفوضة — تقدر تسمح بيها من إعدادات الموبايل');
+  };
+  if (!notifGrantedNow() && !notifAsked()) {
+    setTimeout(() => {
+      if (!document.getElementById('nt-perm')) return;
+      if (notifGrantedNow() || notifAsked()) return;
+      askNotifPermission().then(ok => { renderNotifPermCard(); if (ok && !IN_APP) enableScreenPush(null, { sendTest: false }).catch(() => {}); });
+    }, 1200);
   }
   $('#nt-home').onclick = () => show('home');
   notifPrefsUI($('#np-box'));
@@ -7632,7 +7819,7 @@ SECTIONS.account = async function () {
       </select></div>
     </div>
     <div class="flex" style="text-align:right"><div><label>التخصص</label><input id="ac-spec" placeholder="إنتاج نباتي / استزراع سمكي…" value="${esc(ME.specialisation || '')}"></div>
-    <div><label>المحافظة</label><input id="ac-gov" placeholder="البحيرة" value="${esc(ME.governorate || '')}"></div></div>
+    ${isEgyptian() ? `<div><label>المحافظة</label><input id="ac-gov" placeholder="البحيرة" value="${esc(ME.governorate || '')}"></div>` : ''}</div>
     <label style="text-align:right">نبذة عنك (Bio)</label>
     <textarea id="ac-bio" rows="3" placeholder="مهندس زراعي من…">${esc(ME.bio || '')}</textarea>
     <div class="err" id="ac-err"></div><div class="ok" id="ac-ok"></div>
@@ -7725,7 +7912,7 @@ SECTIONS.account = async function () {
       const d = await api('/api/profile', { method: 'POST', body: {
         name: $('#ac-name').value, mobile: $('#ac-mobile').value,
         gender: $('#ac-gender').value, role: $('#ac-role').value,
-        specialisation: $('#ac-spec').value, governorate: $('#ac-gov').value,
+        specialisation: $('#ac-spec').value, ...($('#ac-gov') ? { governorate: $('#ac-gov').value } : {}),
         bio: $('#ac-bio').value, photo: photoData } });
       ME = d.user; paintAvatar(); paintGreeting(); renderIdentityPrompt();
       const okNow=$('#ac-ok'); if(okNow){okNow.textContent='اتحفظت بياناتك يا '+userTitle()+' ✅'; okNow.style.display='block';}
@@ -8342,20 +8529,11 @@ function notifPrefsUI(container) {
       <input type="checkbox" data-np="planMorning" ${prefs.planMorning !== false ? 'checked' : ''}></div>
      <div style="margin:6px 0"><label>💧 وقت الري المعتاد</label><input type="time" id="np-irrigation-time" value="${esc(prefs.irrigationTime || '06:00')}"></div>
      <p class="muted">على التطبيق المثبّت الإشعار بيوصلك بصوت الموبايل حتى والتطبيق مقفول (الفحص كل ربع ساعة تقريبًا).</p>
-     <div class="switch-row" style="margin-top:10px"><span>📲 إشعارات الشاشة<br><span class="muted">تظهر من فوق على شاشة الموبايل حتى والتطبيق مقفول (صلاة وأذكار وطقس وزراعة وتذكيراتك). محتاجة تسمح بالإشعارات، وتثبيت زرعة على الشاشة الرئيسية بيساعد على أندرويد.</span></span></div>
-     <button class="btn small" id="np-push" style="margin-top:6px">📲 فعّل إشعارات الشاشة</button>
-     <p class="muted" id="np-push-status" style="margin-top:6px"></p>` +
+     <p class="muted" style="margin-top:10px">📲 إذن الإشعارات بقى أول حاجة فوق في شاشة الإشعارات — اسمح بيه مرة واحدة من هناك وهيفضل مفعّل على طول.</p>` +
     '<div class="ok" id="np-ok">اتحفظت إعدادات الإشعارات ✓</div>';
   container.querySelector('#np-test').onclick = () => playChime('notif', true);
-  const pushBtn = container.querySelector('#np-push');
-  const pushStatus = container.querySelector('#np-push-status');
-  if (IN_APP && pushBtn && pushStatus) { pushBtn.textContent = '📲 إشعارات الشاشة شغالة من التطبيق ✓'; pushStatus.textContent = 'إشعارات الشاشة شغالة من التطبيق، هتوصلك من فوق حتى والتطبيق مقفول.'; }
-  else pushState().then(st => {
-    if (!pushBtn || !pushStatus || !container.isConnected) return;
-    if (!st.supported) pushStatus.textContent = 'المتصفح ده مش بيدعم إشعارات الشاشة، جرّب Chrome.';
-    else if (st.subscribed && st.permission === 'granted') { pushBtn.textContent = '📲 إشعارات الشاشة مفعّلة ✓ (ابعت تجريبي)'; }
-  }).catch(() => {});
-  pushBtn.onclick = async () => { pushBtn.disabled = true; await enableScreenPush(pushStatus); pushBtn.disabled = false; };
+  // v144: زرار إشعارات الشاشة اتنقل لشاشة الإشعارات (أول حاجة فوق) — مفيش زرار هنا خلاص
+
   const savePrefs = async () => {
     const next = { salawat: salawatEnabled(), salawatMinutes: salawatMinutes(),
       planReminderTime: (container.querySelector('#np-plan-time') || {}).value || '19:00',

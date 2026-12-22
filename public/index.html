@@ -1902,6 +1902,27 @@ html[data-theme="dark"] .qrec-cur-go{background:#10251a;border-color:var(--line)
 html[data-theme="dark"] .qrec-star.on{background:var(--gold);border-color:var(--gold);color:#3a2c05}
 html[data-theme="dark"] .qrec-row.cur{background:#123122}
 </style>
+<style>/* v144: الدولة + رقم الموبايل حسب الدولة + إذن الإشعارات فوق + خط الإشعارات أصغر */
+.phone-row{display:flex;align-items:stretch;gap:8px}
+.phone-row .phone-dial{flex:0 0 auto;min-width:70px;display:flex;align-items:center;justify-content:center;padding:0 10px;border:1.5px solid var(--line);border-radius:12px;background:#f4f1e6;color:var(--green);font-weight:900;font-size:.95rem;letter-spacing:.03em}
+.phone-row input{flex:1 1 auto;margin:0;letter-spacing:.05em}
+.phone-hint{font-size:.78rem;color:var(--muted);margin:5px 2px 8px;min-height:1.05em;line-height:1.5}
+.phone-hint.ok{color:#1f7a44;font-weight:700}
+.phone-hint.bad{color:#b3261e;font-weight:700}
+.notif-perm-card{position:sticky;top:6px;z-index:6;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:0 0 12px;padding:11px 13px;border:1.5px solid var(--gold);border-radius:16px;background:#fffdf4;box-shadow:0 6px 18px rgba(20,83,47,.10)}
+.notif-perm-card .np-ic{font-size:1.15rem;line-height:1}
+.notif-perm-card b{display:block;color:#17351f;font-size:.95rem}
+.notif-perm-card .np-sub{display:block;color:var(--muted);font-size:.78rem;line-height:1.5;margin-top:2px}
+.notif-perm-card.granted{border-color:#bfe0c9;background:#f2f9f4}
+.notif-perm-card .btn{min-height:34px;padding:5px 14px;border-radius:999px;font-size:.85rem;white-space:nowrap}
+html[data-theme="dark"] .notif-perm-card{background:#1b2a1f;border-color:#3b6b4a}
+html[data-theme="dark"] .notif-perm-card b{color:#cfe9d8}
+html[data-theme="dark"] .phone-row .phone-dial{background:#1b2a1f;border-color:#3b6b4a;color:#cfe9d8}
+.notifications-list .notif-title{font-size:.97rem;line-height:1.6}
+.notifications-list .notif-body{font-size:.94rem;line-height:1.65}
+.notifications-list .notif .when{font-size:.76rem}
+.notifications-list .notif-actions .btn{font-size:.84rem}
+</style>
 </head>
 <body>
 <!-- v44 سبلاش: أول حاجة تظهر كل مرة ثانية أو اتنين وبعدها تختفي لوحدها -->
@@ -1989,7 +2010,10 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
     <h2 id="auth-title">أهلًا بيك في زرعة 🌱</h2>
     <div id="reg-fields">
       <label>الاسم</label><input id="r-name" autocomplete="name" placeholder="اسمك بالكامل">
-      <label>رقم الموبايل</label><input id="r-mobile" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+      <label>الدولة</label><select id="r-country" autocomplete="country"></select>
+      <label>رقم الموبايل</label>
+      <div class="phone-row"><span class="phone-dial" id="r-dial" dir="ltr">+20</span><input id="r-mobile" inputmode="numeric" autocomplete="tel-national" placeholder="01xxxxxxxxx" dir="ltr"></div>
+      <div class="phone-hint" id="r-mobile-hint"></div>
       <label>اسم المستخدم (يوزر فريد)</label><input id="r-username" dir="ltr" style="text-align:left" placeholder="mahmoud_reda">
       <div class="flex">
         <div><label>ذكر ولا أنثى؟</label><select id="r-gender" required>
@@ -2063,7 +2087,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=94"></script>
-<script src="/app.js?v=94"></script>
+<script src="/data.js?v=144"></script>
+<script src="/app.js?v=144"></script>
 </body>
 </html>
