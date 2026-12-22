@@ -39,7 +39,7 @@
 }catch(e){}})();
 </script>
 
-<link rel="manifest" href="/manifest.json?v=91">
+<link rel="manifest" href="/manifest.json?v=92">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1591,6 +1591,42 @@ html[data-theme="dark"] .sound-option,html[data-theme="dark"] .chat-gallery-tab,
 html[data-theme="dark"] .chat-gallery-tab.on{background:var(--green)}
 @media(max-width:560px){.chat-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.chat-gallery-card{padding:18px 12px 14px}.sound-option{padding:6px}.sound-preview{padding-inline:9px}}
 </style>
+<style>/* v92: شاشة الأذان (تصميم ب) */
+.adhan-screen-ov{position:fixed;inset:0;z-index:130;display:flex;align-items:flex-end;justify-content:center;background:rgba(9,32,20,.42);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.adhan-screen{width:100%;max-width:640px;background:#fffdf8;border-radius:30px 30px 0 0;padding:10px 20px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -18px 50px rgba(0,0,0,.3);animation:adhanScreenIn .26s ease-out}
+@keyframes adhanScreenIn{from{transform:translateY(30px);opacity:.35}to{transform:none;opacity:1}}
+.adhan-screen-grip{display:block;width:60px;height:5px;border-radius:999px;background:#e7e0cd;margin:2px auto 14px}
+.adhan-screen-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.adhan-now-pill{display:inline-flex;align-items:center;gap:8px;background:#fbf0d2;border:1px solid #f0dfae;color:#8a6a12;border-radius:999px;padding:7px 16px;font-size:.95rem;font-weight:900}
+.adhan-now-pill i{width:9px;height:9px;border-radius:50%;background:#d9a228;box-shadow:0 0 0 4px rgba(217,162,40,.16);animation:adhanPulse 1.6s ease-in-out infinite}
+@keyframes adhanPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.adhan-brand{display:inline-flex;align-items:center;gap:6px;color:#3f6b52;font-size:.9rem;font-weight:800}
+.adhan-brand svg{width:15px;height:15px}
+.adhan-screen-main{margin-top:18px}
+.adhan-name-row{display:flex;align-items:flex-end;justify-content:space-between;gap:14px}
+.adhan-name{margin:0;font-family:var(--quran-font,inherit);font-size:3.7rem;line-height:1;font-weight:900;color:#14532F;letter-spacing:-1.5px}
+.adhan-date{margin:10px 0 0;color:#8a8f7d;font-size:.92rem;font-weight:700;line-height:1.6}
+.adhan-clock{font-family:system-ui,"Segoe UI",Roboto,Tahoma,Arial,sans-serif;font-size:2.3rem;font-weight:800;color:#d9a228;line-height:1.05;white-space:nowrap;letter-spacing:0;padding-bottom:4px}
+.adhan-screen-divider{height:1px;background:#eee5cf;margin:22px 0 20px}
+.adhan-screen-actions{display:flex;gap:12px;align-items:stretch}
+.adhan-done{flex:0 0 33%;border:0;border-radius:999px;background:#f4f0e3;color:#22301f;font:inherit;font-weight:900;font-size:1.12rem;padding:19px 10px;cursor:pointer}
+.adhan-done:active{background:#e9e4d4}
+.adhan-stop{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:10px;border:0;border-radius:999px;background:linear-gradient(180deg,#f8d264,#e0a52a);color:#3a2c05;font:inherit;font-weight:900;font-size:1.15rem;padding:19px 14px;cursor:pointer;box-shadow:0 10px 24px rgba(217,162,40,.34)}
+.adhan-stop:active{background:linear-gradient(180deg,#eec84f,#d69a22)}
+.adhan-stop .ic{width:22px;height:22px;flex:0 0 22px}
+.adhan-screen-note{margin:16px 0 0;text-align:center;color:#9aa08f;font-size:.82rem;font-weight:700;line-height:1.7}
+body.adhan-screen-open{overflow:hidden}
+html[data-theme="dark"] .adhan-screen{background:linear-gradient(165deg,#152b1e,#0c1d13)}
+html[data-theme="dark"] .adhan-screen-grip{background:#2a4433}
+html[data-theme="dark"] .adhan-screen-divider{background:#24382a}
+html[data-theme="dark"] .adhan-name{color:#eaf4e6}
+html[data-theme="dark"] .adhan-date,html[data-theme="dark"] .adhan-screen-note{color:#9db09f}
+html[data-theme="dark"] .adhan-done{background:#12251a;color:#eaf4e6}
+html[data-theme="dark"] .adhan-now-pill{background:#2a2110;border-color:#4a3a17;color:#f0c44f}
+html[data-theme="dark"] .adhan-brand{color:#9dc3a9}
+@media(max-width:380px){.adhan-name{font-size:3rem}.adhan-clock{font-size:2rem}.adhan-stop,.adhan-done{font-size:1.02rem;padding:17px 10px}}
+@media(prefers-reduced-motion:reduce){.adhan-screen{animation:none}.adhan-now-pill i{animation:none}}
+</style>
 </head>
 <body>
 <!-- v44 سبلاش: أول حاجة تظهر كل مرة ثانية أو اتنين وبعدها تختفي لوحدها -->
@@ -1736,7 +1772,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 
 <div id="quran-mini" hidden role="region" aria-label="مشغل القرآن الكريم">
   <div class="qm-row">
-    <span class="qm-ic" aria-hidden="true"><img class="mushaf-icon qm-mushaf" src="/mushaf.svg?v=91" alt=""></span>
+    <span class="qm-ic" aria-hidden="true"><img class="mushaf-icon qm-mushaf" src="/mushaf.svg?v=92" alt=""></span>
     <div class="qm-main"><b id="qm-title">القرآن الكريم</b><span><i class="qm-live" aria-hidden="true"></i><span id="qm-sub">مشاري راشد العفاسي</span></span></div>
     <button type="button" class="qm-btn main" id="qm-toggle" aria-label="إيقاف مؤقت"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
     <button type="button" class="qm-btn" id="qm-next" aria-label="السورة اللي بعدها" title="السورة اللي بعدها"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13l8-6.5z"/><path d="M12 5.5v13l8-6.5z"/></svg></button>
@@ -1746,13 +1782,13 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 </div>
 <nav class="bottom" id="bottomnav" style="display:none">
   <button data-go="home" class="on"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span><span>الرئيسية</span></button>
-  <button data-go="deeni"><span class="ni"><img class="deeni-main-icon nav-deeni" src="/deeni.svg?v=91" alt="" aria-hidden="true"></span><span>ديني</span></button>
-  <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><img class="nav-camera-icon" src="/nav-camera.svg?v=91" alt="" aria-hidden="true"></span><span>صوّر المحصول</span></button>
-  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=91" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
+  <button data-go="deeni"><span class="ni"><img class="deeni-main-icon nav-deeni" src="/deeni.svg?v=92" alt="" aria-hidden="true"></span><span>ديني</span></button>
+  <button data-go="diagnose" class="nav-center" aria-label="صوّر المحصول"><span class="ni"><img class="nav-camera-icon" src="/nav-camera.svg?v=92" alt="" aria-hidden="true"></span><span>صوّر المحصول</span></button>
+  <button data-go="houka"><span class="ni"><img class="houka-icon nav-houka" src="/houka.svg?v=92" alt="" aria-hidden="true"></span><span>حوكا AI</span></button>
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=91"></script>
-<script src="/app.js?v=91"></script>
+<script src="/data.js?v=92"></script>
+<script src="/app.js?v=92"></script>
 </body>
 </html>

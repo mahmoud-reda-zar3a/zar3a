@@ -6203,6 +6203,7 @@ function playAdhan(voiceId) {
   const v = ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0];
   if (adhanAudio) { adhanAudio.pause(); }
   adhanAudio = new Audio(v[2]);
+  adhanAudio.onended = () => closeAdhanScreen();
   return adhanAudio.play();
 }
 setInterval(() => {
@@ -6218,11 +6219,74 @@ setInterval(() => {
     if (h * 60 + m === cur && !adhanPlayed[key]) {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
+      showAdhanScreen(k);
       if ('Notification' in window && Notification.permission === 'granted')
         new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: s.label || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'zar3a-prayer-' + k, dir: 'rtl', lang: 'ar' });
     }
   }
 }, 20000);
+// ---------- v92: شاشة الأذان (تصميم ب) — بتظهر لحظة الأذان والأذان شغال، والزر بيقفله ----------
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const arDigits = t => String(t).replace(/[0-9]/g, d => AR_DIGITS[+d]);
+function fmtAdhanClock(hhmm) {
+  const [h, m] = String(hhmm || '').slice(0, 5).split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return '';
+  return arDigits(h % 12 || 12) + ':' + arDigits(String(m).padStart(2, '0')) + ' ' + (h >= 12 ? 'م' : 'ص');
+}
+function adhanScreenPlace() {
+  const s = adhanSettings();
+  const parts = [];
+  if (s.label) parts.push(s.label);
+  const gov = ME && ME.governorate;
+  if (gov && !String(s.label || '').includes(gov)) parts.push(gov);
+  return parts.join('، ');
+}
+function adhanScreenDate() {
+  let day = '';
+  try { day = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()); } catch (e) {}
+  const place = adhanScreenPlace();
+  return [day, place].filter(Boolean).join(' · ');
+}
+function closeAdhanScreen() {
+  const ov = document.getElementById('adhan-screen-ov');
+  if (!ov) return;
+  if (ov._unreg) ov._unreg();
+  ov.remove();
+  document.body.classList.remove('adhan-screen-open');
+}
+function showAdhanScreen(prayerKey) {
+  closeAdhanScreen();
+  const name = PRAYER_NAMES[prayerKey] || 'الصلاة';
+  const time = fmtAdhanClock(adhanTimes && adhanTimes[prayerKey]);
+  const ov = document.createElement('div');
+  ov.id = 'adhan-screen-ov'; ov.className = 'adhan-screen-ov';
+  ov.innerHTML = `<div class="adhan-screen" role="dialog" aria-modal="true" aria-label="الأذان">
+    <span class="adhan-screen-grip" aria-hidden="true"></span>
+    <div class="adhan-screen-top">
+      <span class="adhan-now-pill"><i aria-hidden="true"></i>الأذان الآن</span>
+      <span class="adhan-brand">زرعة · مواقيت الصلاة <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.6l4.6 4.6L19.5 6.8"/></svg></span>
+    </div>
+    <div class="adhan-screen-main">
+      <div class="adhan-name-row"><h2 class="adhan-name">${esc(name)}</h2><div class="adhan-clock">${esc(time)}</div></div>
+      <p class="adhan-date">${esc(adhanScreenDate())}</p>
+    </div>
+    <div class="adhan-screen-divider"></div>
+    <div class="adhan-screen-actions">
+      <button type="button" class="adhan-done" id="adhan-screen-done">تم</button>
+      <button type="button" class="adhan-stop" id="adhan-screen-stop">${icon('speakerOff')}<span>إغلاق الأذان</span></button>
+    </div>
+    <p class="adhan-screen-note">مفيش صوت لو الموبايل صامت · الإشعار بيفضل في البرنامج</p>
+  </div>`;
+  document.body.appendChild(ov);
+  document.body.classList.add('adhan-screen-open');
+  ov._unreg = registerBackLayer('adhan-screen', closeAdhanScreen);
+  ov.querySelector('#adhan-screen-done').onclick = closeAdhanScreen;
+  ov.querySelector('#adhan-screen-stop').onclick = () => {
+    if (adhanAudio) { try { adhanAudio.pause(); } catch (e) {} }
+    closeAdhanScreen();
+  };
+}
+
 function adhanUI(container, lat, lon, label) {
   if (!container) return;
   const s = adhanSettings();
