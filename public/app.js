@@ -1735,12 +1735,48 @@ function cacheMeOffline() {
     localStorage.setItem('zar3a_me_offline', JSON.stringify({ name, username, gender, role, theme, chatTheme, notifPrefs, isFounder, lat, lon, locLabel }));
   } catch (e) {}
 }
+// ---------- v126: المحافظة — سؤال مرة واحدة + ناس من نفس محافظتك ----------
+const GOVS_EG = ['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الدقهلية','الغربية','المنوفية','البحيرة','كفر الشيخ','دمياط','بورسعيد','الإسماعيلية','السويس','شمال سيناء','جنوب سيناء','البحر الأحمر','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','الوادي الجديد','مطروح'];
+function govPickerHTML(current) {
+  return `<div style="text-align:right">
+    <label for="gov-pick" style="display:block;margin-bottom:6px">اختار محافظتك</label>
+    <select id="gov-pick" style="width:100%">${GOVS_EG.map(g => `<option value="${esc(g)}"${g === current ? ' selected' : ''}>${esc(g)}</option>`).join('')}</select>
+    <p class="muted" style="margin-top:8px">هنوريك الناس اللي من نفس محافظتك في قسم الأصدقاء.</p></div>`;
+}
+let __govAsking = false;
+async function askGovernorate(force) {
+  if (!ME || __govAsking) return false;
+  if (!force) {
+    if (ME.governorate) return false;
+    try { if (localStorage.getItem('zr3a_gov_asked') === '1') return false; } catch (e) {}
+  }
+  __govAsking = true;
+  try { localStorage.setItem('zr3a_gov_asked', '1'); } catch (e) {}
+  try {
+    const p = appModal({ title: 'انت من محافظة إيه؟', iconText: '📍', bodyHTML: govPickerHTML(ME.governorate || ''),
+      buttons: [{ label: 'حفظ المحافظة', value: true, kind: 'gold' }, { label: 'بعدين', value: false, kind: 'ghost' }] });
+    let picked = ME.governorate || GOVS_EG[0];
+    const sel = document.getElementById('gov-pick');
+    if (sel) { picked = sel.value || picked; sel.onchange = () => { picked = sel.value; }; }
+    const ok = await p;
+    if (!ok || !picked) return false;
+    const d = await api('/api/profile', { method: 'POST', body: { governorate: picked } });
+    if (d && d.user) { ME = d.user; try { cacheMeOffline(); } catch (e) {} }
+    else ME.governorate = picked;
+    toast('محافظتك اتسجلت: ' + picked + ' 📍');
+    if (typeof paintGreeting === 'function') paintGreeting();
+    return true;
+  } catch (e) { toast(e && e.message ? e.message : 'مش قادر أحفظ المحافظة دلوقتي'); return false; }
+  finally { __govAsking = false; }
+}
+
 function enterApp() {
   if (ME && ME.notifPrefs && ME.notifPrefs.onboardingDone) obMarkSeen();
   cacheMeOffline();
   syncThemeFromAccount(); syncChatThemeFromAccount(); syncSoundSettings();
   paintGreeting(); renderIdentityPrompt();
   paintAvatar(); show('home'); loadWeatherSaved(); refreshBadge(); startCallPolling(); syncSalawatNative();
+  setTimeout(() => { askGovernorate().catch(() => {}); }, 1400);
 }
 
 // clock + dates
@@ -5953,6 +5989,7 @@ SECTIONS.friends = async function (opts) {
       </div>
     </div>
     <div id="fr-sugg"></div>
+    <div id="fr-gov"></div>
     <div id="fr-chat"></div>`);
 
   // ---------- حالة القسم + الرسم (تصميم التبويبات) ----------
@@ -6330,6 +6367,29 @@ SECTIONS.friends = async function (opts) {
     document.querySelectorAll('[data-sugg-acc]').forEach(b => b.onclick = () => respond(true)(b));
     document.querySelectorAll('[data-sugg-rej]').forEach(b => b.onclick = () => respond(false)(b));
   };
+  // v126: ناس من نفس محافظتك
+  const loadGovPeople = async () => {
+    const box = $('#fr-gov'); if (!box) return;
+    if (!ME || !ME.governorate) {
+      box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك</h2>
+        <p class="muted">حدّد محافظتك الأول، وبعدها هنوريك كل الناس اللي من نفس المحافظة.</p>
+        <button class="btn small gold" id="fr-gov-set">اختار محافظتك</button></div>`;
+      const b = $('#fr-gov-set'); if (b) b.onclick = async () => { await askGovernorate(true); loadGovPeople(); };
+      return;
+    }
+    box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك — ${esc(ME.governorate)}</h2><p class="muted">بنجيب…</p></div>`;
+    try {
+      const d = await api('/api/friends/suggestions?sameGov=1&limit=50');
+      const items = (d.suggestions || []);
+      box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك — ${esc(ME.governorate)}${items.length ? ' (' + items.length + ')' : ''}</h2>
+        <p class="muted">كل مستخدمي زرعة اللي من محافظة ${esc(ME.governorate)} — ابعت طلب صداقة لأي حد.</p>
+        ${items.length ? items.map(suggCard).join('') : '<p class="muted" style="margin-top:10px">مفيش حد من محافظتك لسه على زرعة 🌱</p>'}</div>`;
+      bindSugg(); bindProfileLinks(box);
+    } catch (e) {
+      box.innerHTML = `<div class="card"><h2>📍 ناس من نفس محافظتك</h2><p class="muted">${esc(e.message || 'مش قادر أجيب القايمة دلوقتي')}</p></div>`;
+    }
+  };
+  loadGovPeople();
   const loadSugg = async reset => {
     const box = $('#fr-sugg'); if (!box) return;
     if (reset) suggOffset = 0;
