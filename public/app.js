@@ -3878,7 +3878,7 @@ SECTIONS.deeni = function () {
       mushafPage = 0;
     }
     function fitMushaf(box, text) {
-      // v113: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
+      // v111: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
       const availH = box.clientHeight - 2;
       const vw = Math.min(window.innerWidth || 412, 560);
       const base = Math.max(0.95, Math.min(1.32, 1.15 * (vw / 412)));
@@ -4810,9 +4810,8 @@ SECTIONS.houka = function () {
     const head = document.createElement('div');
     head.className = 'muted';
     head.style.cssText = 'text-align:center;font-size:11.5px;line-height:1.7;opacity:.8;margin:4px 0 10px';
-    const lastAt = houkaHistory[houkaHistory.length - 1].at;
-    head.textContent = '🧠 ذاكرة حوكا — رجّعت المحادثة اللي فاتت' +
-      (lastAt ? ' • آخر كلام ' + houkaWhen(lastAt) : '') +
+    head.textContent = '🧠 ذاكرة حوكا — رجعت آخر ' + Math.min(houkaHistory.length, HOUKA_RENDER_MAX) + ' رسالة' +
+      (houkaHistory[0].at ? ' من ' + houkaWhen(houkaHistory[0].at) : '') +
       (houkaHistory.length > HOUKA_RENDER_MAX ? ' • فيه كلام أقدم محفوظ، قول «كمل اللي كنا بنتكلم فيه»' : '');
     msgs.appendChild(head);
   }
