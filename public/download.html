@@ -163,7 +163,16 @@ details p{color:var(--muted);padding-bottom:16px}
 .hero-note a{color:var(--gold);font-weight:600}
 @media (prefers-color-scheme:dark){.cta .install-link{color:var(--gold)}}
 
+/* showcase (ad creatives) */
+#showcase{padding:56px 0 8px}
+.showcase{display:grid;grid-template-columns:1.15fr .85fr;gap:22px;align-items:start;margin-top:26px}
+.ad{margin:0;border-radius:24px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--card)}
+.ad img{display:block;width:100%;height:auto}
+@media (max-width:760px){.showcase{grid-template-columns:1fr;gap:16px}.ad{border-radius:20px}}
+
 /* download meta line */
+.live-line{margin-top:12px;font-size:.95rem;line-height:1.7;color:#dbeadf;background:rgba(255,255,255,.07);border:1px solid rgba(240,196,79,.35);border-radius:14px;padding:10px 14px}
+.live-line b{color:#f0c44f}
 .dl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:.92rem;color:rgba(247,243,234,.82)}
 .dl-meta .sep{opacity:.5}
 
@@ -231,6 +240,7 @@ footer b{color:var(--ink)}
         </button>
       </div>
       <p class="dl-meta" data-apk-version="2.8" data-apk-code="19" data-apk-date="2026-12-22"><span id="apk-ver">نسخة 2.8</span><span class="sep">•</span><span id="apk-date">آخر تحديث ٢٢ ديسمبر ٢٠٢٦</span><span class="sep">•</span><span>أندرويد ٦ وأحدث</span><span class="sep">•</span><span>الحجم ١.٣ ميجا</span></p>
+      <p class="live-line"><b>التطبيق بيفتح نسخة الموقع الحية</b> — يعني دايماً آخر نسخة، ومن غير ما تعيد تثبيت حاجة.</p>
       <p class="hero-note">زرعة جاهزة لأندرويد: دوس زرار التحميل وهينزّل التطبيق على موبايلك على طول من غير متجر، ولو طلب السماح بالتثبيت من المتصفح وافق وكمل. أو <a href="/">افتح زرعة على المتصفح</a> على طول. آيفون جاي بعدين. من تطوير <b>مهندس محمود رضا</b>.</p>
     </div>
 
@@ -270,6 +280,17 @@ footer b{color:var(--ink)}
     <div class="stat"><b>يوميًا</b><span>وظائف زراعية وطقس بيتحدّثوا لوحدهم</span></div>
     <div class="stat"><b>شات كامل</b><span>رسايل ومكالمات صوت وفيديو ومرفقات وموقع</span></div>
   </div>
+
+  <section id="showcase">
+    <div class="sec-head">
+      <h2>شكل زرعة في إيدك</h2>
+      <p>التطبيق بيحمّل نسخة الموقع الحية، فشكله دايماً آخر تحديث — من غير ما تعيد تثبيت أي حاجة.</p>
+    </div>
+    <div class="showcase">
+      <figure class="ad ad-story"><img src="/ads/zar3a-ad-story.png" alt="إعلان زرعة — مهندسك الزراعي في جيبك" loading="lazy" width="1080" height="1920"></figure>
+      <figure class="ad ad-square"><img src="/ads/zar3a-ad-square.png" alt="إعلان زرعة — المربع" loading="lazy" width="1080" height="1080"></figure>
+    </div>
+  </section>
 
   <section id="features">
     <div class="sec-head">
