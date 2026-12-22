@@ -1,5 +1,5 @@
 // زرعة service worker v124: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
-const CACHE = 'zar3a-v127';
+const CACHE = 'zar3a-v128';
 const SHELL = ['/', '/index.html', '/app.js?v=94', '/data.js?v=94', '/manifest.json?v=94', '/icon.svg', '/houka.svg?v=94', '/houka-plain.svg?v=94', '/prayer-times.svg?v=94', '/mushaf.svg?v=94', '/crop-camera.svg?v=94', '/crop-camera-plain.svg?v=94', '/nav-camera.svg?v=94', '/azkar-morning.svg?v=94', '/azkar-evening.svg?v=94', '/friends.svg?v=94', '/friends-plain.svg?v=94', '/deeni.svg?v=94', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
@@ -51,6 +51,24 @@ function pushLog(rec) {
     } catch (err) { res(false); }
   });
 }
+function pushLogRecent(callId, ms) {
+  return new Promise(res => {
+    try {
+      const rq = indexedDB.open('zar3a-pushlog', 1);
+      rq.onupgradeneeded = () => { try { rq.result.createObjectStore('log', { keyPath: 'at' }); } catch (err) {} };
+      rq.onsuccess = () => {
+        try {
+          const db = rq.result, tx = db.transaction('log', 'readonly');
+          const g = tx.objectStore('log').getAll();
+          g.onsuccess = () => { db.close();
+            res((g.result || []).some(r => r && r.callId === callId && r.shown !== false && (Date.now() - r.at) < ms)); };
+          g.onerror = () => { db.close(); res(false); };
+        } catch (err) { res(false); }
+      };
+      rq.onerror = () => res(false);
+    } catch (err) { res(false); }
+  });
+}
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
@@ -59,6 +77,11 @@ self.addEventListener('push', e => {
   const title = d.title || 'إشعار جديد';
   e.waitUntil((async () => {
   let shown = false, why = '';
+  // v128: السيرفر ممكن يبعت نفس المكالمة في رسالتين ورا بعض — كارت واحد بس في أول ٣ ثواني
+  if (isCall && callId && await pushLogRecent(callId, 3000)) {
+    await pushLog({ at: Date.now(), title, kind: 'call-dup', shown: false, why: 'duplicate', tag: d.tag || '', callId, body: d.body || '' });
+    return;
+  }
   try {
   await self.registration.showNotification(title, {
     body: d.body || '',
