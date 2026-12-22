@@ -32,7 +32,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v94: من غير سبلاش تاني) */
 (function(){try{
-  var V='96';
+  var V='97';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     try{ sessionStorage.setItem('zar3a_splash_done',String(Date.now())); }catch(e){}
@@ -1408,6 +1408,45 @@ html[data-theme="dark"] .notifications-list .notif-body,html[data-theme="dark"] 
 html[data-theme="dark"] .notif-empty{background:linear-gradient(#101f16,#0d1a12) padding-box,conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#8b5cf6,#ec4899,#facc15,#22c55e,#22d3ee) border-box}
 @media(max-width:420px){.notifications-shell{margin-top:8px}.notifications-head{gap:8px}.notifications-head h2{font-size:1.68rem}.notifications-new-badge{min-height:31px;padding:2px 11px;font-size:.84rem}.notifications-head-actions{gap:10px}.notifications-mark-all,.notifications-delete-all{font-size:.86rem}.notifications-list{gap:10px}.notifications-list .notif{grid-template-columns:48px minmax(0,1fr) auto;gap:10px;padding:13px 13px 12px;border-radius:18px}.notifications-list .notif .ic{width:48px;height:48px;font-size:1.28rem}.notifications-list .notif .ic img{width:34px!important;height:34px!important}.notifications-list .notif-title{font-size:1rem}.notifications-list .notif-body{font-size:.9rem}.notifications-list .notif .when{font-size:.76rem}}
 @media(prefers-reduced-motion:reduce){body.notifications-open::after{animation:none}}
+
+/* ---- v97: مهام النهاردة ---- */
+.today-hero h2{display:flex;align-items:center;gap:8px}
+.today-date{font-size:.86rem;color:var(--muted);margin-top:2px}
+.today-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.today-chip{display:inline-flex;align-items:center;gap:6px;background:#eef4e9;color:var(--green);border:1px solid #dbe8d5;border-radius:999px;padding:5px 11px;font-size:.82rem;font-weight:800;line-height:1.6}
+.today-chip b{font-weight:900}
+.today-group{margin-top:12px}
+.today-group h3{font-size:.95rem;color:var(--green);display:flex;align-items:center;gap:7px;margin-bottom:2px}
+.today-task{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.today-task:last-child{border-bottom:0}
+.today-task input[type=checkbox]{width:22px;height:22px;flex:0 0 22px;accent-color:var(--green);margin-top:5px}
+.today-task-main{flex:1 1 auto;min-width:0}
+.today-task-main b{display:block;font-size:.95rem;color:var(--ink);font-weight:800}
+.today-task-main span{display:block;font-size:.9rem;line-height:1.65}
+.today-task-main small{display:block;color:var(--muted);font-size:.76rem;margin-top:3px}
+.today-open{border:0;background:none;color:var(--green);font-weight:800;font-size:.8rem;text-decoration:underline;padding:4px 0 0;font-family:inherit}
+.today-empty{color:var(--muted);font-size:.9rem;padding:4px 0 8px}
+.today-next{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;background:#eef4e9;border-radius:14px;padding:10px 12px;margin-top:10px;font-size:.92rem}
+.today-next b{font-size:1.05rem;color:var(--green);font-weight:900}
+.today-countdown{font-weight:900;color:#8a6a12}
+.today-prayers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.today-prayer{border:1px solid var(--line);border-radius:14px;padding:8px 6px;text-align:center;background:#fffdf6}
+.today-prayer span{display:block;font-size:.78rem;color:var(--muted)}
+.today-prayer b{display:block;font-size:1rem;color:var(--ink)}
+.today-prayer.next{border-color:var(--gold);background:#fdf3d7;box-shadow:0 0 0 3px rgba(217,162,40,.16)}
+.today-prayer.next b,.today-prayer.next span{color:#7a5305}
+.today-alert{border:1px solid #f0e2b8;background:#fffaf0;border-radius:14px;padding:9px 12px;margin-top:8px;font-size:.9rem;line-height:1.65}
+html[data-theme="dark"] .today-chip{background:#0d2116;color:#a9dcb9;border-color:var(--line)}
+html[data-theme="dark"] .today-prayer{background:#0f2417;border-color:var(--line)}
+html[data-theme="dark"] .today-prayer b{color:var(--ink)}
+html[data-theme="dark"] .today-prayer.next{background:#2b2410;border-color:var(--gold);box-shadow:none}
+html[data-theme="dark"] .today-prayer.next b,html[data-theme="dark"] .today-prayer.next span{color:#f0c44f}
+html[data-theme="dark"] .today-next{background:#0d2116}
+html[data-theme="dark"] .today-next b{color:#8fd6a8}
+html[data-theme="dark"] .today-countdown{color:#f0c44f}
+html[data-theme="dark"] .today-alert{background:#1d1a0d;border-color:#5a4a12;color:#f3eddc}
+html[data-theme="dark"] .today-task-main b{color:var(--ink)}
+html[data-theme="dark"] .today-open{color:#8fd6a8}
 </style><style>/* v82: إصلاح زر الكاميرا الأوسط وتداخل اسم حوكا في الشريط السفلي */
 nav.bottom{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.18fr) minmax(0,1fr) minmax(0,1fr);align-items:end;overflow:visible}
 nav.bottom button{width:100%;min-width:0;overflow:visible}

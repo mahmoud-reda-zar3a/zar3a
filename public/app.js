@@ -1517,6 +1517,7 @@ setInterval(() => {
 
 // ---------- tiles ----------
 const TILES = [
+ ['today','☀️','مهام النهاردة','كل اللي عليك النهاردة في شاشة','#fff4d6','#b8860b'],
  ['diagnose','','صوّر المحصول','صوّر واحنا نقولك فيه إيه','#e8f5e9','#1d6b3f'],
  ['plans','🌱','معاك خطوة بخطوة','خطة زراعة يوم بيوم','#e7f4ea','#2e7d32'],
  ['guide','📖','دليل المحصول','مواعيد وحصاد وإجراءات','#fff4d6','#b8860b'],
@@ -1615,6 +1616,9 @@ async function resolveWeatherLabel(lat, lon, label, current) {
   }
   return isGenericPlace(clean) ? 'أبو حمص، البحيرة' : clean;
 }
+// v97: آخر طقس اتجاب بيتحفظ هنا عشان «مهام النهاردة» تعرض نفس البيانات
+// من غير ما تطلبها تاني من الشبكة (الكارت في الرئيسية هو اللي بيجيبها).
+let lastWeather = null;
 async function fetchWeather(lat, lon, label, opts) {
   $('#weather-body').textContent = 'بنجيب الطقس…';
   try {
@@ -1623,6 +1627,7 @@ async function fetchWeather(lat, lon, label, opts) {
       fetch(u).then(r => r.json()),
       resolveWeatherLabel(lat, lon, label, !!(opts && opts.current))
     ]);
+    lastWeather = { current: d.current, daily: d.daily, place, at: Date.now() };
     const days = d.daily.time.map((t, i) => {
       const name = new Intl.DateTimeFormat('ar-EG', { weekday: 'short' }).format(new Date(t + 'T12:00'));
       return `<div class="day">${name}<b>${Math.round(d.daily.temperature_2m_max[i])}°/${Math.round(d.daily.temperature_2m_min[i])}°</b>${(WMO[d.daily.weather_code[i]] || '').split(' ').pop()}<br>${d.daily.precipitation_sum[i] > 0 ? d.daily.precipitation_sum[i] + 'مم' : ''}</div>`;
@@ -1655,6 +1660,22 @@ function loadWeatherSaved() {
   if (ME && typeof ME.lat === 'number' && typeof ME.lon === 'number')
     return fetchWeather(ME.lat, ME.lon, ME.locLabel);
   fetchWeather(31.106, 30.309, 'أبو حمص، البحيرة');
+}
+// v97: طقس النهاردة لشاشة «مهام النهاردة» — نفس مصدر كارت الرئيسية (Open-Meteo)،
+// وبيستخدم آخر طقس متجاب لو لسه طازة (أقل من نص ساعة) بدل ما يطلب الشبكة تاني.
+async function todayWeather() {
+  if (lastWeather && Date.now() - lastWeather.at < 30 * 60 * 1000) return lastWeather;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('zr3a_loc')); } catch (e) {}
+  const lat = (saved && typeof saved.lat === 'number') ? saved.lat : (ME && typeof ME.lat === 'number') ? ME.lat : 31.106;
+  const lon = (saved && typeof saved.lon === 'number') ? saved.lon : (ME && typeof ME.lon === 'number') ? ME.lon : 30.309;
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&current=temperature_2m,relative_humidity_2m,weather_code&timezone=auto&forecast_days=7`;
+    const d = await fetch(u).then(r => r.json());
+    if (!d || !d.daily || !d.current) return null;
+    lastWeather = { current: d.current, daily: d.daily, place: (saved && saved.label) || (ME && ME.locLabel) || '', at: Date.now() };
+    return lastWeather;
+  } catch (e) { return null; }
 }
 $('#city-go').onclick = () => { const c = $('#city').value.trim(); if (c) weatherByCity(c); };
 $('#gps-go').onclick = async () => {
@@ -1819,6 +1840,200 @@ SECTIONS.plans = async function (prefillCrop, focus) {
     const el = document.getElementById(`step-${focus.planId}-${focus.stepIndex}`);
     if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
   }
+};
+
+// ---------- v97: مهام النهاردة ----------
+// شاشة واحدة بتجمع اللي مستحق النهاردة من البيانات الموجودة أصلًا:
+// خطوات «معاك خطوة بخطوة» اللي تاريخها النهاردة، مواقيت الصلاة من نفس مصدر
+// قسم ديني (adhanTimes)، تنبيهات الطقس من نفس كارت الطقس (lastWeather)،
+// تذكيرات المستخدم، وزيارات التقارير. مفيش تخزين جديد ولا إشعارات جديدة:
+// الشاشة بتقرأ، وبتعلّم الخطوة «تم» في نفس الخطة.
+const tdDayISO = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const tdNum = n => Number(n || 0).toLocaleString('ar-EG');
+const TD_KINDS = [
+  { key: 'water', icon: '💧', label: 'ري', re: /ري|رية|سقي/ },
+  { key: 'fert', icon: '🧪', label: 'تسميد', re: /تسميد|سماد/ },
+  { key: 'spray', icon: '🐛', label: 'رش', re: /رش|مبيد/ },
+  { key: 'harvest', icon: '🧺', label: 'حصاد', re: /حصاد|جمع/ },
+  { key: 'other', icon: '🌱', label: 'مهام تانية', re: null },
+];
+// التصنيف بأول كلمة مفتاحية في نص الخطوة، مش بترتيب القايمة: «تسميد بعد الري»
+// تسميد، و«ري بعد التسميد» ري — عشان الخطوة ما تتنسبش لنوع غلط.
+const tdKindOf = text => {
+  const s = String(text || '');
+  let best = null, bestAt = Infinity;
+  for (const k of TD_KINDS) {
+    if (!k.re) continue;
+    const m = s.match(k.re);
+    if (m && m.index < bestAt) { best = k; bestAt = m.index; }
+  }
+  return best || TD_KINDS[TD_KINDS.length - 1];
+};
+const tdSteps = n => n === 1 ? 'خطوة واحدة' : n === 2 ? 'خطوتين' : n >= 3 && n <= 10 ? tdNum(n) + ' خطوات' : tdNum(n) + ' خطوة';
+const tdWmoText = code => String(WMO[code] || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]/gu, '').trim();
+const TD_PRAYERS = [['Fajr','الفجر'],['Sunrise','الشروق'],['Dhuhr','الظهر'],['Asr','العصر'],['Maghrib','المغرب'],['Isha','العشاء']];
+const TD_FIVE = ['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+const tdPrayerTime = k => String((adhanTimes && adhanTimes[k]) || '').slice(0, 5);
+const tdPrayerMins = k => { const [h, m] = tdPrayerTime(k).split(':').map(Number); return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null; };
+function tdNextPrayer() {
+  const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+  for (const k of TD_FIVE) { const v = tdPrayerMins(k); if (v != null && v > cur) return { key: k, left: v - cur }; }
+  const fajr = tdPrayerMins('Fajr');
+  return { key: 'Fajr', left: (fajr == null ? 0 : fajr) + 1440 - cur };
+}
+const tdLeftText = min => {
+  const h = Math.floor(min / 60), m = min % 60;
+  if (h && m) return tdNum(h) + ' ساعة و' + tdNum(m) + ' دقيقة';
+  if (h) return tdNum(h) + ' ساعة';
+  if (m) return tdNum(m) + ' دقيقة';
+  return 'أقل من دقيقة';
+};
+SECTIONS.today = async function () {
+  const myNavSeq = navSeq;
+  const today = tdDayISO();
+  const greg = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+  let hijri = '';
+  try { hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date()) + ' هـ'; } catch (e) {}
+  section(`<div class="card today-hero"><h2>☀️ مهام النهاردة</h2>
+    <div class="today-date">${esc(greg)}${hijri ? ' • ' + esc(hijri) : ''}</div>
+    <div class="today-chips" id="td-chips"><span class="today-chip">بنجمع يومك…</span></div></div>
+    <div id="td-tasks"></div><div id="td-prayer"></div><div id="td-weather"></div>
+    <div id="td-reminders"></div><div id="td-visits"></div>`);
+  let plans = [], reminders = [], reports = [];
+  const loaded = await Promise.all([
+    api('/api/plans').catch(() => ({ items: [] })),
+    api('/api/reminders').catch(() => ({ items: [] })),
+    api('/api/reports').catch(() => ({ items: [] })),
+  ]);
+  if (myNavSeq !== navSeq || !$('#td-tasks')) return;
+  plans = loaded[0].items || []; reminders = loaded[1].items || []; reports = loaded[2].items || [];
+  const tdRows = () => {
+    const out = [];
+    for (const pl of plans) (pl.steps || []).forEach((st, i) => { if (st && st.date === today) out.push({ pl, st, i }); });
+    return out;
+  };
+  const renderChips = () => {
+    const box = $('#td-chips'); if (!box) return;
+    const open = tdRows().filter(r => !r.st.done).length;
+    const chips = [open
+      ? `<span class="today-chip">🌱 مهام النهاردة: <b>${tdNum(open)}</b></span>`
+      : '<span class="today-chip">🌿 مفيش مهام مستحقة النهاردة</span>'];
+    if (adhanTimes) {
+      const np = tdNextPrayer();
+      chips.push(`<span class="today-chip">🕌 ${TD_PRAYERS.find(x => x[0] === np.key)[1]} <b dir="ltr">${tdPrayerTime(np.key)}</b> · باقي ${tdLeftText(np.left)}</span>`);
+    }
+    if (lastWeather && lastWeather.current) chips.push(`<span class="today-chip">🌤️ <b>${Math.round(lastWeather.current.temperature_2m)}°</b> ${esc(tdWmoText(lastWeather.current.weather_code))}</span>`);
+    box.innerHTML = chips.join('');
+  };
+  const renderTasks = () => {
+    const box = $('#td-tasks'); if (!box) return;
+    const all = tdRows(), open = all.filter(r => !r.st.done), done = all.filter(r => r.st.done);
+    if (!all.length) {
+      box.innerHTML = `<div class="card"><h2>🌱 شغل النهاردة</h2>
+        <p class="today-empty">مفيش خطوات مستحقة النهاردة في خططك. لو عندك شغل في الأرض لسه مش مسجل، سجّله خطة وهتلاقيه هنا.</p>
+        <button class="btn ghost small" id="td-go-plans">افتح «معاك خطوة بخطوة»</button></div>`;
+      const b = $('#td-go-plans'); if (b) b.onclick = () => SECTIONS.plans();
+      return;
+    }
+    const groups = TD_KINDS.map(k => ({ k, items: open.filter(r => tdKindOf(r.st.text).key === k.key) })).filter(g => g.items.length);
+    box.innerHTML = `<div class="card"><h2>🌱 شغل النهاردة <span class="today-chip">${tdSteps(open.length)}</span></h2>
+      ${groups.map(g => `<div class="today-group"><h3>${g.k.icon} ${g.k.label}</h3>
+        ${g.items.map(r => `<div class="today-task">
+          <input type="checkbox" data-td-plan="${esc(r.pl.id)}" data-td-i="${r.i}" aria-label="علّم «${esc(String(r.st.text).slice(0, 40))}» تم">
+          <div class="today-task-main">
+            <b>${esc(r.pl.crop || 'محصول')}${r.pl.area ? ' — ' + esc(r.pl.areaLabel || (r.pl.area + ' فدان')) : ''}</b>
+            <span>${esc(r.st.text)}</span>
+            <small>خطوة ${tdNum(r.i + 1)} من ${tdNum((r.pl.steps || []).length)}${r.pl.start ? ' · بدأت ' + esc(fmtDate(r.pl.start)) : ''}</small>
+            <button type="button" class="today-open" data-td-open="${esc(r.pl.id)}" data-td-step="${r.i}">افتح الخطة</button>
+          </div></div>`).join('')}</div>`).join('')}
+      ${done.length ? `<p class="today-empty">✅ خلصت النهاردة: ${tdNum(done.length)}</p>` : ''}</div>`;
+    box.querySelectorAll('[data-td-open]').forEach(b => b.onclick = () => SECTIONS.plans(null, { planId: b.dataset.tdOpen, stepIndex: +b.dataset.tdStep }));
+    box.querySelectorAll('[data-td-plan]').forEach(cb => cb.onchange = async () => {
+      const planId = cb.dataset.tdPlan, idx = +cb.dataset.tdI;
+      cb.disabled = true;
+      try {
+        const pl = plans.find(x => x.id === planId);
+        if (!pl) throw new Error('الخطة مش موجودة، حدّث الصفحة وجرّب تاني.');
+        const steps = (pl.steps || []).map((s, i) => i === idx ? Object.assign({}, s, { done: cb.checked, doneAt: cb.checked ? Date.now() : null }) : s);
+        await api('/api/plans/' + planId, { method: 'PUT', body: { steps } });
+        pl.steps = steps;
+        if (cb.checked) toast('تمام ✅ الخطوة اتعلّمت خلصت');
+        renderTasks(); renderChips();
+      } catch (e) { cb.checked = !cb.checked; cb.disabled = false; toast(e.message); }
+    });
+  };
+  const renderPrayer = () => {
+    const box = $('#td-prayer'); if (!box) return;
+    if (!adhanTimes) {
+      box.innerHTML = '<div class="card"><h2>🕌 مواقيت الصلاة</h2><p class="today-empty">بنجيب المواقيت…</p></div>';
+      return;
+    }    const np = tdNextPrayer(), place = adhanScreenPlace();
+    box.innerHTML = `<div class="card"><h2>🕌 مواقيت الصلاة</h2>
+      <div class="today-next"><span>الصلاة القادمة: <b>${TD_PRAYERS.find(x => x[0] === np.key)[1]}</b></span>
+        <b dir="ltr">${tdPrayerTime(np.key)}</b><span class="today-countdown">باقي ${tdLeftText(np.left)}</span></div>
+      <div class="today-prayers">${TD_PRAYERS.map(([k, name]) => `<div class="today-prayer ${k === np.key ? 'next' : ''}"><span>${name}</span><b dir="ltr">${tdPrayerTime(k) || '—'}</b></div>`).join('')}</div>
+      <p class="muted" style="margin-top:8px">الطريقة المصرية${place ? ' · ' + esc(place) : ''}</p></div>`;
+  };
+  const renderWeather = async () => {
+    const box = $('#td-weather'); if (!box) return;
+    box.innerHTML = '<div class="card"><h2>🌤️ الطقس النهاردة</h2><p class="today-empty">بنجيب الطقس…</p></div>';
+    const w = await todayWeather();
+    if (myNavSeq !== navSeq || !$('#td-weather')) return;
+    if (!w) {
+      box.innerHTML = '<div class="card"><h2>🌤️ الطقس النهاردة</h2><p class="today-empty">مش قادر أجيب الطقس دلوقتي. افتح الرئيسية ودوس «هات الطقس».</p></div>';
+      return;
+    }
+    const d = w.daily, times = d.time || [], idx = times.indexOf(today) >= 0 ? times.indexOf(today) : 0;
+    const mx = Math.round(d.temperature_2m_max[idx]), mn = Math.round(d.temperature_2m_min[idx]);
+    const rain = Number(d.precipitation_sum[idx] || 0), wind = Math.round(Number((d.wind_speed_10m_max || [])[idx] || 0));
+    const tips = [];
+    if (mn <= 5) tips.push('⚠️ صقيع محتمل: غطّي الشتلات الحساسة واروي قبل الفجر إن أمكن.');
+    if (mx >= 38) tips.push('🔥 حر شديد: ري الصبح بدري أو آخر النهار، وتجنب الرش وقت الظهيرة.');
+    if (rain >= 5) tips.push('🌧️ مطر متوقع: أجّل الرش والتسميد الورقي لحد ما المطر يخلص.');
+    if (wind >= 30) tips.push('💨 رياح قوية: أجّل رش المبيدات عشان ما تنجرفش.');
+    if (!tips.length) tips.push('✅ الجو مناسب للري والرش والعمليات الزراعية النهاردة.');
+    box.innerHTML = `<div class="card"><h2>🌤️ الطقس النهاردة</h2>
+      <div class="today-next"><b>${Math.round(w.current.temperature_2m)}°</b><span>${esc(tdWmoText(w.current.weather_code))}</span>
+      <span class="muted">من ${mn}° لـ ${mx}°${rain ? ' · مطر ' + rain + ' مم' : ''} · رياح ${wind} كم/س</span></div>
+      ${tips.map(t => `<div class="today-alert">${t}</div>`).join('')}</div>`;
+    renderChips();
+  };
+  const renderReminders = () => {
+    const box = $('#td-reminders'); if (!box) return;
+    const todays = reminders.filter(r => r && r.at && tdDayISO(new Date(r.at)) === today).sort((a, b) => a.at - b.at);
+    if (!todays.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="card"><h2>⏰ تذكيرات النهاردة</h2>${todays.map(r => `<div class="today-task"><div class="today-task-main">
+      <span><b>${new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(r.at))}</b> · ${esc(r.text)}</span></div></div>`).join('')}</div>`;
+  };
+  const renderVisits = () => {
+    const box = $('#td-visits'); if (!box) return;
+    const items = [];
+    for (const r of reports) {
+      if (r.next === today) items.push('زيارة ' + esc(r.farm || 'مزرعة') + (r.farmOwner ? ' — ' + esc(r.farmOwner) : ''));
+      const pd = r.programmeDate || r.programDate;
+      if (pd === today) items.push('برنامج تسميدي في ' + esc(r.farm || 'مزرعة'));
+    }
+    if (!items.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="card"><h2>📋 زيارات ومتابعات النهاردة</h2>
+      ${items.map(t => `<div class="today-task"><div class="today-task-main"><span>${t}</span></div></div>`).join('')}
+      <button class="btn ghost small" id="td-go-reports">افتح التقارير</button></div>`;
+    const b = $('#td-go-reports'); if (b) b.onclick = () => SECTIONS.reports();
+  };
+  renderTasks(); renderChips(); renderPrayer(); renderReminders(); renderVisits();
+  if (!adhanTimes) loadAdhanTimes().then(() => {
+    if (myNavSeq !== navSeq || !$('#td-prayer')) return;
+    if (!adhanTimes) {
+      setHTML('#td-prayer', '<div class="card"><h2>🕌 مواقيت الصلاة</h2><p class="today-empty">مش قادر أجيب المواقيت دلوقتي — افتح «ديني ← مواقيت الصلاة» وجرّب تاني.</p></div>');
+      return;
+    }
+    renderPrayer(); renderChips();
+  });
+  renderWeather();
+  // العد التنازلي بيتحدث كل دقيقة وهو على الشاشة بس
+  const tdClock = setInterval(() => {
+    if (myNavSeq !== navSeq || !$('#td-prayer')) { clearInterval(tdClock); return; }
+    renderPrayer(); renderChips();
+  }, 60000);
 };
 
 // دليل المحصول — v59: النعناع الشامل + خانة الورود جنب الخضار
