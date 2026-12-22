@@ -7300,6 +7300,14 @@ SECTIONS.messages = async function () {
     <div id="msg-chooser"></div>
     <div id="msg-list"><p class="muted" style="margin-top:10px">بنجيب محادثاتك…</p></div></div>`);
   let convs = [];
+  // v132: البحث في الرسايل بيدوّر كمان في الأصدقاء نفسهم، مش في المحادثات الموجودة بس —
+  // صديق لسه مفيش بينكم كلام (أو محادثته اتمسحت من عندك) كان مش بيظهر في البحث خالص.
+  let friendList = null;
+  const loadFriends = async () => {
+    if (friendList) return friendList;
+    try { const d = await api('/api/friends'); friendList = d.friends || []; } catch (e) { friendList = []; }
+    return friendList;
+  };
   const when = at => {
     if (!at) return '';
     const d = new Date(at), now = new Date();
@@ -7318,6 +7326,10 @@ SECTIONS.messages = async function () {
   const render = () => {
     const q = ($('#msg-q').value || '').trim().toLowerCase();
     const list = convs.filter(c => !q || c.name.toLowerCase().includes(q) || c.username.includes(q));
+    // أصدقاء مطابقين للبحث ولسه مش في قايمة المحادثات (مفيش كلام بينكم أو المحادثة اتمسحت)
+    const inConvs = new Set(convs.map(c => c.username));
+    const newFriends = q ? (friendList || []).filter(f =>
+      !inConvs.has(f.username) && ((f.name || '').toLowerCase().includes(q) || (f.username || '').toLowerCase().includes(q))) : [];
     $('#msg-list').innerHTML = (q ? '' : `<div class="conv houka-conv" data-houka-conv role="button" tabindex="0"><span class="conv-ava houka-conv-ava">${houkaIcon('conv-houka')}<i class="dot"></i></span><span class="conv-main"><span class="conv-top"><b>حوكا AI</b></span><span class="presence on">🟢 متصل دلوقتي</span><span class="conv-prev">اسأل أي حاجة 🌱</span></span></div>`) + list.map((c, i) => `
       <div class="conv${c.unread ? ' unread' : ''}" data-conv="${esc(c.username)}" role="button" tabindex="0">
         ${profileLink(c, avatar(c))}
@@ -7328,6 +7340,15 @@ SECTIONS.messages = async function () {
         </span>
         ${c.unread ? `<span class="conv-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
         <button type="button" class="conv-del" data-delconv="${esc(c.username)}" aria-label="حذف المحادثة مع ${esc(c.name)}" title="حذف المحادثة">⋯</button>
+      </div>`).join('')
+      + newFriends.map(f => `
+      <div class="conv friend-new" data-friendnew="${esc(f.username)}" role="button" tabindex="0">
+        <span class="conv-ava">${f.photo ? `<img src="${esc(f.photo)}" alt="">` : uiIcon('user')}</span>
+        <span class="conv-main">
+          <span class="conv-top"><b>${esc(f.name)}${founderBadge(f)}</b></span>
+          <span class="muted" dir="ltr">@${esc(f.username)}</span>
+          <span class="conv-prev">صديق — ابدأ محادثة جديدة مع ${esc(f.name.split(' ')[0])}</span>
+        </span>
       </div>`).join('')
       || `<p class="muted" style="margin-top:10px">${convs.length ? 'مفيش محادثة بالاسم ده.' : 'لسه معندكش أصدقاء، ضيف زمايلك من خانة الأصدقاء وابدأوا كلام 💬'}</p>`;
     const delConv = async c => {
@@ -7367,6 +7388,12 @@ SECTIONS.messages = async function () {
       };
     });
     bindProfileLinks($('#msg-list'));
+    document.querySelectorAll('[data-friendnew]').forEach(b => {
+      b.onclick = () => {
+        const f = (friendList || []).find(x => x.username === b.dataset.friendnew);
+        if (f) open(f);
+      };
+    });
     const hc = document.querySelector('[data-houka-conv]'); if (hc) hc.onclick = () => SECTIONS.houka();
   };
   $('#msg-settings').onclick = () => {
@@ -7392,6 +7419,7 @@ SECTIONS.messages = async function () {
     const d = await api('/api/messages');
     convs = d.conversations || [];
     render();
+    loadFriends().then(() => { const el = $('#msg-q'); if (el && el.value.trim()) render(); });
     const mb = $('#msg-badge');
     if (mb) { mb.textContent = d.totalUnread > 99 ? '99+' : d.totalUnread;
       mb.style.display = d.totalUnread ? 'flex' : 'none'; }
