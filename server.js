@@ -566,9 +566,12 @@ async function generateNotifications(me) {
     r.notified = true; changed = true;
     add('reminder-' + r.id, '⏰', 'تذكير', r.text, r.target || 'notifications');
   }
-  // keep last 200 per user
-  const mine = db.notifications.filter(n => n.user === me.id).sort((a,b) => b.at - a.at);
-  if (mine.length > 200) { const drop = new Set(mine.slice(200).map(n => n.id)); db.notifications = db.notifications.filter(n => !drop.has(n.id)); changed = true; }
+  // keep last 200 visible + last 200 deleted tombstones per user; tombstones stop
+  // a deleted generated notification (weather/prayer/plan) from being recreated.
+  const mineVisible = db.notifications.filter(n => n.user === me.id && !n.deleted).sort((a,b) => b.at - a.at);
+  const mineDeleted = db.notifications.filter(n => n.user === me.id && n.deleted).sort((a,b) => (b.deletedAt || b.at) - (a.deletedAt || a.at));
+  const drop = new Set([...mineVisible.slice(200), ...mineDeleted.slice(200)].map(n => n.id));
+  if (drop.size) { db.notifications = db.notifications.filter(n => !drop.has(n.id)); changed = true; }
   if (changed) save();
   if (fresh.length) await pushNew(fresh); // phone-screen push for new notifications/reminders
 }
@@ -598,10 +601,10 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '84' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '86' }); res.end(d2);
       });
     }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '84' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '86' });
     res.end(data);
   });
 }
@@ -2222,8 +2225,8 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 85 });
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 85, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 86 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 86, users: db.users.length, storage: usePg ? 'postgres' : 'file' });
   if (p === '/api/ai-status' && method === 'GET') return sendJson(res, 200, await aiStatus()); // temporary diagnostic, no secrets
 
   if (p === '/api/register' && method === 'POST') {
@@ -2465,21 +2468,35 @@ async function api(req, res, url) {
   if (p === '/api/notifications' && method === 'GET') {
     if (needAuth()) return;
     await generateNotifications(me);
-    const items = db.notifications.filter(n => n.user === me.id).sort((a, b) => b.at - a.at).slice(0, 100);
-    return sendJson(res, 200, { items, unread: items.filter(n => !n.read).length });
+    const visible = db.notifications.filter(n => n.user === me.id && !n.deleted).sort((a, b) => b.at - a.at);
+    return sendJson(res, 200, { items: visible.slice(0, 100), unread: visible.filter(n => !n.read).length });
   }
   if (p === '/api/notifications/read' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
-    for (const n of db.notifications) if (n.user === me.id && (b.all || n.id === b.id)) n.read = true;
+    for (const n of db.notifications) if (n.user === me.id && !n.deleted && (b.all || n.id === b.id)) n.read = true;
     save();
-    const unread = db.notifications.filter(n => n.user === me.id && !n.read).length;
+    const unread = db.notifications.filter(n => n.user === me.id && !n.deleted && !n.read).length;
     return sendJson(res, 200, { ok: true, unread });
+  }
+  if (p === '/api/notifications/delete' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const all = b.all === true;
+    const id = typeof b.id === 'string' ? b.id : '';
+    if (!all && !id) return sendJson(res, 400, { error: 'اختار إشعار تمسحه أو امسح الكل' });
+    const targets = db.notifications.filter(n => n.user === me.id && !n.deleted && (all || n.id === id));
+    if (!all && !targets.length) return sendJson(res, 404, { error: 'الإشعار مش موجود' });
+    const deletedAt = Date.now();
+    for (const n of targets) { n.deleted = true; n.deletedAt = deletedAt; n.read = true; }
+    save();
+    const unread = db.notifications.filter(n => n.user === me.id && !n.deleted && !n.read).length;
+    return sendJson(res, 200, { ok: true, deleted: targets.length, unread });
   }
   if (p === '/api/notifications/action' && method === 'POST') {
     if (needAuth()) return;
     const b = await readBody(req);
-    const n = db.notifications.find(x => x.user === me.id && x.id === b.id);
+    const n = db.notifications.find(x => x.user === me.id && !x.deleted && x.id === b.id);
     if (!n) return sendJson(res, 404, { error: 'الإشعار مش موجود' });
     if (b.action === 'done' && n.meta && n.meta.kind === 'plan-step') {
       const pl = db.plans.find(x => x.owner === me.id && x.id === n.meta.planId);
@@ -2488,7 +2505,7 @@ async function api(req, res, url) {
       st.done = true; st.doneAt = Date.now();
       // علّم إشعاري نفس الخطوة (قبلها بيوم وصباحها) كمقروءين
       for (const x of db.notifications)
-        if (x.user === me.id && x.meta && x.meta.kind === 'plan-step' &&
+        if (x.user === me.id && !x.deleted && x.meta && x.meta.kind === 'plan-step' &&
             x.meta.planId === n.meta.planId && x.meta.stepIndex === n.meta.stepIndex) x.read = true;
       save();
       return sendJson(res, 200, { ok: true, done: true, planId: pl.id, stepIndex: n.meta.stepIndex });
