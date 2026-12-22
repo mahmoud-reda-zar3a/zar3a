@@ -33,7 +33,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='122';
+  var V='123';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -748,6 +748,10 @@ body.houka-open header.top,body.houka-open nav.bottom,body.houka-open #back{disp
 .call-info b{color:var(--green)}
 .call-info .muted{color:#52604e!important;font-weight:700}
 .call-timer{display:inline-flex;align-items:center;justify-content:center;margin-top:7px;padding:3px 16px;border:1.5px solid rgba(20,83,47,.45);border-radius:999px;background:#eef4e9;color:var(--green);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.18rem;font-weight:800;letter-spacing:2px;font-variant-numeric:tabular-nums;line-height:1.45;direction:ltr}
+/* v123: أزرار المكالمة والعدّاد في آخر الشاشة بدل النص */
+.call-bottom{position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px}
+.call-bottom .call-controls{position:static;margin-top:0!important}
+.call-bottom .call-timer{margin-top:0}
 .call-overlay .call-btn-wrap{color:var(--green)!important}
 .call-overlay #call-local{border-color:var(--green)!important;box-shadow:0 12px 30px rgba(20,83,47,.25);top:calc(28px + env(safe-area-inset-top))!important;inset-inline-end:28px!important}
 .call-overlay .call-ctl{box-shadow:0 12px 26px rgba(20,83,47,.22),inset 0 1px 0 rgba(255,255,255,.8)!important}

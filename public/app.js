@@ -5298,13 +5298,14 @@ function callEls() {
       <div id="call-avatar-wrap"><span class="call-ring ring-1"></span><span class="call-ring ring-2"></span><span class="call-ring ring-3"></span><div id="call-avatar"></div><span id="call-kind-badge"></span></div>
       <div id="call-tap" style="display:none;position:relative;z-index:3"><button class="btn gold" id="call-tap-btn" style="display:inline-flex;align-items:center;gap:8px">${icon('play','sm')}<span>دوس عشان تشوف وتسمع اللي بيكلمك</span></button></div>
       <video id="call-local" autoplay playsinline webkit-playsinline muted disablepictureinpicture></video>
-      <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div><div id="call-timer" class="call-timer" dir="ltr" aria-label="مدة المكالمة" style="display:none">00:00:00</div></div>
+      <div class="call-info"><b id="call-title"></b><div id="call-status" class="muted"></div></div>
+      <div class="call-bottom"><div id="call-timer" class="call-timer" dir="ltr" aria-label="مدة المكالمة" style="display:none">00:00:00</div>
       <div class="call-controls">
         <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-cream" id="call-mute" title="كتم الصوت" aria-label="كتم الصوت">${icon('micOff')}</button><span id="call-mute-label">كتم</span></span>
         <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-speaker" id="call-speaker" title="الاسبيكر" aria-label="تشغيل الاسبيكر" aria-pressed="false">${icon('speakerOff')}</button><span id="call-speaker-label">الاسبيكر</span></span>
         <span class="call-btn-wrap" id="call-cam-wrap"><button class="icon-btn call-ctl ib-blue" id="call-cam" title="الكاميرا" aria-label="الكاميرا">${icon('camera')}</button><span id="call-cam-label">الكاميرا</span></span>
         <span class="call-btn-wrap"><button class="icon-btn call-ctl ib-end" id="call-end" title="إنهاء المكالمة" aria-label="إنهاء المكالمة">${icon('phone')}</button><span>إنهاء</span></span>
-      </div>`;
+      </div></div>`;
     document.body.appendChild(ov);
     ov.querySelector('#call-end').onclick = () => endCall(true);
     ov.querySelector('#call-tap-btn').onclick = () => playRemote(true);
