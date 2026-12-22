@@ -111,7 +111,14 @@ const DEENI_ICON_PATHS = {
   mosque:'<path d="M5 21v-7a7 7 0 0 1 14 0v7"/><path d="M3 21h18"/><path d="M12 7V3M10.5 4.5h3"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/><path d="M17.5 3.5l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z"/>',
-  adhan:'<path d="M6 21v-6a6 6 0 0 1 12 0v6"/><path d="M4 21h16"/><path d="M12 9V5M10.8 6.2h2.4"/><path d="M18.5 5.5a5 5 0 0 1 0 6M5.5 5.5a5 5 0 0 0 0 6"/>'
+  adhan:'<path d="M6 21v-6a6 6 0 0 1 12 0v6"/><path d="M4 21h16"/><path d="M12 9V5M10.8 6.2h2.4"/><path d="M18.5 5.5a5 5 0 0 1 0 6M5.5 5.5a5 5 0 0 0 0 6"/>',
+  fajr:'<path d="M4 19h16"/><path d="M7 19a5 5 0 0 1 10 0"/><path d="M12 10V6M9.5 8.5 12 6l2.5 2.5"/><path d="M5 5l.7 1.8L7.5 7.5l-1.8.7L5 10l-.7-1.8L2.5 7.5l1.8-.7zM19 3l.6 1.4L21 5l-1.4.6L19 7l-.6-1.4L17 5l1.4-.6z"/>',
+  dhuhr:'<circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.8 4.8l1.8 1.8M17.4 17.4l1.8 1.8M19.2 4.8l-1.8 1.8M6.6 17.4l-1.8 1.8"/>',
+  asr:'<path d="M4 19h16"/><circle cx="12" cy="13" r="4"/><path d="M12 4v2M5.2 6.2l1.4 1.4M18.8 6.2l-1.4 1.4M3 13h2M19 13h2"/>',
+  pin:'<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+  gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>',
+  bell:'<path d="M18 16H6c1.2-1.5 1.8-3 1.8-5.2A4.6 4.6 0 0 1 12 6a4.6 4.6 0 0 1 4.2 4.8c0 2.2.6 3.7 1.8 5.2z"/><path d="M10 19a2.2 2.2 0 0 0 4 0M12 6V4"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'
 };
 const deeniIcon = (name, cls='') => `<span class="deeni-ic ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${DEENI_ICON_PATHS[name]||''}</svg></span>`;
 
@@ -2046,72 +2053,292 @@ SECTIONS.deeni = function () {
       'دمياط':[31.417,31.814],'العريش':[31.132,33.803],'مطروح':[31.354,27.237]
     };
     const norm = t => String(t||'').trim().replace(/[ً-ٰٟ]/g,'').replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ');
-    body.innerHTML = `<div class="prayer-ui"><h2 class="deeni-head">${deeniIcon('prayerClock')} مواقيت الصلاة</h2>
-      <div class="flex"><input id="pr-city" placeholder="المدينة، مثال: أبو حمص" value="أبو حمص" style="flex:2">
-      <button class="btn small" id="pr-go">هات المواقيت</button>
-      <button class="btn small gold" id="pr-gps">📍 موقعي</button></div>
-      <div id="pr-out" class="muted" style="margin-top:10px"></div><div id="ad-box"></div></div>`;
-    adhanUI($('#ad-box'));
     const names = { Fajr:'الفجر', Sunrise:'الشروق', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
+    const prayerIcons = { Fajr:'fajr', Sunrise:'sunrise', Dhuhr:'dhuhr', Asr:'asr', Maghrib:'sunset', Isha:'moon' };
+    const orderAll = ['Fajr','Sunrise','Dhuhr','Asr','Maghrib','Isha'];
+    const orderPrayer = ['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+    const dayNames = ['أحد','إثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'];
+    const monthFmt = new Intl.DateTimeFormat('ar-EG', { month:'long', year:'numeric' });
+    const gregFmt = new Intl.DateTimeFormat('ar-EG', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+    let hijriDayFmt = null, hijriMonthFmt = null;
+    try {
+      hijriDayFmt = new Intl.DateTimeFormat('ar-EG-u-ca-islamic', { day:'numeric' });
+      hijriMonthFmt = new Intl.DateTimeFormat('ar-EG-u-ca-islamic', { month:'long', year:'numeric' });
+    } catch (e) {}
+    const startOfDay = d => { const x = new Date(d); x.setHours(0,0,0,0); return x; };
+    const addDays = (d, n) => { const x = startOfDay(d); x.setDate(x.getDate() + n); return x; };
+    const sameDay = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime();
+    const hijriDay = d => {
+      if (!hijriDayFmt) return '';
+      try { return hijriDayFmt.format(d).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^0-9]/g,''); } catch (e) { return ''; }
+    };
+    const hijriMonth = d => {
+      if (!hijriMonthFmt) return '';
+      try { return hijriMonthFmt.format(d).replace(/\s*هـ?\s*$/,''); } catch (e) { return ''; }
+    };
+    const adhanStatus = () => {
+      const s = adhanSettings();
+      const any = orderPrayer.some(k => !s.enabled || s.enabled[k]);
+      return s.enabledAll !== false && any;
+    };
+    const hourNow = new Date().getHours();
+    const greeting = hourNow < 12 ? 'صباح الخير' : 'مساء الخير';
+    const azkarHint = hourNow < 15 ? 'لا تنسَ أذكار الصباح' : 'لا تنسَ أذكار المساء';
+
+    body.innerHTML = `<div class="prayer-ui prayer-v66">
+      <section class="prayer-hero" aria-label="الصلاة القادمة">
+        <svg class="prayer-hero-art" viewBox="0 0 640 250" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="prSky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b5a43"/><stop offset=".55" stop-color="#0d6b4f"/><stop offset="1" stop-color="#7fb069"/></linearGradient>
+            <linearGradient id="prTower" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f2d492"/><stop offset=".55" stop-color="#d9a228"/><stop offset="1" stop-color="#8a6508"/></linearGradient>
+          </defs>
+          <rect width="640" height="250" fill="url(#prSky)"/>
+          <circle cx="92" cy="52" r="34" fill="#fff3c4" opacity=".22"/><circle cx="92" cy="52" r="19" fill="#ffe9a8" opacity=".8"/>
+          <path d="M0 205 C90 178 150 196 235 184 C330 170 390 194 485 182 C555 173 605 188 640 178 L640 250 L0 250Z" fill="#083d2b" opacity=".72"/>
+          <path d="M0 226 C110 204 205 224 320 212 C435 200 530 222 640 208 L640 250 L0 250Z" fill="#062f21"/>
+          <g opacity=".96">
+            <path d="M512 250 L526 72 L552 34 L578 72 L592 250Z" fill="url(#prTower)"/>
+            <path d="M526 72 L552 34 L578 72Z" fill="#14532F"/>
+            <rect x="540" y="104" width="24" height="58" rx="12" fill="#14532F" opacity=".82"/>
+            <rect x="522" y="178" width="60" height="10" rx="5" fill="#14532F" opacity=".75"/>
+            <path d="M430 250v-34c0-24 20-42 45-42s45 18 45 42v34Z" fill="#0b4a35"/>
+            <path d="M430 216c14-28 76-28 90 0" fill="none" stroke="#d9a228" stroke-width="5"/>
+            <path d="M475 174v-18M466 164h18" stroke="#ffe9a8" stroke-width="5" stroke-linecap="round"/>
+          </g>
+          <g fill="none" stroke="#fff3c4" stroke-width="3" stroke-linecap="round" opacity=".8">
+            <path d="M70 226v-34M70 204c-15 0-24-9-25-24 15 0 24 8 25 24zm0-6c2-15 11-22 25-23-1 14-10 22-25 23z"/>
+          </g>
+        </svg>
+        <div class="prayer-hero-copy">
+          <div class="prayer-brand"><span class="prayer-sprout" aria-hidden="true">🌱</span><span>زرعة</span></div>
+          <h2>مواقيت الصلاة والأذان</h2>
+          <p>${greeting} · ${azkarHint}</p>
+        </div>
+        <div class="prayer-hero-pills">
+          <button type="button" class="prayer-pill" id="pr-location-pill">${deeniIcon('pin')}<span id="pr-location-label">أبو حمص</span></button>
+          <button type="button" class="prayer-pill" id="pr-adhan-pill"><span class="prayer-status-dot ${adhanStatus() ? 'on' : 'off'}"></span><span id="pr-adhan-label">${adhanStatus() ? 'الأذان مفعّل' : 'الأذان متوقف'}</span>${deeniIcon('gear')}</button>
+        </div>
+      </section>
+
+      <div class="prayer-location-tools">
+        <input id="pr-city" placeholder="المدينة، مثال: أبو حمص" value="أبو حمص" aria-label="اسم المدينة">
+        <button class="btn small" id="pr-go">هات المواقيت</button>
+        <button class="btn small gold" id="pr-gps">${deeniIcon('pin')}<span>موقعي</span></button>
+      </div>
+      <div id="pr-out" class="prayer-out" aria-live="polite"></div>
+      <div id="ad-box"></div>
+    </div>`;
+    adhanUI($('#ad-box'));
+
     let timer = null;
+    let selectedDate = startOfDay(new Date());
+    let current = { lat:31.106, lon:30.309, label:'أبو حمص' };
+    let todayData = null;
+
+    const mins = (t, k) => { const [h,m] = String(t[k] || '00:00').slice(0,5).split(':').map(Number); return h*60+m; };
+    const fmtCountdown = sec => {
+      sec = Math.max(0, Math.ceil(sec));
+      const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = sec%60;
+      return [h,m,s].map(n => String(n).padStart(2,'0')).join(' : ');
+    };
+    const nextInfo = t => {
+      const now = new Date();
+      const cur = now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds();
+      let next = orderPrayer.find(k => mins(t,k)*60 > cur);
+      let nextSec, prev, prevSec;
+      if (next) {
+        nextSec = mins(t,next)*60;
+        const idx = orderPrayer.indexOf(next);
+        if (idx > 0) { prev = orderPrayer[idx-1]; prevSec = mins(t,prev)*60; }
+        else { prev = 'Isha'; prevSec = mins(t,'Isha')*60 - 86400; }
+      } else {
+        next = 'Fajr'; nextSec = mins(t,'Fajr')*60 + 86400;
+        prev = 'Isha'; prevSec = mins(t,'Isha')*60;
+      }
+      const total = Math.max(1, nextSec - prevSec);
+      const elapsed = Math.min(100, Math.max(0, ((cur - prevSec) / total) * 100));
+      return { next, prev, left: nextSec - cur, elapsed };
+    };
+
+    const calendarHTML = () => {
+      const sunday = addDays(selectedDate, -selectedDate.getDay());
+      const days = Array.from({length:7}, (_,i) => addDays(sunday, i));
+      return `<section class="prayer-calendar" aria-label="تقويم الأسبوع">
+        <div class="prayer-calendar-head">
+          <button type="button" class="prayer-week-arrow" data-week="-1" aria-label="الأسبوع اللي قبله">›</button>
+          <div><b>${esc(monthFmt.format(selectedDate))}</b><span>${esc(hijriMonth(selectedDate))} هـ</span></div>
+          <button type="button" class="prayer-week-arrow" data-week="1" aria-label="الأسبوع اللي بعده">‹</button>
+        </div>
+        <div class="prayer-week">
+          ${days.map(d => `<button type="button" class="prayer-day ${sameDay(d, selectedDate) ? 'selected' : ''} ${sameDay(d, new Date()) ? 'today' : ''}" data-date="${d.toISOString()}" aria-label="${esc(gregFmt.format(d))}">
+            <span>${dayNames[d.getDay()]}</span><b>${d.getDate()}</b><small>${esc(hijriDay(d))}</small>${sameDay(d, new Date()) ? '<i></i>' : ''}
+          </button>`).join('')}
+        </div>
+      </section>`;
+    };
+
+    const heroCountdownHTML = (d, label) => {
+      const t = d.data.timings;
+      const info = nextInfo(t);
+      const hijri = d.data.date.hijri;
+      return `<section class="prayer-count-card" aria-label="العد التنازلي للصلاة القادمة">
+        <div class="prayer-count-ring" id="pr-ring" style="--pct:${info.elapsed.toFixed(2)}">
+          <svg viewBox="0 0 220 220" aria-hidden="true">
+            <circle class="ring-track" cx="110" cy="110" r="96"></circle>
+            <circle class="ring-progress" cx="110" cy="110" r="96"></circle>
+            <circle class="ring-dot" r="8"></circle>
+          </svg>
+          <div class="prayer-count-center">
+            <span>الصلاة القادمة</span>
+            <b id="pr-next-name">${names[info.next]}</b>
+            <strong id="pr-countdown" dir="ltr">${fmtCountdown(info.left)}</strong>
+            <button type="button" class="prayer-next-time" id="pr-next-time">${deeniIcon('bell')}<span dir="ltr">${t[info.next].slice(0,5)}</span></button>
+          </div>
+        </div>
+        <p class="prayer-elapsed" id="pr-elapsed">انقضى ${Math.round(info.elapsed)}٪ منذ ${names[info.prev]}</p>
+        <div class="prayer-ornament" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+        <div class="prayer-hero-date"><b>${hijri.day} ${esc(hijri.month.ar)} ${hijri.year} هـ</b><span>${esc(gregFmt.format(new Date()))} م</span></div>
+        <div class="prayer-strip" aria-label="مواقيت اليوم">
+          ${orderAll.map(k => `<div class="prayer-strip-item ${k === info.next ? 'next' : ''}" data-strip="${k}">${deeniIcon(prayerIcons[k])}<span>${names[k]}</span><b dir="ltr">${t[k].slice(0,5)}</b>${k === info.next ? '<i></i>' : ''}</div>`).join('')}
+        </div>
+      </section>`;
+    };
+
+    const updateCountdown = () => {
+      const ring = $('#pr-ring');
+      if (!ring || !todayData) {
+        if (timer) { clearInterval(timer); timer = null; }
+        return;
+      }
+      const t = todayData.data.timings;
+      const info = nextInfo(t);
+      ring.style.setProperty('--pct', info.elapsed.toFixed(2));
+      const dot = ring.querySelector('.ring-dot');
+      if (dot) {
+        const angle = (-90 + info.elapsed * 3.6) * Math.PI / 180;
+        dot.setAttribute('cx', (110 + 96 * Math.cos(angle)).toFixed(1));
+        dot.setAttribute('cy', (110 + 96 * Math.sin(angle)).toFixed(1));
+      }
+      setText('#pr-next-name', names[info.next]);
+      setText('#pr-countdown', fmtCountdown(info.left));
+      setText('#pr-elapsed', `انقضى ${Math.round(info.elapsed)}٪ منذ ${names[info.prev]}`);
+      const timeBtn = $('#pr-next-time span:last-child');
+      if (timeBtn) timeBtn.textContent = t[info.next].slice(0,5);
+      document.querySelectorAll('[data-strip]').forEach(el => {
+        const isNext = el.dataset.strip === info.next;
+        el.classList.toggle('next', isNext);
+        let dotEl = el.querySelector('i');
+        if (isNext && !dotEl) { dotEl = document.createElement('i'); el.appendChild(dotEl); }
+        if (!isNext && dotEl) dotEl.remove();
+      });
+      document.querySelectorAll('.prayer-row[data-prayer]').forEach(el => {
+        el.classList.toggle('next', sameDay(selectedDate, new Date()) && el.dataset.prayer === info.next);
+      });
+    };
+
     const show = (d, label) => {
       const t = d.data.timings;
-      const order = ['Fajr','Dhuhr','Asr','Maghrib','Isha'];
-      const mins = k => { const [h,m] = t[k].slice(0,5).split(':').map(Number); return h*60+m; };
-      const renderNext = () => {
-        const now = new Date(), cur = now.getHours()*60 + now.getMinutes() + now.getSeconds()/60;
-        let next = order.find(k => mins(k) > cur), left;
-        if (next) left = mins(next) - cur;
-        else { next = 'Fajr'; left = 1440 - cur + mins('Fajr'); }
-        const h = Math.floor(left/60), m = Math.floor(left%60);
-        const el = $('#pr-next');
-        if (el) el.innerHTML = `الصلاة الجاية: <b>${names[next]}</b> الساعة ${t[next].slice(0,5)} — باقي ${h ? h + ' ساعة و' : ''}${m} دقيقة`;
-      };
-      const prayerIcons={Fajr:'sunrise',Sunrise:'sun',Dhuhr:'sun',Asr:'sunset',Maghrib:'sunset',Isha:'moon'};
+      const hijri = d.data.date.hijri;
+      const isToday = sameDay(selectedDate, new Date());
+      if (isToday) todayData = d;
+      const info = todayData ? nextInfo(todayData.data.timings) : null;
+      setText('#pr-location-label', label);
       setHTML('#pr-out',
-        `<div class="prayer-date"><b>${esc(label)}</b> — ${d.data.date.hijri.day} ${d.data.date.hijri.month.ar} ${d.data.date.hijri.year} هـ — الطريقة المصرية</div>
-         <div id="pr-next" class="prayer-next"></div>` +
-        Object.keys(names).map(k => `<div class="prayer-row ${k.toLowerCase()}"><span class="prayer-name">${deeniIcon(prayerIcons[k])}${names[k]}</span><b>${t[k].slice(0,5)}</b></div>`).join(''));
-      renderNext();
-      clearInterval(timer); timer = setInterval(renderNext, 30000);
+        (todayData ? heroCountdownHTML(todayData, label) : '') +
+        calendarHTML() +
+        `<div class="prayer-ornament prayer-section-ornament" aria-hidden="true"><span></span><i>✦</i><span></span></div>
+         <section class="prayer-rows" aria-label="مواقيت الصلاة لليوم المختار">
+           ${orderAll.map(k => `<div class="prayer-row ${k.toLowerCase()} ${isToday && info && k === info.next ? 'next' : ''}" data-prayer="${k}">
+             <span class="prayer-name">${deeniIcon(prayerIcons[k])}<span>${names[k]}</span>${isToday && info && k === info.next ? '<small>القادمة</small>' : ''}</span>
+             <b dir="ltr">${t[k].slice(0,5)}</b>
+           </div>`).join('')}
+         </section>
+         <section class="prayer-date-card" aria-label="التاريخ والموقع">
+           <div class="prayer-date-head"><b>التاريخ</b><span>${deeniIcon('pin')}${esc(label)}</span></div>
+           <div class="prayer-date-grid">
+             <div><span>التقويم الميلادي</span><b>${esc(gregFmt.format(selectedDate))}</b></div>
+             <div><span>التقويم الهجري</span><b>${hijri.day} ${esc(hijri.month.ar)} ${hijri.year} هـ</b></div>
+           </div>
+           <p>${deeniIcon('calendar')}<span>المواقيت بالطريقة المصرية · ${esc(label)}</span></p>
+         </section>`);
+      document.querySelectorAll('[data-week]').forEach(b => b.onclick = () => {
+        selectedDate = addDays(selectedDate, Number(b.dataset.week) * 7);
+        byCoords(current.lat, current.lon, current.label, true);
+      });
+      document.querySelectorAll('[data-date]').forEach(b => b.onclick = () => {
+        selectedDate = startOfDay(new Date(b.dataset.date));
+        byCoords(current.lat, current.lon, current.label, true);
+      });
+      updateCountdown();
+      clearInterval(timer);
+      timer = setInterval(updateCountdown, 1000);
     };
-    const byCoords = async (lat, lon, label) => {
-      setText('#pr-out', 'بنجيب المواقيت…');
+
+    const byCoords = async (lat, lon, label, keepDate) => {
+      current = { lat, lon, label };
+      if (!keepDate) selectedDate = startOfDay(new Date());
+      const out = $('#pr-out');
+      if (out && !out.innerHTML.trim()) out.innerHTML = '<div class="prayer-loading">بنجيب المواقيت…</div>';
       try {
-        const ts = Math.floor(Date.now()/1000);
-        const r = await fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lon}&method=5`);
-        const d = await r.json();
+        const selectedNoon = new Date(selectedDate); selectedNoon.setHours(12,0,0,0);
+        const ts = Math.floor(selectedNoon.getTime()/1000);
+        const requests = [fetch(`https://api.aladhan.com/v1/timings/${ts}?latitude=${lat}&longitude=${lon}&method=5`).then(r => r.json())];
+        if (!sameDay(selectedDate, new Date()) && !todayData) {
+          requests.push(fetch(`https://api.aladhan.com/v1/timings/${Math.floor(Date.now()/1000)}?latitude=${lat}&longitude=${lon}&method=5`).then(r => r.json()));
+        }
+        const [d, today] = await Promise.all(requests);
         if (!d.data || !d.data.timings) throw new Error('bad');
-        show(d, label); adhanUI($('#ad-box'), lat, lon, label);
-      } catch (e) { setText('#pr-out', 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'); }
+        if (today && today.data && today.data.timings) todayData = today;
+        if (sameDay(selectedDate, new Date())) todayData = d;
+        show(d, label);
+        adhanUI($('#ad-box'), lat, lon, label);
+        const s = adhanSettings();
+        const on = adhanStatus();
+        setText('#pr-adhan-label', on ? 'الأذان مفعّل' : 'الأذان متوقف');
+        const dot = document.querySelector('.prayer-status-dot');
+        if (dot) dot.className = 'prayer-status-dot ' + (on ? 'on' : 'off');
+      } catch (e) {
+        setHTML('#pr-out', '<div class="prayer-loading">مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.</div>');
+      }
+    };
+
+    $('#pr-location-pill').onclick = () => {
+      const input = $('#pr-city');
+      input.scrollIntoView({ behavior:'smooth', block:'center' });
+      setTimeout(() => input.focus(), 350);
+    };
+    $('#pr-adhan-pill').onclick = () => {
+      const box = $('#ad-box');
+      if (box) box.scrollIntoView({ behavior:'smooth', block:'start' });
     };
     $('#pr-go').onclick = async () => {
       const city = $('#pr-city').value.trim();
       const hit = CITIES[norm(city)];
       if (hit) return byCoords(hit[0], hit[1], city);
-      setText('#pr-out', 'بندوّر على المدينة…');
+      setHTML('#pr-out', '<div class="prayer-loading">بندوّر على المدينة…</div>');
       try {
         const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(city) + '&count=1&language=ar&countryCode=EG')).json();
         if (g.results && g.results.length) return byCoords(g.results[0].latitude, g.results[0].longitude, g.results[0].name);
-        setText('#pr-out', 'مش لاقي المدينة دي، جرّب اسم مدينة قريبة أو دوس «موقعي».');
-      } catch (e) { setText('#pr-out', 'مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.'); }
+        setHTML('#pr-out', '<div class="prayer-loading">مش لاقي المدينة دي، جرّب اسم مدينة قريبة أو دوس «موقعي».</div>');
+      } catch (e) { setHTML('#pr-out', '<div class="prayer-loading">مش قادر أجيب المواقيت دلوقتي، اتأكد من النت وجرّب تاني.</div>'); }
     };
     $('#pr-gps').onclick = async () => {
       const askCityOrRetry = async (title, intro) => {
         const choice = await locationModal({ title, intro, primaryLabel: 'جرّب تاني' });
         if (choice && choice.action === 'city') { $('#pr-city').value = choice.city; $('#pr-go').click(); }
         else if (choice && choice.action === 'primary') $('#pr-gps').click();
-        else { setText('#pr-out', 'ما قدرناش نحدد موقعك، هنعرض مواقيت أبو حمص:'); byCoords(31.106, 30.309, 'أبو حمص'); }
+        else { setHTML('#pr-out', '<div class="prayer-loading">ما قدرناش نحدد موقعك، هنعرض مواقيت أبو حمص:</div>'); byCoords(31.106, 30.309, 'أبو حمص'); }
       };
       if (!navigator.geolocation) return askCityOrRetry('تحديد الموقع مش متاح هنا', 'المتصفح ده مش بيدعم تحديد الموقع، بس تقدر تكتب مدينتك يدويًا.');
-      setText('#pr-out', 'بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.');
+      setHTML('#pr-out', '<div class="prayer-loading">بنحدد موقعك… اسمح بالموقع لو ظهر طلب الإذن.</div>');
       navigator.geolocation.getCurrentPosition(
-        pos => byCoords(pos.coords.latitude, pos.coords.longitude, 'موقعك الحالي 📍'),
+        pos => byCoords(pos.coords.latitude, pos.coords.longitude, 'موقعك الحالي'),
         () => askCityOrRetry('مش قادر أحدد موقعك', 'غالبًا إذن الموقع مقفول عن زرعة. فعّله بالخطوات دي، أو اكتب مدينتك يدويًا.'),
         { timeout: 10000 });
     };
     byCoords(31.106, 30.309, 'أبو حمص');
   }
+
   function quran() {
     body.innerHTML = `<div class="quran-ui"><h2 class="deeni-head">${deeniIcon('quranBook')} القرآن الكريم</h2>
       <p class="muted">القراءة من مصدر موثّق (Quran.com)، والسماع بصوت مشاري راشد العفاسي من مشغل زرعة اللي بيكمل وانت بتتنقل بين الأقسام. النص القرآني لا يُعدَّل داخل التطبيق.</p>
@@ -4669,7 +4896,7 @@ function adhanSettings() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem('zr3a_adhan') || 'null'); } catch (e) {}
   if (!s && ME && ME.adhan) s = ME.adhan;
-  if (!s) s = { voice:'alafasy', enabled:{Fajr:true,Dhuhr:true,Asr:true,Maghrib:true,Isha:true}, lat:31.106, lon:30.309, label:'أبو حمص' };
+  if (!s) s = { voice:'alafasy', enabledAll:true, enabled:{Fajr:true,Dhuhr:true,Asr:true,Maghrib:true,Isha:true}, lat:31.106, lon:30.309, label:'أبو حمص' };
   return s;
 }
 let adhanAudio = null, adhanTimes = null, adhanPlayed = {};
@@ -4695,7 +4922,7 @@ setInterval(() => {
   const now = new Date();
   const cur = now.getHours() * 60 + now.getMinutes();
   for (const k of Object.keys(PRAYER_NAMES)) {
-    if (!s.enabled || !s.enabled[k]) continue;
+    if (s.enabledAll === false || !s.enabled || !s.enabled[k]) continue;
     const [h, m] = String(adhanTimes[k] || '').slice(0,5).split(':').map(Number);
     const key = now.toDateString() + k;
     if (h * 60 + m === cur && !adhanPlayed[key]) {
@@ -4707,23 +4934,52 @@ setInterval(() => {
   }
 }, 20000);
 function adhanUI(container, lat, lon, label) {
+  if (!container) return;
   const s = adhanSettings();
   if (typeof lat === 'number') { s.lat = lat; s.lon = lon; s.label = label || s.label; }
+  if (s.enabledAll === undefined) s.enabledAll = true;
+  const anyOn = Object.keys(PRAYER_NAMES).some(k => !s.enabled || s.enabled[k]);
+  const masterOn = s.enabledAll !== false && anyOn;
+  const prayerIcons = { Fajr:'fajr', Dhuhr:'dhuhr', Asr:'asr', Maghrib:'sunset', Isha:'moon' };
   container.classList.add('adhan-ui');
-  container.innerHTML = `<h2 class="deeni-head">${deeniIcon('adhan')} تفعيل الأذان</h2>
-    <p class="muted">الأذان بيشتغل والتطبيق مفتوح على موبايلك. الأذان والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</p>
-    <label>صوت المؤذن</label>
-    <div class="flex"><select id="ad-voice" style="flex:2">${ADHAN_VOICES.map(v =>
+  container.innerHTML = `<section class="adhan-settings" aria-label="إعدادات الأذان">
+    <div class="adhan-settings-head">
+      <div><h2 class="deeni-head">${deeniIcon('adhan')} إعدادات الأذان</h2>
+      <p class="muted">${deeniIcon('pin')}<span>${esc(s.label || 'أبو حمص')} · الطريقة المصرية</span></p></div>
+      <label class="adhan-master" aria-label="تشغيل أو إيقاف الأذان">
+        <span id="ad-master-label">${masterOn ? 'الأذان مفعّل' : 'الأذان متوقف'}</span>
+        <input type="checkbox" id="ad-master" ${masterOn ? 'checked' : ''}>
+        <i aria-hidden="true"></i>
+      </label>
+    </div>
+    <p class="muted adhan-note">الأذان بيشتغل والتطبيق مفتوح على موبايلك. الأذان والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</p>
+    <label for="ad-voice">صوت المؤذن</label>
+    <div class="adhan-voice-row"><select id="ad-voice">${ADHAN_VOICES.map(v =>
       `<option value="${v[0]}" ${s.voice === v[0] ? 'selected' : ''}>${v[1]}</option>`).join('')}</select>
     <button class="btn small gold" id="ad-preview">▶️ اسمع</button>
     <button class="btn small ghost" id="ad-stop">⏹️ وقف</button></div>
-    ${Object.keys(PRAYER_NAMES).map(k => `<div class="switch-row"><span>أذان ${PRAYER_NAMES[k]}</span>
-      <input type="checkbox" data-ad-prayer="${k}" ${s.enabled && s.enabled[k] ? 'checked' : ''}></div>`).join('')}
-    <div class="ok" id="ad-ok">اتحفظت إعدادات الأذان ✓</div>`;
+    <div class="adhan-prayer-toggles">
+    ${Object.keys(PRAYER_NAMES).map(k => `<label class="adhan-toggle-row">
+      <span class="adhan-toggle-name">${deeniIcon(prayerIcons[k])}<span>أذان ${PRAYER_NAMES[k]}</span></span>
+      <span class="adhan-switch"><input type="checkbox" data-ad-prayer="${k}" ${s.enabled && s.enabled[k] ? 'checked' : ''}><i aria-hidden="true"></i></span>
+    </label>`).join('')}
+    </div>
+    <div class="ok" id="ad-ok">اتحفظت إعدادات الأذان ✓</div>
+  </section>`;
   const save = async () => {
     s.voice = container.querySelector('#ad-voice').value;
+    s.enabledAll = container.querySelector('#ad-master').checked;
     s.enabled = {};
     container.querySelectorAll('[data-ad-prayer]').forEach(c => s.enabled[c.dataset.adPrayer] = c.checked);
+    if (s.enabledAll && !Object.values(s.enabled).some(Boolean)) {
+      Object.keys(PRAYER_NAMES).forEach(k => s.enabled[k] = true);
+      container.querySelectorAll('[data-ad-prayer]').forEach(c => c.checked = true);
+    }
+    const on = s.enabledAll && Object.values(s.enabled).some(Boolean);
+    setText('#ad-master-label', on ? 'الأذان مفعّل' : 'الأذان متوقف');
+    setText('#pr-adhan-label', on ? 'الأذان مفعّل' : 'الأذان متوقف');
+    const dot = document.querySelector('.prayer-status-dot');
+    if (dot) dot.className = 'prayer-status-dot ' + (on ? 'on' : 'off');
     localStorage.setItem('zr3a_adhan', JSON.stringify(s));
     if (ME) { ME.adhan = s; api('/api/profile', { method: 'POST', body: { adhan: s } }).catch(() => {}); }
     loadAdhanTimes();
@@ -4732,12 +4988,12 @@ function adhanUI(container, lat, lon, label) {
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   };
   container.querySelector('#ad-voice').onchange = save;
+  container.querySelector('#ad-master').onchange = save;
   container.querySelectorAll('[data-ad-prayer]').forEach(c => c.onchange = save);
   container.querySelector('#ad-preview').onclick = () =>
     playAdhan(container.querySelector('#ad-voice').value).catch(() => toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت وجرّب تاني'));
   container.querySelector('#ad-stop').onclick = () => { if (adhanAudio) adhanAudio.pause(); };
 }
-
 
 // ---------- صَلِّ على محمد كل ربع ساعة (مقفولة افتراضيًا، المستخدم يفعّلها بنفسه من ديني) ----------
 function salawatEnabled() {
@@ -5024,7 +5280,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '65' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '66' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -5036,7 +5292,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=65', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=66', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
