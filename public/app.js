@@ -7582,6 +7582,14 @@ function quranDoneAdd(n) {
   list.push(n);
   try { localStorage.setItem('zar3a_quran_done', JSON.stringify(list)); } catch (e) {}
 }
+// v138: عرض رقم الموبايل في الفورم بالصيغة المحلية 11 رقم (01xxxxxxxxx) حتى لو متخزن 20xxxxxxxxx
+const localMobile = v => {
+  let s = String(v == null ? '' : v).replace(/[\u0660-\u0669]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d]/g, '');
+  if (s.startsWith('00')) s = s.slice(2);
+  if (s.startsWith('20') && s.length > 10) s = '0' + s.slice(2);
+  else if (s.length === 10 && s.startsWith('1')) s = '0' + s;
+  return s;
+};
 SECTIONS.account = async function () {
   const myNavSeq = navSeq;
   section(`<div class="card"><h2>👤 حسابي</h2><p class="muted">بنجيب بياناتك…</p></div>`);
@@ -7610,7 +7618,7 @@ SECTIONS.account = async function () {
     <label style="text-align:right">صورة البروفايل</label>
     <input id="ac-file" type="file" accept="image/*">
     <div class="flex" style="text-align:right"><div><label>الاسم</label><input id="ac-name" value="${esc(ME.name)}"></div>
-    <div><label>رقم الموبايل</label><input id="ac-mobile" inputmode="tel" value="${esc(ME.mobile)}"></div></div>
+    <div><label>رقم الموبايل</label><input id="ac-mobile" inputmode="tel" value="${esc(localMobile(ME.mobile))}"></div></div>
     <div class="flex" style="text-align:right">
       <div><label>ذكر ولا أنثى؟</label><select id="ac-gender">
         <option value="">اختار…</option>
