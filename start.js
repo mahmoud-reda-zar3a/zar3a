@@ -6,6 +6,8 @@ const crypto = require('crypto');
 
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
+// v145: لما السيرفر ده يبقى الكاتب الوحيد مفيش داعي لقفل مشترك في Neon (كان بيكلف رحلتين زيادة لكل كتابة).
+const SINGLE_WRITER = process.env.SINGLE_WRITER === '1';
 const INSTANCE_ID = crypto.randomBytes(8).toString('hex');
 const LOCK_KEY = 'lock:db';
 const LOCK_TTL_MS = 25000;
@@ -63,8 +65,8 @@ function isWriteRequest(req) {
 }
 
 async function handler(req, res) {
-  if (res && typeof res.setHeader === 'function') res.setHeader('X-Zar3a-Boot', 'v139-lock');
-  if (!usePg || !isWriteRequest(req)) return base(req, res);
+  if (res && typeof res.setHeader === 'function') res.setHeader('X-Zar3a-Boot', SINGLE_WRITER ? 'v145-memory' : 'v139-lock');
+  if (!usePg || SINGLE_WRITER || !isWriteRequest(req)) return base(req, res);
   let locked = false;
   try {
     locked = await acquireLock(6000);

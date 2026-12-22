@@ -18,6 +18,9 @@ const DATA_FILE = process.env.DATA_FILE ||
 let db = { users: [], plans: [], reports: [], notes: [], sheets: [], azkar: {}, friends: [], chats: [], calls: [], chatUploads: [], cvUploads: [], notifications: [], reminders: [], diagnoses: [], pushSubs: [], mediaStore: {}, secret: null };
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const usePg = !!DATABASE_URL;
+// v145: سيرفر واحد بس بيكلم قاعدة البيانات وبيحتفظ بالداتا في الذاكرة.
+// قبل كده كان كل طلب /api بيسحب الـDB كله من Neon، وده اللي حرّق كوتة النقل.
+const SINGLE_WRITER = process.env.SINGLE_WRITER === '1';
 
 // Neon serverless HTTP SQL API: POST https://<host>/sql
 // headers: Neon-Connection-String, body {query, params} -> {rows:[...]}
@@ -42,7 +45,30 @@ async function neonQuery(query, params) {
 // raw strings — so a stored string (upload chunks are strings!) arrives either as
 // the value itself or as its JSON text. Try JSON, fall back to the raw string.
 const parseStoreValue = v => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch (e) { return v; } };
-async function storeGet(k){ if(usePg){ const d=await neonQuery("SELECT v FROM zar3a_store WHERE k=$1",[k]); const r=d.rows&&d.rows[0]; return r? parseStoreValue(r.v): null; } return (db.mediaStore&&db.mediaStore[k])||null; }
+// كاش صغير في الذاكرة للميديا (بتحصل مرة وبعدين ثابتة) عشان نفس المرفق ما يتسحبش من Neon كل فتحة.
+// بيشتغل بس في وضع السيرفر الواحد، ومحدود الحجم عشان ماياكلش الذاكرة.
+const mediaCache = new Map(); let mediaCacheBytes = 0;
+const MEDIA_CACHE_MAX_BYTES = 24 * 1024 * 1024;
+const MEDIA_CACHE_MAX_ITEM = 2 * 1024 * 1024;
+function mediaCacheGet(k){ const v = mediaCache.get(k); if (v === undefined) return undefined; mediaCache.delete(k); mediaCache.set(k, v); return v; }
+function mediaCacheSet(k, v){
+  if (typeof v !== 'string' || !v || v.length > MEDIA_CACHE_MAX_ITEM) return;
+  const old = mediaCache.get(k);
+  if (old !== undefined) { mediaCacheBytes -= old.length; mediaCache.delete(k); }
+  mediaCache.set(k, v); mediaCacheBytes += v.length;
+  while (mediaCacheBytes > MEDIA_CACHE_MAX_BYTES && mediaCache.size) {
+    const first = mediaCache.keys().next().value;
+    const oldV = mediaCache.get(first);
+    if (oldV !== undefined) mediaCacheBytes -= oldV.length;
+    mediaCache.delete(first);
+  }
+}
+async function storeGet(k){
+  const cacheable = SINGLE_WRITER && (k.startsWith('media:') || k.startsWith('up:'));
+  if (cacheable) { const hit = mediaCacheGet(k); if (hit !== undefined) return hit; }
+  if(usePg){ const d=await neonQuery("SELECT v FROM zar3a_store WHERE k=$1",[k]); const r=d.rows&&d.rows[0]; const v = r? parseStoreValue(r.v): null; if (cacheable && typeof v === 'string') mediaCacheSet(k, v); return v; }
+  return (db.mediaStore&&db.mediaStore[k])||null;
+}
 async function storeSet(k,v){ if(usePg){ await neonQuery("INSERT INTO zar3a_store(k,v) VALUES($1,$2::jsonb) ON CONFLICT(k) DO UPDATE SET v=EXCLUDED.v",[k,JSON.stringify(v)]); } else { if(!db.mediaStore)db.mediaStore={}; db.mediaStore[k]=v; } }
 async function storeDel(k){ try{ if(usePg) await neonQuery("DELETE FROM zar3a_store WHERE k=$1",[k]); else if(db.mediaStore) delete db.mediaStore[k]; }catch(e){} }
 async function storeList(prefix){
@@ -4149,7 +4175,8 @@ async function handler(req, res) {
         // Media streaming reads separate rows; reloading the whole DB here
         // could replace in-flight state on this instance.
         const isMedia = url.pathname.startsWith('/api/chat/media/');
-        if (usePg && (!isMedia || !db.users.length)) await loadDb();
+        // v145: في وضع السيرفر الواحد الداتا في الذاكرة، مفيش سحب كامل لكل طلب.
+        if (usePg && !SINGLE_WRITER && (!isMedia || !db.users.length)) await loadDb();
         await api(req, res, url);
         await pendingSave;     // flush writes before serverless freeze
       } catch (e) {
