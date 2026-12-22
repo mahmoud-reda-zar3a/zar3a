@@ -3652,11 +3652,17 @@ SECTIONS.deeni = function () {
 
   function quran() {
     body.innerHTML = `<div class="quran-ui"><h2 class="deeni-head">${mushafIcon('head-mushaf')} القرآن الكريم</h2>
-      <div class="quran-reciter-box">
-        <label for="q-reciter-q">🎧 اختار القارئ</label>
-        <input id="q-reciter-q" placeholder="ابحث عن قارئ…" aria-label="ابحث عن قارئ">
-        <div class="qrec-list" id="q-reciters" aria-label="قائمة القراء"></div>
-        <div class="muted" id="q-reciter-status">بنجهّز قائمة القراء…</div>
+      <div class="quran-reciter-box" id="q-reciter-box">
+        <button type="button" class="qrec-cur" id="q-reciter-toggle" aria-expanded="false" aria-controls="q-reciter-picker">
+          <span class="qrec-cur-ic" aria-hidden="true">🎧</span>
+          <span class="qrec-cur-main"><small>القارئ</small><b id="q-reciter-now">${esc(quranReciter.label || quranReciter.name)}</b></span>
+          <span class="qrec-cur-go" id="q-reciter-go">تغيير القارئ</span>
+        </button>
+        <div class="qrec-picker" id="q-reciter-picker" hidden>
+          <input id="q-reciter-q" placeholder="ابحث عن قارئ…" aria-label="ابحث عن قارئ">
+          <div class="qrec-list" id="q-reciters" aria-label="قائمة القراء"></div>
+          <div class="muted" id="q-reciter-status">بنجهّز قائمة القراء…</div>
+        </div>
       </div>
       <div class="quran-offline-box" id="q-offline">
         <b>📥 القرآن من غير نت</b>
@@ -3674,6 +3680,16 @@ SECTIONS.deeni = function () {
       <p class="muted">القراءة جوه زرعة من نص موثّق (AlQuran Cloud — الرسم العثماني)، وكل سورة تفتحها بتتحفظ على جهازك للقراءة من غير نت. السماع بصوت القارئ اللي تختاره، والسورة المتنزّلة بتشتغل من غير نت. النص القرآني لا يُعدَّل داخل التطبيق.</p>
       <input id="q-q" placeholder="ابحث عن سورة…" style="margin-top:8px"><div id="q-list"></div></div>`;
     const recList = $('#q-reciters'), recQ = $('#q-reciter-q'), recStatus = $('#q-reciter-status');
+    // v103: القارئ بقى صف واحد — القايمة الكاملة بتتفتح لما تدوس عليه
+    const recPicker = $('#q-reciter-picker'), recToggle = $('#q-reciter-toggle'), recNow = $('#q-reciter-now'), recGo = $('#q-reciter-go');
+    const setPickerOpen = open => {
+      if (!recPicker || !recToggle) return;
+      recPicker.hidden = !open;
+      recToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (recGo) recGo.textContent = open ? 'اقفل القايمة' : 'تغيير القارئ';
+      if (open && recQ) setTimeout(() => { try { recQ.focus({ preventScroll: true }); } catch (e) {} }, 40);
+    };
+    if (recToggle) recToggle.onclick = () => setPickerOpen(recPicker ? recPicker.hidden : false);
     let allReciters = [];
     const availableSurahs = () => quranReciter.surahs && quranReciter.surahs.length
       ? quranReciter.surahs : Array.from({ length: 114 }, (_, i) => i + 1);
@@ -3710,8 +3726,10 @@ SECTIONS.deeni = function () {
         if (!rec || rec.key === quranReciter.key) return;
         setQuranReciter(rec, true);
         fillReciters(); render(); paintOfflineStatus();
+        setPickerOpen(false); // v103: بعد ما يختار، القايمة تقفل والصف يقول القارئ الجديد
         toast('القارئ بقى ' + rec.name + ' 🎧');
       });
+      if (recNow) recNow.textContent = cur.label || cur.name;
       recStatus.textContent = allReciters.length
         ? 'القارئ الحالي: ' + (cur.label || cur.name) + ' • متاح ' + allReciters.length + ' تلاوة من كل القراء' + (quranFavs.length ? ' • في المفضلة ' + quranFavs.length : '')
         : 'القارئ الحالي: ' + (cur.label || cur.name);
