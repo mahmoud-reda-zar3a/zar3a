@@ -193,6 +193,18 @@ const normMobile = v => {
   if (s.length > 10 && s.startsWith('0')) s = '20' + s.slice(1);
   return s;
 };
+// v138: تحقّق رقم الموبايل — بيقبل 01112506135 و +201112506135 و 00201112506135
+// والمسافات والشرطات والأرقام العربية، ويرجّع الصيغة المحلية ١١ رقم (01xxxxxxxxx) أو null.
+const egMobileLocal = v => {
+  let s = String(v == null ? '' : v)
+    .replace(/[\u0660-\u0669]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[\u06F0-\u06F9]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[^\d]/g, '');
+  if (s.startsWith('00')) s = s.slice(2);
+  if (s.startsWith('20') && s.length > 10) s = '0' + s.slice(2);
+  else if (s.length === 10 && s.startsWith('1')) s = '0' + s;
+  return /^01[0-9]{9}$/.test(s) ? s : null;
+};
 const validGender = v => GENDERS.includes(v);
 const validRole = v => ROLES.includes(v);
 const userTitle = u => {
@@ -2393,7 +2405,7 @@ async function api(req, res, url) {
 
   if (p === '/api/register' && method === 'POST') {
     const b = await readBody(req);
-    const name = String(b.name || '').trim(), mobile = normMobile(b.mobile),
+    const name = String(b.name || '').trim(), mobile = egMobileLocal(b.mobile),
       username = String(b.username || '').trim().toLowerCase(), password = String(b.password || ''),
       gender = String(b.gender || ''), role = String(b.role || '');
     if (!name || !mobile || !username || password.length < 6)
@@ -2402,7 +2414,7 @@ async function api(req, res, url) {
       return sendJson(res, 400, { error: 'اختار ذكر ولا أنثى، ومهندس ولا مهتم بالزراعة' });
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
-    if (db.users.some(u => u.mobile === mobile)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
+    if (db.users.some(u => normMobile(u.mobile) === normMobile(mobile))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
     const user = { id: uid(), name, mobile, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', hobby: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
     db.users.push(user); save(); setSession(res, user, req);
     return sendJson(res, 201, { user: pubUser(user) });
@@ -2438,10 +2450,9 @@ async function api(req, res, url) {
     const b = await readBody(req);
     if (b.name !== undefined) { const v = String(b.name).trim().slice(0, 80); if (!v) return sendJson(res, 400, { error: 'الاسم ما ينفعش يبقى فاضي' }); me.name = v; }
     if (b.mobile !== undefined) {
-      const v = normMobile(b.mobile);
-      if (!/^01[0-9]{9}$/.test(v)) return sendJson(res, 400, { error: 'اكتب رقم موبايل مصري صحيح ١١ رقم بيبدأ بـ 01' });
-      if (v.length < 8) return sendJson(res, 400, { error: 'رقم الموبايل مش سليم' });
-      if (db.users.some(u => u.id !== me.id && normMobile(u.mobile) === v)) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل لحساب تاني' });
+      const v = egMobileLocal(b.mobile);
+      if (!v) return sendJson(res, 400, { error: 'اكتب رقم موبايل مصري صحيح ١١ رقم بيبدأ بـ 01' });
+      if (db.users.some(u => u.id !== me.id && normMobile(u.mobile) === normMobile(v))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل لحساب تاني' });
       me.mobile = v;
     }
     if (b.gender !== undefined) {
