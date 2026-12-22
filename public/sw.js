@@ -1,6 +1,6 @@
 // زرعة service worker v15: network-first for HTML/JS so updates reach phones immediately.
-const CACHE = 'zar3a-v75';
-const SHELL = ['/', '/index.html', '/app.js?v=75', '/data.js?v=75', '/manifest.json?v=75', '/icon.svg', '/houka.svg?v=75', '/houka-plain.svg?v=75', '/prayer-times.svg?v=75', '/mushaf.svg?v=75', '/crop-camera.svg?v=75', '/crop-camera-plain.svg?v=75', '/nav-camera.svg?v=75', '/azkar-morning.svg?v=75', '/azkar-evening.svg?v=75', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'zar3a-v76';
+const SHELL = ['/', '/index.html', '/app.js?v=76', '/data.js?v=76', '/manifest.json?v=76', '/icon.svg', '/houka.svg?v=76', '/houka-plain.svg?v=76', '/prayer-times.svg?v=76', '/mushaf.svg?v=76', '/crop-camera.svg?v=76', '/crop-camera-plain.svg?v=76', '/nav-camera.svg?v=76', '/azkar-morning.svg?v=76', '/azkar-evening.svg?v=76', '/friends.svg?v=76', '/friends-plain.svg?v=76', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
 });

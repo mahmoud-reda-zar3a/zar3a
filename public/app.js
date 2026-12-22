@@ -150,7 +150,7 @@ function renderQuranMini(status) {
 }
 function setQuranMediaSession(){
   try{ if(!('mediaSession' in navigator)) return;
-    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:'مشاري راشد العفاسي',album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=75',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
+    navigator.mediaSession.metadata=new MediaMetadata({title:'سورة '+quranState.name,artist:'مشاري راشد العفاسي',album:'القرآن الكريم — زرعة',artwork:[{src:'/mushaf.svg?v=76',sizes:'512x512',type:'image/svg+xml'},{src:'/icon-512.png',sizes:'512x512',type:'image/png'},{src:'/icon-192.png',sizes:'192x192',type:'image/png'}]});
     const set=(a,fn)=>{try{navigator.mediaSession.setActionHandler(a,fn)}catch(e){}};
     set('play',()=>quranAudio.play().catch(()=>{})); set('pause',()=>quranAudio.pause()); set('stop',stopQuran);
     set('previoustrack',()=>playQuranSurah(Math.max(1,quranState.n-1)));
@@ -495,12 +495,14 @@ const ICON_PATHS = {
   sprout: '<path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/>',
   dots: '<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>'
 };
-const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=75" alt="" aria-hidden="true">`;
-const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=75" alt="" aria-hidden="true">`;
-const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=75" alt="" aria-hidden="true">`;
-const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=75" alt="" aria-hidden="true">`;
-const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=75" alt="" aria-hidden="true">`;
-const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=75" alt="" aria-hidden="true">`;
+const houkaIcon = cls => `<img class="houka-icon ${cls || ''}" src="/houka.svg?v=76" alt="" aria-hidden="true">`;
+const prayerTimesIcon = cls => `<img class="prayer-times-icon ${cls || ''}" src="/prayer-times.svg?v=76" alt="" aria-hidden="true">`;
+const mushafIcon = cls => `<img class="mushaf-icon ${cls || ''}" src="/mushaf.svg?v=76" alt="" aria-hidden="true">`;
+const cropCameraIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera.svg?v=76" alt="" aria-hidden="true">`;
+const cropCameraPlainIcon = cls => `<img class="crop-camera-icon ${cls || ''}" src="/crop-camera-plain.svg?v=76" alt="" aria-hidden="true">`;
+const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azkar-${kind}.svg?v=76" alt="" aria-hidden="true">`;
+const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=76" alt="" aria-hidden="true">`;
+const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=76" alt="" aria-hidden="true">`;
 const icon = (name, cls) => name === 'bot' ? houkaIcon(cls) :
   `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
 const saveBtnHTML = (label, attrs) =>
@@ -1057,13 +1059,13 @@ const TILES = [
  ['pest','🐛','المبيد المناسب','اسم مبيد مناسب على طول','#f1f8e9','#558b2f'],
  ['jobs','💼','توظيف','فرص مهندسين وعمال','#e8eaf6','#283593'],
  ['houka','','حوكا AI','اسأل أي حاجة','#f7f1e5','#d9a62e'],
- ['friends','👥','الأصدقاء','ابحث واتكلم مع زمايلك','#e0f7fa','#00838f'],
+ ['friends','','الأصدقاء','ابحث واتكلم مع زمايلك','#eef8f1','#1d6b3f'],
  ['messages','💬','الرسايل','محادثاتك مع أصدقاءك','#e3f2fd','#1565c0'],
  ['notifications','🔔','الإشعارات','طقس وصلاة وتذكيرات','#fff8e1','#f9a825'],
  ['account','👤','حسابي','بروفايلك وإعداداتك','#efebe9','#5d4037'],
 ];
 $('#tiles').innerHTML = TILES.map(t =>
- `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[0]==='diagnose' ? cropCameraIcon('tile-crop-camera') : t[0]==='deeni' ? deeniIcon('mosque') : t[0]==='houka' ? houkaIcon('tile-houka') : t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
+ `<button class="tile" data-sec="${t[0]}"><div class="ic" style="background:${t[4]};border-color:${t[5]}">${t[0]==='diagnose' ? cropCameraIcon('tile-crop-camera') : t[0]==='deeni' ? deeniIcon('mosque') : t[0]==='houka' ? houkaIcon('tile-houka') : t[0]==='friends' ? friendsIcon('tile-friends') : t[1]}</div><b>${t[2]}</b><span>${t[3]}</span></button>`).join('');
 document.querySelectorAll('[data-sec]').forEach(b => b.onclick = () => SECTIONS[b.dataset.sec]());
 document.querySelectorAll('#bottomnav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#bottomnav button').forEach(x => x.classList.remove('on'));
@@ -3873,7 +3875,7 @@ SECTIONS.friends = async function (opts) {
     section(`<button class="btn ghost small" id="msg-back">→ رجوع للرسايل</button><div id="fr-chat"></div>`);
     $('#back').style.display = 'none';
     $('#msg-back').onclick = () => SECTIONS.messages();
-  } else section(`<div class="card"><h2>👥 الأصدقاء</h2>
+  } else section(`<div class="card"><h2>${friendsIcon('head-friends')} الأصدقاء</h2>
     <div class="flex"><input id="fr-q" placeholder="ابحث باليوزر أو الاسم" style="flex:2">
     <button class="btn small" id="fr-go">ابحث</button></div>
     <div id="fr-results"></div></div>
@@ -3925,7 +3927,7 @@ SECTIONS.friends = async function (opts) {
         <span class="conv-top">${profileLink(u, `<b>${esc(u.name)}${founderBadge(u)}</b>`)}<span class="muted">@${esc(u.username)}</span></span>
         ${meta ? `<span class="conv-prev">${esc(meta)}</span>` : ''}
         ${u.bio ? `<span class="conv-prev">${esc(u.bio)}</span>` : ''}
-        ${u.mutual ? `<span class="conv-prev">👥 ${u.mutual} صديق مشترك</span>` : ''}
+        ${u.mutual ? `<span class="conv-prev">${friendsPlainIcon('inline-friends')} ${u.mutual} صديق مشترك</span>` : ''}
         ${u.status === 'pending_received' ? '<span class="conv-prev">بعتلك طلب صداقة</span>' : ''}
       </span>${btn}</div>`;
   };
@@ -4767,7 +4769,7 @@ SECTIONS.notifications = async function () {
       $('#nt-list').innerHTML = d.items.map(n => {
         const isPlan = n.meta && n.meta.kind === 'plan-step';
         return `<div class="notif ${n.read ? '' : 'unread'}">
-           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka')  : (n.icon === '🌅' || /أذكار الصباح/.test((n.title||'')+(n.body||''))) ? azkarIcon('morning','notif-azkar') : (n.icon === '🌇' || /أذكار المساء/.test((n.title||'')+(n.body||''))) ? azkarIcon('evening','notif-azkar') : (n.icon === '📖' || /سورة الكهف|المصحف|القرآن الكريم/.test((n.title||'')+(n.body||''))) ? mushafIcon('notif-mushaf') : (n.icon === '🕌' || /صلاة|أذان/.test((n.title||'')+(n.body||''))) ? prayerTimesIcon('notif-prayer-times') : esc(n.icon || '🔔')}</span>
+           <span class="ic">${(n.target === 'houka' || n.icon === '🤖') ? houkaIcon('notif-houka') : (n.icon === '👥' || n.icon === '🤝' || /طلب صداقة|طلب الصداقة/.test(n.title || '')) ? friendsIcon('notif-friends-box') : (n.icon === '🌅' || /أذكار الصباح/.test((n.title||'')+(n.body||''))) ? azkarIcon('morning','notif-azkar') : (n.icon === '🌇' || /أذكار المساء/.test((n.title||'')+(n.body||''))) ? azkarIcon('evening','notif-azkar') : (n.icon === '📖' || /سورة الكهف|المصحف|القرآن الكريم/.test((n.title||'')+(n.body||''))) ? mushafIcon('notif-mushaf') : (n.icon === '🕌' || /صلاة|أذان/.test((n.title||'')+(n.body||''))) ? prayerTimesIcon('notif-prayer-times') : esc(n.icon || '🔔')}</span>
            <span style="flex:1"><b>${esc(n.title)}</b>${n.read ? '' : ' <span class="chip">جديد</span>'}<br>${esc(n.body)}
            <br><span class="when">${when(n.at)}</span>
            <span class="notif-actions">
@@ -4827,7 +4829,7 @@ SECTIONS.account = async function () {
       <div><b>${counts.notes}</b><span>ملاحظة</span></div>
       <div><b>${counts.friends}</b><span>صديق</span></div>
     </div>
-    <div style="height:12px"></div><button class="btn gold" id="ac-friends" style="width:100%;font-size:1.15rem">👥 أصدقائي${counts.friends ? ' (' + counts.friends + ')' : ''}</button>
+    <div style="height:12px"></div><button class="btn gold" id="ac-friends" style="width:100%;font-size:1.15rem">${friendsPlainIcon('btn-friends')} أصدقائي${counts.friends ? ' (' + counts.friends + ')' : ''}</button>
     <p class="muted" style="margin-top:6px">شوف أصدقاءك واتكلم معاهم في الشات، وتقدر تلغي أي صداقة في أي وقت.</p>
     <div style="height:10px"></div><button class="btn" id="ac-messages" style="width:100%;font-size:1.15rem">💬 الرسايل</button>
     <p class="muted" style="margin-top:6px">محادثاتك مع أصدقاءك والرسايل اللي لسه ما قريتهاش.</p>
@@ -5165,7 +5167,7 @@ setInterval(() => {
       adhanPlayed[key] = true;
       playAdhan(s.voice).catch(() => {});
       if ('Notification' in window && Notification.permission === 'granted')
-        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=75' });
+        new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: 'زرعة — ' + (s.label || ''), icon: '/prayer-times.svg?v=76' });
     }
   }
 }, 20000);
@@ -5365,14 +5367,14 @@ const NOTIF_CATS = [
  ['weather','🌤️ الطقس','طقس بكرة وتنبيهات الصقيع والحر والمطر والرياح'],
  ['agriculture','🌱 الزراعة','ري وتسميد ورش وخطوات الخطة وزيارات التقارير والحصاد'],
  ['jobs','💼 الوظائف','تنبيه يومي بأحدث وظائف المهندسين وحديثي التخرج'],
- ['friends','👥 الأصدقاء','طلبات الصداقة والقلوب والرسائل'],
+ ['friends','الأصدقاء','طلبات الصداقة والقلوب والرسائل'],
  ['reminders','⏰ تذكيراتي','أي حاجة تطلب من حوكا يفكرك بيها أو تكتبها بنفسك'],
 ];
 function notifPrefsUI(container) {
   const prefs = (ME && ME.notifPrefs) || {};
   container.innerHTML = `<h2 style="margin-top:18px">🔔 إعدادات الإشعارات</h2>
     <p class="muted">الإشعارات بتوصلك جوه التطبيق وعددها بيظهر على الجرس. فعّل «إشعارات الشاشة» تحت عشان توصلك من فوق حتى والتطبيق مقفول.</p>` +
-    NOTIF_CATS.map(c => `<div class="switch-row"><span>${c[0]==='prayer' ? prayerTimesIcon('notif-prayer-times')+' ' : c[0]==='azkar' ? azkarIcon('morning','notif-azkar')+' '+azkarIcon('evening','notif-azkar')+' ' : ''}${c[1]}<br><span class="muted">${c[2]}</span></span>
+    NOTIF_CATS.map(c => `<div class="switch-row"><span>${c[0]==='prayer' ? prayerTimesIcon('notif-prayer-times')+' ' : c[0]==='azkar' ? azkarIcon('morning','notif-azkar')+' '+azkarIcon('evening','notif-azkar')+' ' : c[0]==='friends' ? friendsPlainIcon('notif-friends')+' ' : ''}${c[1]}<br><span class="muted">${c[2]}</span></span>
       <input type="checkbox" data-np="${c[0]}" ${prefs[c[0]] !== false ? 'checked' : ''}></div>`).join('') +
     `<div class="switch-row"><span>🔊 صوت الإشعارات<br><span class="muted">صوت مسموع واهتزاز لما يوصلك إشعار جديد والتطبيق مفتوح، ونغمة أهدى للصلاة. وإشعارات الشاشة تحت بتوصلك والتطبيق مقفول بعد ما تفعّلها وتسمح بالإشعارات.</span></span>
       <input type="checkbox" data-np="sound" ${prefs.sound !== false ? 'checked' : ''}></div>
@@ -5421,7 +5423,7 @@ function notifPrefsUI(container) {
 const OB_SCREENS = [
   { cls: 'c1', title: 'صوّر المحصول واعرف علاجه',
     text: 'صوّر أي زرعة، وزرعة تشخّص المشكلة وتقولك على المبيد المناسب بجرعته وكمية المية وفترة ما قبل الحصاد.',
-    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=75" alt="" aria-hidden="true">' },
+    icon: '<img class="crop-camera-icon ob-crop-camera" src="/crop-camera.svg?v=76" alt="" aria-hidden="true">' },
   { cls: 'c2', title: 'معاك خطوة بخطوة',
     text: 'خطة زراعة وبرنامج تسميد يوم بيوم، وتذكير بصوت قبل كل خطوة، وطقس موقعك وتنبيه زراعي لبكرة عشان تاخد بالك.',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-8"/><path d="M12 14c0-5 3.5-8.5 9-9 0 5.5-3.5 9-9 9z"/><path d="M12 11c0-4-2.5-6.5-7.5-6.5 0 4.5 2.5 6.5 7.5 6.5z"/></svg>' },
@@ -5516,7 +5518,7 @@ for (const name of Object.keys(SECTIONS)) {
   zar3aIntro(__loggedIn);
   try {
     const vr = await fetch('/api/version', { cache: 'no-store' }).then(r => r.json()).catch(() => null);
-    if (vr && vr.version && String(vr.version) !== '75' && !sessionStorage.getItem('zar3a_version_checked')) {
+    if (vr && vr.version && String(vr.version) !== '76' && !sessionStorage.getItem('zar3a_version_checked')) {
       sessionStorage.setItem('zar3a_version_checked', '1');
       if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
       const u = new URL(location.href); u.searchParams.set('v', vr.version); u.searchParams.set('_r', Date.now());
@@ -5528,7 +5530,7 @@ for (const name of Object.keys(SECTIONS)) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (reloaded) return; reloaded = true; location.reload();
     });
-    navigator.serviceWorker.register('/sw.js?v=75', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=76', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   }
   loadAdhanTimes();
 })();
