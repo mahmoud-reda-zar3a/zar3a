@@ -34,7 +34,7 @@ window.__zar3aSplashSkip=false;
 <script>
 /* v46 force-update: clear old service workers/caches once, reload fresh (v102: شاشة الفتح بتتعرض على الصفحة اللي بعد الـ reload) */
 (function(){try{
-  var V='136';
+  var V='137';
   if(localStorage.getItem('zar3a_app_version')!==V){
     localStorage.setItem('zar3a_app_version',V);
     var jobs=[];
@@ -1409,6 +1409,14 @@ body.notifications-open #back{display:none!important}
 .notifications-list .notif-actions .notif-delete{color:#b3261e;border-color:rgba(179,38,30,.35);background:rgba(255,255,255,.72)}
 .notifications-list .notif-actions .notif-delete:hover:not(:disabled){background:#fdecea;border-color:rgba(179,38,30,.55)}
 .notifications-intro{color:var(--muted);font-size:.9rem;line-height:1.65;margin:5px 0 14px}
+/* v137: زرار تفعيل إشعارات الشاشة — أول حاجة فوق في شاشة الإشعارات، صغير */
+.notif-push-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.notif-push-top[hidden]{display:none}
+.notif-push-btn{font-family:inherit;font-size:.82rem;font-weight:700;color:var(--green);background:#fffdf6;border:1.5px solid var(--gold);border-radius:999px;padding:6px 13px;cursor:pointer;line-height:1.2}
+.notif-push-btn:active{background:#f3ecd8}
+.notif-push-btn:disabled{opacity:.6}
+.notif-push-status{font-size:.76rem;color:var(--muted);line-height:1.4}
+html[data-theme="dark"] .notif-push-btn{background:#173322;border-color:var(--gold);color:#e6f1e9}
 .notifications-list{display:grid;gap:12px}
 .notifications-list .notif{--notif-rainbow:conic-gradient(from var(--zar3a-rainbow-angle),#22d3ee,#3b82f6,#8b5cf6,#ec4899,#f97316,#facc15,#22c55e,#22d3ee);position:relative;display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:start;gap:12px;width:100%;margin:0;padding:15px 16px 14px;border:2px solid transparent;border-radius:20px;overflow:hidden;text-align:right;box-shadow:0 7px 20px rgba(20,83,47,.08)}
 .notifications-list .notif:nth-child(3n+2){--zar3a-rainbow-angle:115deg}
