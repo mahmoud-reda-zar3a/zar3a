@@ -687,15 +687,21 @@ async function prayerTimingsFor(lat, lon) {
   if (prayerCache.size > 400) prayerCache.delete(prayerCache.keys().next().value);
   return out;
 }
-// إعدادات الأذان للمستخدم: التطبيق بيعرض الأذان «مفعّل» افتراضيًا لكل الصلوات،
-// فالمستخدم اللي ما لمسش الإعدادات بيعتبر مفعّل — وده بالظبط اللي بيخلي «الناس مفعّلاه».
+// إعدادات الأذان للمستخدم. قرار المهندس محمود (٢٣ ديسمبر): الأذان يعتبر «متوقف»
+// لحد ما المستخدم يفعّله بنفسه — يعني من غير إعداد أذان محفوظ في حسابه مفيش إشعار
+// أذان خالص. (الواجهة بتعرض «مفعّل» افتراضيًا، لكن الإعداد ما بيتحفظش غير لما
+// المستخدم يلمسه، فاللي ما لمسش = مفعّلش.)
 function adhanPrefs(u) {
-  const s = (u && u.adhan) || {};
+  const s = (u && u.adhan && typeof u.adhan === 'object') ? u.adhan : null;
   const enabled = {};
-  for (const [k] of PRAYER_ORDER) enabled[k] = (s.enabledAll === false) ? false : !(s.enabled && s.enabled[k] === false);
-  const lat = (typeof s.lat === 'number') ? s.lat : ((typeof u.lat === 'number') ? u.lat : 31.106);
-  const lon = (typeof s.lon === 'number') ? s.lon : ((typeof u.lon === 'number') ? u.lon : 30.309);
-  return { enabled, lat, lon, label: s.label || u.locLabel || '', any: Object.values(enabled).some(Boolean) };
+  let any = false;
+  for (const [k] of PRAYER_ORDER) enabled[k] = false;
+  if (s && s.enabledAll !== false && s.enabled && typeof s.enabled === 'object') {
+    for (const [k] of PRAYER_ORDER) { enabled[k] = s.enabled[k] === true; if (enabled[k]) any = true; }
+  }
+  const lat = (s && typeof s.lat === 'number') ? s.lat : ((typeof u.lat === 'number') ? u.lat : 31.106);
+  const lon = (s && typeof s.lon === 'number') ? s.lon : ((typeof u.lon === 'number') ? u.lon : 30.309);
+  return { enabled, lat, lon, label: (s && s.label) || u.locLabel || '', any };
 }
 // بيرجّع إشعار أذان جديد لو صلاة مفعّلة معادها دلوقتي (أو فاتت في آخر window دقيقة وما اتبعتش)
 async function adhanNotification(u, opts) {
@@ -719,7 +725,7 @@ async function adhanNotification(u, opts) {
   }
   return null;
 }
-const adhanSched = { startedAt: new Date().toISOString(), lastRunAt: null, lastCreated: 0, createdTotal: 0, users: 0, lastError: '' };
+const adhanSched = { startedAt: new Date().toISOString(), lastRunAt: null, lastCreated: 0, createdTotal: 0, users: 0, adhanUsers: 0, lastError: '' };
 let adhanSchedBusy = false;
 async function runAdhanScheduler() {
   if (adhanSchedBusy) return;
@@ -728,10 +734,15 @@ async function runAdhanScheduler() {
     await init();                       // لازم قاعدة البيانات تكون محمّلة قبل ما نلف على المستخدمين
     const users = db.users || [];
     adhanSched.users = users.length;
+    let on = 0;
     const fresh = [];
     for (const u of users) {
-      try { const n = await adhanNotification(u); if (n) fresh.push(n); } catch (e) {}
+      try {
+        if (adhanPrefs(u).any) on++;
+        const n = await adhanNotification(u); if (n) fresh.push(n);
+      } catch (e) {}
     }
+    adhanSched.adhanUsers = on;
     adhanSched.lastRunAt = new Date().toISOString();
     adhanSched.lastCreated = fresh.length;
     adhanSched.lastError = '';
@@ -3129,7 +3140,7 @@ async function api(req, res, url) {
       timerHost: !!process.env.VERCEL ? 'vercel (no timers)' : 'railway',
       startedAt: adhanSched.startedAt, lastRunAt: adhanSched.lastRunAt,
       lastCreated: adhanSched.lastCreated, createdTotal: adhanSched.createdTotal,
-      users: adhanSched.users, lastError: adhanSched.lastError
+      users: adhanSched.users, adhanUsers: adhanSched.adhanUsers, lastError: adhanSched.lastError
     });
   }
   if (p === '/api/push/key' && method === 'GET') {
