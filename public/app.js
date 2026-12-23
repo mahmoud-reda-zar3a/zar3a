@@ -530,6 +530,7 @@ function setQuranMediaSession(){
   }catch(e){}
 }
 async function playQuranSurah(n, name) {
+  try { radioStopIfPlaying(); } catch (e) {}
   n=Math.min(114,Math.max(1,+n||1));
   name=name || (typeof SURAHS!=='undefined' ? SURAHS[n-1] : '') || '';
   if(quranState.n===n && quranAudio.src){ if(quranAudio.paused) await quranAudio.play().catch(()=>toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت')); else quranAudio.pause(); renderQuranMini(); return; }
@@ -564,6 +565,109 @@ quranAudio.addEventListener('timeupdate',()=>{ if(mushafReciteHook){ try{mushafR
 quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
 quranAudio.addEventListener('ended',()=>{ if(quranState.n) quranDoneAdd(quranState.n); const nx=quranState.n?quranNextAvailable(quranState.n):0; if(nx) playQuranSurah(nx); else renderQuranMini('خلصت السورة'); });
 quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini(quranObjectUrl?'الصوت المحفوظ وقف، دوس تشغيل':'الصوت وقف، السورة مش متنزلة فمحتاجة نت'); });
+// ---------- v157: إذاعة القرآن الكريم — بث مباشر فوق شاشة المصحف ----------
+// البث الأول MP3 على HTTPS (بيشتغل في كل المتصفحات)، ووراه بث الإذاعة الرسمي من موقعها (HLS).
+const RADIO_SOURCES = [
+  'https://stream.zeno.fm/tv0x28xvyc9uv',
+  'https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8'
+];
+let radioEl = null, radioState = 'idle', radioSrcIdx = 0, radioTimer = 0;
+function radioAudio() {
+  if (radioEl) return radioEl;
+  radioEl = document.createElement('audio');
+  radioEl.id = 'radio-audio';
+  radioEl.preload = 'none';
+  radioEl.setAttribute('playsinline', '');
+  radioEl.addEventListener('playing', () => { clearTimeout(radioTimer); radioState = 'playing'; radioPaint(); });
+  radioEl.addEventListener('waiting', () => { if (radioState === 'playing') { radioState = 'buffering'; radioPaint(); } });
+  radioEl.addEventListener('stalled', () => { if (radioState === 'playing') { radioState = 'buffering'; radioPaint(); } });
+  radioEl.addEventListener('error', () => { if (radioState !== 'idle') radioNext(); });
+  document.body.appendChild(radioEl);
+  return radioEl;
+}
+function radioPaint() {
+  const bar = document.getElementById('ms-radio-bar');
+  if (!bar) return;
+  const btn = document.getElementById('ms-radio-btn'), sub = document.getElementById('ms-radio-sub');
+  bar.classList.toggle('is-playing', radioState === 'playing');
+  bar.classList.toggle('is-busy', radioState === 'buffering');
+  bar.classList.toggle('is-error', radioState === 'error');
+  if (btn) {
+    btn.textContent = radioState === 'playing' ? '⏸ إيقاف' : radioState === 'buffering' ? 'بيجهز…' : radioState === 'error' ? '▶ جرّب تاني' : '▶ تشغيل';
+    btn.setAttribute('aria-label', radioState === 'playing' ? 'إيقاف الإذاعة' : radioState === 'buffering' ? 'البث بيجهز' : radioState === 'error' ? 'جرّب تشغيل الإذاعة تاني' : 'تشغيل إذاعة القرآن الكريم');
+  }
+  if (sub) sub.textContent = radioState === 'playing' ? 'شغالة دلوقتي • بث مباشر'
+    : radioState === 'buffering' ? 'بنوصّل البث…'
+    : radioState === 'error' ? 'البث مش راضي يشتغل دلوقتي — جرّب تاني'
+    : 'بث مباشر — دوس تشغيل';
+}
+function radioSession(on) {
+  try {
+    if (!('mediaSession' in navigator)) return;
+    if (!on) { navigator.mediaSession.playbackState = 'none'; if (quranState.n) setQuranMediaSession(); return; }
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'إذاعة القرآن الكريم', artist: 'بث مباشر', album: 'زرعة',
+      artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-192.png', sizes: '192x192', type: 'image/png' }] });
+    navigator.mediaSession.playbackState = 'playing';
+    const set = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch (e) {} };
+    set('play', () => radioStart());
+    set('pause', () => radioStop());
+    set('stop', () => radioStop());
+  } catch (e) {}
+}
+function radioMount() {
+  const frame = document.querySelector('#mushaf-overlay .mushaf-frame');
+  if (!frame) return;
+  let bar = document.getElementById('ms-radio-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'ms-radio-bar';
+    bar.className = 'radio-bar';
+    bar.innerHTML = '<span class="rb-dot" aria-hidden="true"></span>'
+      + '<div class="rb-main"><b>إذاعة القرآن الكريم</b><span class="rb-sub" id="ms-radio-sub">بث مباشر — دوس تشغيل</span></div>'
+      + '<button type="button" class="rb-btn" id="ms-radio-btn">▶ تشغيل</button>';
+    bar.querySelector('#ms-radio-btn').onclick = radioTap;
+  }
+  if (frame.firstElementChild !== bar) frame.insertBefore(bar, frame.firstChild);
+  radioPaint();
+}
+function radioTap() {
+  if (radioState === 'playing' || radioState === 'buffering') return radioStop();
+  return radioStart();
+}
+function radioStart() {
+  if (navigator.onLine === false) { radioState = 'error'; radioPaint(); return; }
+  try { if (!quranAudio.paused) { quranUserPaused = true; quranAudio.pause(); } } catch (e) {}
+  radioSrcIdx = 0;
+  radioLoad();
+}
+function radioLoad() {
+  const a = radioAudio();
+  radioState = 'buffering';
+  radioPaint();
+  clearTimeout(radioTimer);
+  try { a.src = RADIO_SOURCES[radioSrcIdx]; a.load(); } catch (e) { radioNext(); return; }
+  radioSession(true);
+  const p = a.play();
+  if (p && p.catch) p.catch(() => { if (radioState === 'buffering') radioNext(); });
+  radioTimer = setTimeout(() => { if (radioState !== 'playing') radioNext(); }, 14000);
+}
+function radioNext() {
+  clearTimeout(radioTimer);
+  if (radioSrcIdx + 1 < RADIO_SOURCES.length) { radioSrcIdx++; radioLoad(); return; }
+  radioSrcIdx = 0;
+  radioState = 'error';
+  if (radioEl) { try { radioEl.pause(); radioEl.removeAttribute('src'); radioEl.load(); } catch (e) {} }
+  radioSession(false);
+  radioPaint();
+}
+function radioStop() {
+  clearTimeout(radioTimer);
+  radioState = 'idle';
+  if (radioEl) { try { radioEl.pause(); radioEl.removeAttribute('src'); radioEl.load(); } catch (e) {} }
+  radioSession(false);
+  radioPaint();
+}
+function radioStopIfPlaying() { if (radioState === 'playing' || radioState === 'buffering') radioStop(); }
 document.addEventListener('DOMContentLoaded',()=>{
   setTimeout(()=>{ try { navGlideCurrent(false); } catch(e) {} }, 60);
   window.addEventListener('resize', () => { try { navGlideCurrent(false); } catch(e) {} });
@@ -4236,6 +4340,7 @@ SECTIONS.deeni = function () {
     }
     function closeMushaf() {
       const ov = document.getElementById('mushaf-overlay');
+      try { if (radioState === 'playing' || radioState === 'buffering') radioStop(); } catch (e) {}
       if (ov) { ov.hidden = true; if (!document.getElementById('ms-frame')) ov.innerHTML = ''; }
       document.body.classList.remove('mushaf-open');
       mushafPage = 0;
@@ -4410,6 +4515,7 @@ SECTIONS.deeni = function () {
         document.getElementById('ms-close').onclick = closeMushaf;
         document.getElementById('ms-dl').onclick = () => { mushafDlTap(); };
       }
+      radioMount();
       await paintMushafDlBtn();
     }
     async function paintMushafDlBtn() {
@@ -4428,6 +4534,7 @@ SECTIONS.deeni = function () {
         + '<div class="mushaf-dl-sheet" id="ms-sheet" hidden></div></div>';
       document.getElementById('ms-close').onclick = closeMushaf;
       document.getElementById('ms-dl').onclick = () => { mushafDlTap(); };
+      radioMount();
       paintMushafDlBtn();
     }
 
@@ -4595,6 +4702,7 @@ SECTIONS.deeni = function () {
       document.getElementById('ms-off-prev').onclick = () => mushafOffTurn(-1);
       const body = ov.querySelector('.mushaf-off-body');
       if (body) mushafBindOffGestures(body);
+      radioMount();
       await paintMushafOff(0);
       paintMushafDlBtn();
     }
@@ -4665,6 +4773,7 @@ SECTIONS.deeni = function () {
           const a = (mushafPageMem.get(mushafPage) || [])[0];
           if (a && a.surah) playQuranSurah(a.surah, SURAHS[a.surah - 1]);
         };
+        radioMount();
       };
       paint('<p class="mushaf-msg">بنجهّز صفحة ' + arabicIndic(P) + '…</p>', '', dir === 'prev' ? 'mushaf-anim-prev' : 'mushaf-anim-next');
       let ayahs;
