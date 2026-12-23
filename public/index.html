@@ -1924,6 +1924,58 @@ html[data-theme="dark"] .phone-row .phone-dial{background:#1b2a1f;border-color:#
 .notifications-list .notif .when{font-size:.76rem}
 .notifications-list .notif-actions .btn{font-size:.84rem}
 </style>
+<style>/* v155: ركن الأحاديث + وردة متوهجة في الشات + اختيار صوت «صلِّ على محمد» */
+.hadith-icon{display:block;object-fit:contain;border-radius:26%}
+.tab-hadith{width:42px;height:42px;flex:0 0 42px}
+.head-hadith{width:44px;height:44px;display:inline-block;vertical-align:middle;border-radius:26%}
+.deeni-tab.hadith{color:#14532F}
+.deeni-tabs{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.deeni-tab{padding:9px 1px 7px;font-size:clamp(.66rem,2.8vw,.88rem)}
+.deeni-tab .tab-hadith{width:42px;height:42px;flex:0 0 42px}
+@media(max-width:380px){.deeni-tabs{gap:4px}.deeni-tab{font-size:.64rem}.deeni-tab .tab-hadith{width:36px;height:36px;flex-basis:36px}}
+.salawat-voice{margin-top:14px}
+.salawat-voice-head{font-weight:800;color:var(--green);margin-bottom:6px}
+.salawat-voice-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.salawat-voice-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 8px;border-radius:14px;border:1.5px solid var(--line);background:#fffdf6;color:var(--green);font-weight:800;font-size:.9rem;font-family:inherit}
+.salawat-voice-btn.on{border-color:var(--gold);background:#fdf3d7;box-shadow:0 0 0 3px rgba(217,162,40,.18)}
+.salawat-voice-btn .ic{width:18px;height:18px;flex:0 0 18px}
+.salawat-voice-hint{margin-top:6px;font-size:.78rem}
+html[data-theme="dark"] .salawat-voice-btn{background:#10251a;border-color:var(--line)}
+html[data-theme="dark"] .salawat-voice-btn.on{background:#2a2410}
+.hadith-tools{margin:10px 0 4px}
+.hadith-tools input{width:100%;margin-bottom:8px}
+.hadith-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.hadith-chips::-webkit-scrollbar{display:none}
+.hadith-chip{flex:0 0 auto;border:1.5px solid var(--line);background:#fffdf6;color:var(--green);border-radius:999px;padding:6px 12px;font-size:.8rem;font-weight:800;white-space:nowrap;font-family:inherit}
+.hadith-chip.on{background:var(--green);border-color:var(--green);color:#fff}
+.hadith-count{font-size:.8rem;font-weight:700;color:#6b7f72;margin:6px 0}
+.hadith-list{display:grid;gap:10px}
+.hadith-card{background:#fffdf6;border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 3px 12px rgba(20,83,47,.06)}
+.hadith-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.hadith-tag{font-size:.72rem;font-weight:800;color:#7a5a12;background:#fdf3d7;border-radius:999px;padding:3px 10px}
+.hadith-acts{display:flex;gap:2px}
+.hadith-text{margin:0;font-size:1.02rem;line-height:2;color:#1f2d24}
+.hadith-src{margin-top:8px;font-size:.76rem;font-weight:700;color:#5b7a68}
+html[data-theme="dark"] .hadith-card{background:#10251a;border-color:var(--line)}
+html[data-theme="dark"] .hadith-text{color:#e7f0e9}
+html[data-theme="dark"] .hadith-chip{background:#10251a;color:#d8ead9}
+html[data-theme="dark"] .hadith-chip.on{background:#14532F;border-color:#2f7a4c}
+html[data-theme="dark"] .hadith-tag{background:#2a2410;color:#f0d79a}
+html[data-theme="dark"] .hadith-src{color:#9ec2a8}
+.msg.rose-msg{background:none!important;border:0!important;box-shadow:none!important;padding:0!important}
+.rose-card{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 20px 9px;border-radius:20px;background:radial-gradient(circle at 50% 42%,#4a1224 0%,#260b14 62%,#150609 100%);box-shadow:0 0 0 1px rgba(255,140,170,.3),0 10px 26px -8px rgba(255,60,110,.55),inset 0 0 26px rgba(255,90,130,.18);overflow:hidden}
+.rose-card .rose-art{width:92px;height:92px;display:block;filter:drop-shadow(0 0 9px rgba(255,90,130,.85));animation:roseBreathe 3s ease-in-out infinite}
+.rose-card .rose-glow{position:absolute;inset:-30% -10%;background:radial-gradient(circle at 50% 45%,rgba(255,90,130,.42),rgba(255,90,130,0) 62%);animation:roseGlow 3s ease-in-out infinite;pointer-events:none}
+.rose-card .rose-cap{position:relative;font-size:.72rem;font-weight:800;letter-spacing:.2px;color:#ffd9e2}
+.msg.rose-msg .msg-meta{margin-top:6px}
+.rose-card .spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff2b0;box-shadow:0 0 8px 2px rgba(255,225,130,.9);animation:roseSpark 2.8s ease-in-out infinite;pointer-events:none}
+@keyframes roseBreathe{0%,100%{transform:scale(1) rotate(-1.5deg)}50%{transform:scale(1.07) rotate(1.5deg)}}
+@keyframes roseGlow{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes roseSpark{0%,100%{opacity:0;transform:scale(.4)}45%{opacity:1;transform:scale(1)}}
+.attach-item.rose svg{color:#e8395f}
+.attach-item.rose .rose-menu,.attach-item.rose svg{width:26px;height:26px;display:block}
+@media (prefers-reduced-motion: reduce){.rose-card .rose-art,.rose-card .rose-glow,.rose-card .spark{animation:none}}
+</style>
 </head>
 <body>
 <!-- v44 سبلاش: أول حاجة تظهر كل مرة ثانية أو اتنين وبعدها تختفي لوحدها -->
@@ -2088,7 +2140,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=152"></script>
-<script src="/app.js?v=152"></script>
+<script src="/data.js?v=155"></script>
+<script src="/app.js?v=155"></script>
 </body>
 </html>

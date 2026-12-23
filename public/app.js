@@ -949,6 +949,21 @@ const azkarIcon = (kind, cls) => `<img class="azkar-icon ${cls || ''}" src="/azk
 const friendsIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends.svg?v=90" alt="" aria-hidden="true">`;
 const friendsPlainIcon = cls => `<img class="friends-icon ${cls || ''}" src="/friends-plain.svg?v=90" alt="" aria-hidden="true">`;
 const deeniMainIcon = cls => `<img class="deeni-main-icon ${cls || ''}" src="/deeni.svg?v=90" alt="" aria-hidden="true">`;
+// v155: أيقونة ركن الأحاديث (الصورة اللي بعتها المهندس)
+const hadithIcon = cls => `<img class="hadith-icon ${cls || ''}" src="/hadith-icon.jpg?v=155" alt="" aria-hidden="true">`;
+const roseSvg = cls => `<svg class="rose-art ${cls || ''}" viewBox="0 0 64 64" aria-hidden="true">`+
+  `<defs><radialGradient id="roseBloom" cx="48%" cy="38%" r="64%"><stop offset="0" stop-color="#ffdbe4"/><stop offset=".4" stop-color="#ee456b"/><stop offset="1" stop-color="#8a0c2a"/></radialGradient>`+
+  `<linearGradient id="roseStem" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#45ad70"/><stop offset="1" stop-color="#1b6a38"/></linearGradient></defs>`+
+  `<path d="M32 39v19" stroke="url(#roseStem)" stroke-width="3.4" stroke-linecap="round" fill="none"/>`+
+  `<path d="M32 48c-9-1-13-5.4-13.8-11 7.8-1 13 3.4 13.8 11z" fill="url(#roseStem)"/>`+
+  `<path d="M32 53c9-1 13-5.4 13.8-11-7.8-1-13 3.4-13.8 11z" fill="url(#roseStem)"/>`+
+  `<path d="M32 8.6c8.6 0 15.6 6.6 15.6 14.6S40.6 37.8 32 37.8 16.4 31.2 16.4 23.2 23.4 8.6 32 8.6z" fill="url(#roseBloom)"/>`+
+  `<g stroke-linecap="round" fill="none">`+
+  `<path d="M32 11.6a11.6 11.6 0 1 0 11.6 11.6" stroke="#b3173f" stroke-width="2.6" opacity=".3"/>`+
+  `<path d="M32 15.6a7.6 7.6 0 1 1-7.6 7.6" stroke="#971033" stroke-width="2.2" opacity=".36"/>`+
+  `<path d="M32 19.2a4 4 0 1 0 4 4" stroke="#7d0a29" stroke-width="1.9" opacity=".42"/>`+
+  `<path d="M32 21.8a1.4 1.4 0 1 1 1.4 1.4" stroke="#56071e" stroke-width="1.6" opacity=".48"/>`+
+  `</g></svg>`;
 const HOBBY_ICON_PATHS = {
   // الزراعة — شتلة في تربة
   'الزراعة': '<path d="M4.4 20.6h15.2"/><path d="M12 20.6v-6.3"/><path d="M12 14.3c-3.5 0-5.7-2.2-5.7-5.5 3.5 0 5.7 2.2 5.7 5.5z"/><path d="M12 14.3c3.5 0 5.7-2.2 5.7-5.5-3.5 0-5.7 2.2-5.7 5.5z"/><path d="M8.5 20.6c0-1.5 1.6-2.5 3.5-2.5s3.5 1 3.5 2.5"/>',
@@ -3661,6 +3676,7 @@ SECTIONS.deeni = function () {
       <button class="deeni-tab morning" data-d="azkar-morning">${azkarIcon('morning','tab-azkar')}<span>أذكار الصباح</span></button>
       <button class="deeni-tab evening" data-d="azkar-evening">${azkarIcon('evening','tab-azkar')}<span>أذكار المساء</span></button>
       <button class="deeni-tab salawat" data-d="salawat">${deeniMainIcon('tab-salawat')}<span>صلِّ على محمد</span></button>
+      <button class="deeni-tab hadith" data-d="hadith">${hadithIcon('tab-hadith')}<span>الأحاديث</span></button>
       <button class="deeni-tab prayer" data-d="prayer">${prayerTimesIcon('tab-prayer-times')}<span>مواقيت الصلاة</span></button>
       <button class="deeni-tab quran" data-d="quran">${mushafIcon('tab-mushaf')}<span>القرآن الكريم</span></button>
     </div><div id="d-body"></div></div>`);
@@ -4773,6 +4789,65 @@ SECTIONS.deeni = function () {
     refreshOfflineIndex().then(() => { render(); paintOfflineStatus(); });
     render();
   }
+  // v155: ركن الأحاديث — ٥٠ حديثًا صحيحًا من صحيح البخاري وصحيح مسلم
+  function hadiths() {
+    const FAV = 'zar3a_hadith_favs';
+    let favs = [];
+    try { favs = JSON.parse(localStorage.getItem(FAV) || '[]'); } catch (e) { favs = []; }
+    if (!Array.isArray(favs)) favs = [];
+    let q = '', tag = 'الكل';
+    const TAGS = ['الكل'].concat([...new Set(HADITHS.map(h => h.k))]);
+    const normH = t => String(t || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
+    const shareHadith = async i => {
+      const h = HADITHS[i]; if (!h) return;
+      const txt = h.t + '\n(' + h.s + ')';
+      try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(txt); toast('الحديث اتنسخ — الصقه في أي مكان 📋'); }
+      catch (e) { toast('مش قادر أنسخ هنا، دوس مطول على نص الحديث وانسخه'); }
+    };
+    body.innerHTML = `<h2 class="deeni-head">${hadithIcon('head-hadith')} ركن الأحاديث</h2>
+      <p class="muted">٥٠ حديثًا صحيحًا من صحيح البخاري وصحيح مسلم، وكل حديث مكتوب معاه رقمه في الكتاب اللي رواه. دوس على أي حديث تبعته أو تنسخه، وعلّم بنجمة اللي تحب ترجع له.</p>
+      <div class="hadith-tools">
+        <input id="hd-q" placeholder="دوّر بكلمة… مثلًا: الصدقة" autocomplete="off">
+        <div class="hadith-chips">${TAGS.map(t => `<button type="button" class="hadith-chip ${t === tag ? 'on' : ''}" data-hd-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      </div>
+      <div class="hadith-count" id="hd-count"></div>
+      <div class="hadith-list" id="hd-list"></div>`;
+    const paintList = () => {
+      const nq = normH(q.trim());
+      const list = HADITHS.map((h, i) => ({ h, i })).filter(({ h }) =>
+        (tag === 'الكل' || h.k === tag) && (!nq || normH(h.t).includes(nq) || normH(h.s).includes(nq) || normH(h.k).includes(nq)));
+      const cnt = $('#hd-count');
+      if (cnt) cnt.textContent = arabicIndic(list.length) + ' حديث' + (tag === 'الكل' && !nq ? '' : ' في ' + tag);
+      const box = $('#hd-list'); if (!box) return;
+      box.innerHTML = list.length ? list.map(({ h, i }) => `<article class="hadith-card">
+          <div class="hadith-top"><span class="hadith-tag">${esc(h.k)}</span>
+            <span class="hadith-acts">
+              <button type="button" class="mini-icon-btn ${favs.includes(i) ? 'starred' : ''}" data-hd-fav="${i}" title="${favs.includes(i) ? 'شيل من المحفوظات' : 'احفظ الحديث'}" aria-label="احفظ الحديث">${icon('star')}</button>
+              <button type="button" class="mini-icon-btn" data-hd-share="${i}" title="ابعت الحديث" aria-label="ابعت الحديث">${icon('forward')}</button>
+              <button type="button" class="mini-icon-btn" data-hd-copy="${i}" title="انسخ الحديث" aria-label="انسخ الحديث">${icon('copy')}</button>
+            </span></div>
+          <p class="hadith-text">${esc(h.t)}</p>
+          <div class="hadith-src">${esc(h.s)}</div>
+        </article>`).join('') : '<div class="card muted">مفيش حديث بالبحث ده — جرّب كلمة تانية أو اختار «الكل».</div>';
+      box.querySelectorAll('[data-hd-fav]').forEach(b => b.onclick = () => {
+        const i = +b.dataset.hdFav, at = favs.indexOf(i);
+        if (at >= 0) { favs.splice(at, 1); toast('اتشال من المحفوظات'); } else { favs.push(i); toast('اتحفظ في المحفوظات ⭐'); }
+        try { localStorage.setItem(FAV, JSON.stringify(favs)); } catch (e) {}
+        paintList();
+      });
+      box.querySelectorAll('[data-hd-copy]').forEach(b => b.onclick = () => shareHadith(+b.dataset.hdCopy));
+      box.querySelectorAll('[data-hd-share]').forEach(b => b.onclick = () => shareHadith(+b.dataset.hdShare));
+    };
+    const qi = $('#hd-q');
+    if (qi) qi.oninput = () => { q = qi.value; paintList(); };
+    body.querySelectorAll('[data-hd-tag]').forEach(b => b.onclick = () => {
+      tag = b.dataset.hdTag;
+      body.querySelectorAll('[data-hd-tag]').forEach(x => x.classList.toggle('on', x.dataset.hdTag === tag));
+      paintList();
+    });
+    paintList();
+  }
   function salawat() {
     body.innerHTML = '<div id="salawat-box"></div>';
     salawatUI($('#salawat-box'));
@@ -4786,6 +4861,7 @@ SECTIONS.deeni = function () {
     if (d === 'azkar-morning') azkar('morning');
     else if (d === 'azkar-evening') azkar('evening');
     else if (d === 'salawat') salawat();
+    else if (d === 'hadith') hadiths();
     else if (d === 'prayer') prayer();
     else quran();
   };
@@ -6742,6 +6818,7 @@ SECTIONS.friends = async function (opts) {
         <button class="attach-item vid" id="ch-vid"><span>${icon('film')}</span><b>فيديو</b></button>
         <button class="attach-item file" id="ch-attach"><span>${icon('file')}</span><b>ملف</b></button>
         <button class="attach-item loc" id="ch-quick-loc"><span>${icon('pin')}</span><b>موقعي</b></button>
+        <button class="attach-item rose" id="ch-quick-rose"><span>${roseSvg('rose-menu')}</span><b>وردة</b></button>
         <button class="attach-item voice" id="ch-quick-voice"><span>${icon('mic')}</span><b>فويس</b></button>
       </div>
       <div class="chat-composer">
@@ -6835,6 +6912,11 @@ SECTIONS.friends = async function (opts) {
       const avatar = m.mine ? '' : `<span class="msg-avatar">${peerPhoto ? `<img src="${esc(peerPhoto)}" alt="">` : peerInitial}</span>`;
       if (m.deleted) return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg ${m.mine ? 'me' : 'them'} deleted" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">
         <div>🚫 <i>تم حذف هذه الرسالة</i></div>${meta}</div></div>`;
+      // v155: وردة متوهجة — رسالة نصها 🌹 بس بتتعرض كارت وردة متوهج
+      if (!m.attachment && String(m.text || '').trim() === '🌹') return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg rose-msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">`+
+        `<div class="rose-card"><span class="rose-glow" aria-hidden="true"></span>`+
+        `<i class="spark" style="left:16%;top:22%"></i><i class="spark" style="right:14%;top:34%;animation-delay:.9s"></i><i class="spark" style="left:28%;bottom:18%;animation-delay:1.7s"></i>`+
+        roseSvg() + `<span class="rose-cap">وردة متوهجة</span></div>${meta}</div></div>`;
       const rec = recCard(m);
       if (rec) return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg rec-wrap ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${rec}${meta}</div></div>`;
       return `<div class="msg-row ${m.mine ? 'me' : 'them'}">${avatar}<div class="msg ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}" data-mine="${m.mine ? 1 : 0}">${m.forwarded ? '<div class="fwd-label">↪ مُوجّهة</div>' : ''}${m.replyTo ? `<div class="quote"><b>${esc(m.replyTo.author || '')}</b><span>${esc(m.replyTo.text || ({image:'📷 صورة',video:'🎥 فيديو',audio:'🎤 فويس',file:'📎 ملف'})[m.replyTo.kind] || '')}</span></div>` : ''}${m.location ? locCard(m) : ''}${att}${m.text ? `<div class="msg-text">${esc(m.text)}</div>` : ''}${meta}</div></div>`;
@@ -7410,6 +7492,17 @@ SECTIONS.friends = async function (opts) {
     };
     attachMenu?.querySelectorAll('button').forEach(b => b.addEventListener('click', closeAttachMenu));
     $('#ch-quick-voice').onclick = () => $('#ch-mic').click();
+    // v155: وردة متوهجة لصاحبك — جنب الدبوس في المرفقات
+    $('#ch-quick-rose').onclick = async () => {
+      const btn = $('#ch-quick-rose'); if (btn) btn.disabled = true;
+      err('');
+      try {
+        await api('/api/chat/' + username, { method: 'POST', body: { text: '🌹', clientId: clientUid72('c') } });
+        await load(true);
+        try { if (navigator.vibrate) navigator.vibrate(18); } catch (e) {}
+      } catch (e) { err(e.message); }
+      if (btn) btn.disabled = false;
+    };
     $('#ch-quick-loc').onclick = async () => {
       const sendLocation = () => {
         err('');
@@ -8347,22 +8440,48 @@ function syncSalawatNative() {
       Zar3aNative.setSalawat(salawatEnabled(), salawatMinutes());
   } catch (e) {}
 }
-function speakSalawatNow() {
+// v155: صوتين لـ«صلِّ على محمد» — صوت ست وصوت راجل، ملفات صوت جوه التطبيق (تشتغل أوفلاين وفي الـAPK)
+const SALAWAT_VOICES = {
+  f: { label: 'صوت ست', src: '/sounds/salawat-f.mp3?v=155', pitch: 1.12, rate: 0.92 },
+  m: { label: 'صوت راجل', src: '/sounds/salawat-m.mp3?v=155', pitch: 0.78, rate: 0.9 }
+};
+function salawatVoiceKey() {
+  try { const v = localStorage.getItem('zr3a_salawat_voice'); if (v === 'f' || v === 'm') return v; } catch (e) {}
+  return 'f';
+}
+let salawatAudio = null;
+function playSalawatVoice(key, onFail) {
+  const v = SALAWAT_VOICES[key] || SALAWAT_VOICES.f;
   try {
-    if (window.Zar3aNative && typeof Zar3aNative.speakSalawat === 'function') {
-      Zar3aNative.speakSalawat(); return;
-    }
+    if (!salawatAudio) salawatAudio = new Audio();
+    try { salawatAudio.pause(); } catch (e) {}
+    salawatAudio.src = v.src;
+    try { salawatAudio.currentTime = 0; } catch (e) {}
+    const p = salawatAudio.play();
+    if (p && p.catch) p.catch(() => { if (onFail) onFail(); });
+    return true;
+  } catch (e) { if (onFail) onFail(); return false; }
+}
+// لو الملف الصوتي ما اشتغلش (autoplay مقفول مثلًا) نرجع لصوت الموبايل بنفس النبرة
+function speakSalawatFallback(key) {
+  const v = SALAWAT_VOICES[key] || SALAWAT_VOICES.f;
+  try {
+    if (window.Zar3aNative && typeof Zar3aNative.speakSalawat === 'function') { Zar3aNative.speakSalawat(); return; }
   } catch (e) {}
   try {
     if ('speechSynthesis' in window) {
       const u = new SpeechSynthesisUtterance('صَلِّ على محمد');
-      u.lang = 'ar-EG'; u.rate = 0.9;
-      const ar = speechSynthesis.getVoices().find(v => /^ar/i.test(v.lang));
+      u.lang = 'ar-EG'; u.rate = v.rate; u.pitch = v.pitch;
+      const ar = speechSynthesis.getVoices().find(x => /^ar/i.test(x.lang));
       if (ar) u.voice = ar;
       speechSynthesis.cancel(); speechSynthesis.speak(u); return;
     }
   } catch (e) {}
   toast('ﷺ صَلِّ على محمد');
+}
+function speakSalawatNow() {
+  const key = salawatVoiceKey();
+  playSalawatVoice(key, () => speakSalawatFallback(key));
 }
 // في المتصفح: الصوت بيشتغل وزرعة مفتوحة بس (التطبيق المثبت بيشتغل وهو مقفول)
 let salawatLast = Date.now();
@@ -8372,10 +8491,10 @@ setInterval(() => {
 }, 30000);
 function salawatUI(container) {
   if (!container) return;
-  const on = salawatEnabled(), mins = salawatMinutes();
+  const on = salawatEnabled(), mins = salawatMinutes(), voice = salawatVoiceKey();
   container.classList.add('salawat-ui');
   container.innerHTML = `<h2 class="deeni-head">${deeniMainIcon('head-deeni')} صَلِّ على محمد</h2>
-    <p class="muted">لو فعّلتها، موبايلك هيقول بصوت «صَلِّ على محمد» ${salawatEveryLabel(mins)}. هي مقفولة وانت اللي بتفعّلها بنفسك من هنا وتختار كل قد إيه، وتقدر تقفلها في أي وقت.
+    <p class="muted">لو فعّلتها، موبايلك هيقول بصوت «صَلِّ على محمد» ${salawatEveryLabel(mins)} — بالصوت اللي تختاره من تحت. هي مقفولة وانت اللي بتفعّلها بنفسك من هنا، وتقدر تقفلها في أي وقت.
     ${IN_APP ? 'في التطبيق المثبت هتشتغل حتى والتطبيق مقفول.' : 'في المتصفح هتشتغل وزرعة مفتوحة بس؛ عشان تشتغل والتطبيق مقفول ثبّت زرعة APK.'}</p>
     <div class="switch-row"><span>صَلِّ على محمد ${salawatEveryLabel(mins)}<br><span class="muted">${on ? 'مفعّلة دلوقتي ✅' : 'مقفولة دلوقتي'}</span></span>
       <input type="checkbox" id="salawat-toggle" ${on ? 'checked' : ''}></div>
@@ -8385,9 +8504,23 @@ function salawatUI(container) {
       <option value="30" ${mins === 30 ? 'selected' : ''}>كل نص ساعة</option>
       <option value="60" ${mins === 60 ? 'selected' : ''}>كل ساعة</option>
     </select>
-    <button class="btn ghost small" id="salawat-test" style="margin-top:8px">🔊 جرّب دلوقتي</button>
+    <div class="salawat-voice">
+      <div class="salawat-voice-head">الصوت</div>
+      <div class="salawat-voice-opts">
+        <button type="button" class="salawat-voice-btn ${voice === 'f' ? 'on' : ''}" data-sv="f" aria-pressed="${voice === 'f'}">${icon('speaker', 'sm')}<span>صوت ست</span></button>
+        <button type="button" class="salawat-voice-btn ${voice === 'm' ? 'on' : ''}" data-sv="m" aria-pressed="${voice === 'm'}">${icon('speaker', 'sm')}<span>صوت راجل</span></button>
+      </div>
+      <div class="muted salawat-voice-hint">دوس على أي صوت تسمعه وتختاره — اختيارك بيتحفظ على موبايلك.</div>
+    </div>
+    <button class="btn ghost small" id="salawat-test" style="margin-top:8px">🔊 جرّب الصوت المختار</button>
     <div class="ok" id="salawat-ok">اتحفظ ✓</div>`;
   container.querySelector('#salawat-test').onclick = () => speakSalawatNow();
+  container.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => {
+    const k = b.dataset.sv === 'm' ? 'm' : 'f';
+    try { localStorage.setItem('zr3a_salawat_voice', k); } catch (e) {}
+    salawatUI(container);
+    playSalawatVoice(k, () => speakSalawatFallback(k));
+  });
   const save = async () => {
     const enabled = container.querySelector('#salawat-toggle').checked;
     const minutes = parseInt(container.querySelector('#salawat-mins').value, 10) || 15;
@@ -8408,6 +8541,7 @@ function salawatUI(container) {
   container.querySelector('#salawat-toggle').onchange = save;
   container.querySelector('#salawat-mins').onchange = save;
 }
+
 
 // ---------- إشعارات الشاشة (Web Push، حتى والتطبيق مقفول) ----------
 function urlB64ToUint8(base64) {
