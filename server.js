@@ -332,7 +332,32 @@ function rlFail(key){
   if (rlBuckets.size > 5000) for (const [k, v] of rlBuckets) if (v.reset <= now) rlBuckets.delete(k);
 }
 const rlClear = key => rlBuckets.delete(key);
-const clientIp = req => String((req.headers['x-forwarded-for'] || '').split(',')[0] || (req.socket && req.socket.remoteAddress) || '').trim().slice(0, 60);
+// ---------- v160: IP العميل من البروكسي الموثوق، مش أول قيمة في x-forwarded-for ----------
+// العميل يقدر يكتب أي حاجة في x-forwarded-for، فاللي بنثق فيه هو اللي البروكسي بيضيفه في آخر
+// السلسلة (Railway بيكتب IP اللي كلّمه فعلًا). TRUSTED_PROXY_HOPS = عدد القيم الموثوقة من اليمين.
+// لو الطلب جاي من دومين Vercel، Vercel بيكتب x-forwarded-for من جديد (مش بيضيف على بتاع العميل)
+// وبعدها Railway بيضيف بروكسيه — فالقيمة الموثوقة تفضل اللي على اليمين.
+const TRUSTED_PROXY_HOPS = Math.max(1, Math.min(4, Math.floor(Number(process.env.TRUSTED_PROXY_HOPS || 1)) || 1));
+const cleanIp = raw => {
+  let ip = String(raw == null ? '' : raw).trim();
+  if (!ip) return '';
+  const bracketed = /^\[([^\]]+)\]/.exec(ip);
+  if (bracketed) ip = bracketed[1];
+  if (/^::ffff:/i.test(ip)) ip = ip.slice(7);
+  const zone = ip.indexOf('%'); if (zone > 0) ip = ip.slice(0, zone);
+  if (!/^[0-9a-fA-F:.]{2,45}$/.test(ip)) return '';
+  return ip.toLowerCase().slice(0, 45);
+};
+function clientIp(req){
+  const peer = cleanIp(req.socket && req.socket.remoteAddress);
+  const chain = String(req.headers['x-forwarded-for'] || '').split(',').map(cleanIp).filter(Boolean);
+  if (!chain.length) return peer;
+  const idx = chain.length - TRUSTED_PROXY_HOPS;
+  return idx >= 0 ? chain[idx] : peer;
+}
+// v160: صلاحية كود الاستعادة ونافذة تصفير عدّاد المحاولات
+const RECOVERY_TTL_MS = Math.max(5, Number(process.env.RECOVERY_TTL_MIN || 15)) * 60 * 1000;
+const RECOVERY_TRIES_WINDOW_MS = Math.max(5, Number(process.env.RECOVERY_TRIES_WINDOW_MIN || 15)) * 60 * 1000;
 
 // ---------- auth helpers ----------
 function hashPw(pw) {
@@ -367,10 +392,15 @@ function sessionUser(req) {
   const m = /(?:^|;\s*)zr3a=([^;]+)/.exec(req.headers.cookie || '');
   const p = m && unsign(decodeURIComponent(m[1]));
   if (!p) return null;
-  return db.users.find(u => u.id === p.uid) || null;
+  const u = db.users.find(x => x.id === p.uid);
+  if (!u) return null;
+  // v160: نسخة الجلسة جوه التوكن. توكنات قديمة (من قبل النسخة) بتتحسب ٠ فمحدش بيتقفل برة من غير سبب.
+  if (Number(p.sv || 0) !== Number(u.sessionVersion || 0)) return null;
+  return u;
 }
 function setSession(res, user, req) {
-  const token = sign({ uid: user.id, exp: Date.now() + 30 * 24 * 3600 * 1000 });
+  // v160: نسخة الجلسة جوه التوكن — تغيير كلمة السر أو الاستعادة بيبطّل كل الجلسات القديمة
+  const token = sign({ uid: user.id, sv: Number(user.sessionVersion || 0), exp: Date.now() + 30 * 24 * 3600 * 1000 });
   const secure = req && (req.headers['x-forwarded-proto'] === 'https' || req.socket?.encrypted);
   res.setHeader('Set-Cookie', 'zr3a=' + encodeURIComponent(token) +
     '; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax' + (secure ? '; Secure' : ''));
@@ -3037,7 +3067,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 159 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 160 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3064,7 +3094,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 159 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 160 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3100,12 +3130,15 @@ async function api(req, res, url) {
     const idf = String(b.identifier || '').trim().toLowerCase().replace(/\s/g, '');
     const idfDigits = digitsAr(idf);
     const ip = clientIp(req);
-    const idKey = 'login-id:' + idf, ipKey = 'login-ip:' + ip;
     const user = db.users.find(u => u.username === idf ||
       (idfDigits.length >= 6 && mobileMatches(u, idfDigits)) ||
       (idfDigits.length >= 6 && mobileMatches(u, normMobile(idf))));
-    // حساب المؤسس ما يتقفلش بالغلط لو حد رشّ محاولات على يوزره — حد الشبكة بيفضل شغال
-    if (rlKeyBlocked(ipKey, 40) || (rlKeyBlocked(idKey, 10) && !isFounder(user)))
+    // v160: مفتاح الحد على الحساب نفسه مش على النص اللي اتكتب — اليوزر والموبايل والأشكال
+    // المختلفة لنفس الحساب بقوا صندوق واحد. والمؤسس بقى له حد (٢٠) بدل ما يكون معفي تمامًا.
+    const idKey = user ? 'login-uid:' + user.id : 'login-id:' + idf;
+    const idLimit = isFounder(user) ? 20 : 10;
+    const ipKey = 'login-ip:' + ip;
+    if (rlKeyBlocked(ipKey, 40) || rlKeyBlocked(idKey, idLimit))
       return sendJson(res, 429, { error: 'محاولات دخول كتير غلط. استنى ربع ساعة وجرّب تاني' });
     if (!user || !verifyPw(String(b.password || ''), user.pw)) {
       rlFail(idKey); rlFail(ipKey);
@@ -3290,13 +3323,18 @@ async function api(req, res, url) {
     if (!verifyPw(String(b.current || ''), me.pw)) return sendJson(res, 401, { error: 'كلمة السر الحالية غلط' });
     const np = String(b.newPassword || '');
     if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
-    me.pw = hashPw(np); save();
+    me.pw = hashPw(np);
+    me.sessionVersion = Number(me.sessionVersion || 0) + 1;   // v160: يبطّل الجلسات على الأجهزة التانية
+    me.recoveryHash = null; me.recoveryTries = 0; me.recoveryTriesAt = 0; save();
+    setSession(res, me, req);                                  // والجهاز الحالي ياخد توكن جديد
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/api/profile/recovery' && method === 'POST') {
     if (needAuth()) return;
     const code = String(crypto.randomInt(100000, 1000000));
-    me.recoveryHash = hashPw(code); me.recoveryAt = Date.now(); me.recoveryTries = 0; save();
+    // v160: الكود له صلاحية، وعدّاد المحاولات بيبدأ من جديد مع كل كود جديد
+    me.recoveryHash = hashPw(code); me.recoveryAt = Date.now();
+    me.recoveryTries = 0; me.recoveryTriesAt = Date.now(); save();
     return sendJson(res, 200, { code: code.slice(0,3) + '-' + code.slice(3) });
   }
   if (p === '/api/recover' && method === 'POST') {
@@ -3308,11 +3346,25 @@ async function api(req, res, url) {
     const code = String(b.code || '').replace(/[^0-9]/g, '');
     const user = db.users.find(u => normMobile(u.mobile) === mobile);
     if (!user || !user.recoveryHash) return sendJson(res, 401, { error: 'كود الاستعادة غلط أو الحساب مش موجود' });
+    // v160: الكود له تاريخ انتهاء — بعدها بيتبطّل وبيتطلب كود جديد
+    if (!(Number(user.recoveryAt) > 0) || Date.now() - Number(user.recoveryAt) > RECOVERY_TTL_MS) {
+      user.recoveryHash = null; user.recoveryTries = 0; user.recoveryTriesAt = 0; save();
+      return sendJson(res, 401, { error: 'كود الاستعادة انتهى، اطلب كود جديد' });
+    }
+    // v160: عدّاد المحاولات بيتصفر بعد مدة، فالحساب ما يقفلش للأبد بسبب محاولات قديمة
+    if (Number(user.recoveryTriesAt || 0) && Date.now() - Number(user.recoveryTriesAt) > RECOVERY_TRIES_WINDOW_MS) {
+      user.recoveryTries = 0; user.recoveryTriesAt = 0; save();
+    }
     if ((user.recoveryTries || 0) >= 5) return sendJson(res, 429, { error: 'محاولات كتير غلط، استنى شوية وجرّب تاني' });
-    if (!verifyPw(code, user.recoveryHash)) { user.recoveryTries = (user.recoveryTries || 0) + 1; save(); return sendJson(res, 401, { error: 'كود الاستعادة غلط' }); }
+    if (!verifyPw(code, user.recoveryHash)) {
+      user.recoveryTries = (user.recoveryTries || 0) + 1; user.recoveryTriesAt = Date.now(); save();
+      return sendJson(res, 401, { error: 'كود الاستعادة غلط' });
+    }
     const np = String(b.newPassword || '');
     if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
-    user.pw = hashPw(np); user.recoveryHash = null; user.recoveryTries = 0; save(); setSession(res, user, req);
+    user.pw = hashPw(np); user.recoveryHash = null; user.recoveryTries = 0; user.recoveryTriesAt = 0;
+    user.sessionVersion = Number(user.sessionVersion || 0) + 1;   // v160: كل الجلسات القديمة بتبطل
+    save(); setSession(res, user, req);
     return sendJson(res, 200, { user: pubUser(user) });
   }
 
