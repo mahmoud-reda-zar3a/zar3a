@@ -1890,38 +1890,6 @@ html[data-theme="dark"] .mushaf-bar b{color:#a9dcb9}
 html[data-theme="dark"] .mushaf-dl-sheet{background:#10251a;border-top-color:var(--line)}
 html[data-theme="dark"] .mushaf-off-body{background:#0b1a12}
 html[data-theme="dark"] .mushaf-flash-body{background:#0b1a12}
-/* v157: خانة إذاعة القرآن الكريم لايف فوق شاشة المصحف — دوسة واحدة تشغّل، ودوسة توقف */
-.radio-bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;margin:4px 4px 0;padding:5px 9px;border:1px solid #cbb177;border-radius:14px;background:linear-gradient(135deg,#fdf8ea 0%,#f4eeda 60%,#eef5e9 100%);box-shadow:0 4px 12px rgba(20,83,47,.10);font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}
-.radio-bar .rb-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#b7ad96}
-.radio-bar.is-playing .rb-dot{background:#25a55f;box-shadow:0 0 0 3px rgba(37,165,95,.16);animation:rbPulse 1.6s ease-in-out infinite}
-@keyframes rbPulse{0%,100%{opacity:1}50%{opacity:.32}}
-.radio-bar .rb-main{min-width:0;flex:1 1 auto;line-height:1.32}
-.radio-bar b{display:block;font-size:.95rem;font-weight:700;color:#14532F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.radio-bar .rb-sub{display:block;font-size:.74rem;font-weight:700;color:#6b7563;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.radio-bar .rb-btn{flex:0 0 auto;border:0;border-radius:999px;padding:7px 13px;font-family:inherit;font-size:.85rem;font-weight:800;cursor:pointer;color:#3a2c05;background:linear-gradient(180deg,#f6cf5f,var(--gold));box-shadow:0 4px 12px rgba(217,162,40,.34)}
-.radio-bar .rb-btn:active{transform:scale(.96)}
-.radio-bar.is-playing .rb-btn{background:linear-gradient(180deg,#1d6b3f,#14532F);color:#ffe9a8;box-shadow:0 4px 12px rgba(20,83,47,.28)}
-.radio-bar.is-busy .rb-btn{opacity:.78}
-.radio-bar.is-error{border-color:rgba(179,38,30,.42)}
-.radio-bar.is-error .rb-sub{color:#b3261e}
-html[data-theme="dark"] .radio-bar{background:linear-gradient(135deg,#10251a,#0e2018);border-color:rgba(217,162,40,.45)}
-html[data-theme="dark"] .radio-bar b{color:#a9dcb9}
-html[data-theme="dark"] .radio-bar .rb-sub{color:#9fb3a4}
-@media(max-width:380px){.radio-bar{padding:5px 7px;gap:6px}.radio-bar b{font-size:.88rem}.radio-bar .rb-sub{font-size:.7rem}.radio-bar .rb-btn{padding:7px 11px;font-size:.8rem}}
-/* v158: شريط الإذاعة الصغير تحت — بيفضل ظاهر بره شاشة المصحف عشان تقدر توقف الإذاعة في أي وقت */
-#radio-mini{position:fixed;left:10px;right:10px;bottom:calc(98px + env(safe-area-inset-bottom));max-width:620px;margin:0 auto;z-index:46;display:flex;align-items:center;gap:9px;padding:7px 10px;border:1.5px solid rgba(217,162,40,.78);border-radius:18px;background:linear-gradient(135deg,#fffaf0 0%,#f7f3ea 58%,#eef5e9 100%);box-shadow:0 14px 32px rgba(14,61,34,.30);font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}
-#radio-mini[hidden]{display:none}
-#radio-mini .rm-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#25a55f;box-shadow:0 0 0 3px rgba(37,165,95,.16);animation:rbPulse 1.6s ease-in-out infinite}
-#radio-mini.is-busy .rm-dot{background:#b7ad96;box-shadow:none;animation:none}
-#radio-mini .rm-main{min-width:0;flex:1 1 auto;line-height:1.3}
-#radio-mini b{display:block;font-size:.92rem;font-weight:700;color:#0e3d22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#radio-mini .rm-sub{display:block;font-size:.72rem;font-weight:700;color:#68735f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#radio-mini .rm-btn{flex:0 0 auto;border:0;border-radius:999px;padding:7px 12px;font-family:inherit;font-size:.82rem;font-weight:800;cursor:pointer;color:#ffe9a8;background:linear-gradient(180deg,#1d6b3f,#14532F);box-shadow:0 4px 12px rgba(20,83,47,.26)}
-#radio-mini .rm-btn:active{transform:scale(.96)}
-html[data-theme="dark"] #radio-mini{background:linear-gradient(135deg,#10251a,#0e2018);border-color:rgba(217,162,40,.45)}
-html[data-theme="dark"] #radio-mini b{color:#a9dcb9}
-html[data-theme="dark"] #radio-mini .rm-sub{color:#9fb3a4}
-@media(max-width:380px){#radio-mini{left:7px;right:7px;padding:6px 8px;gap:6px}#radio-mini b{font-size:.86rem}#radio-mini .rm-btn{padding:6px 10px;font-size:.78rem}}
 /* v103: خانة القارئ صف واحد — تدوس عليها تفتح قايمة القراء (مفضلة أولًا + بحث) */
 .qrec-cur{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:2px;text-align:right;cursor:pointer;font-family:var(--quran-font)}
 .qrec-cur-ic{flex:0 0 auto;font-size:1.35rem;line-height:1}
@@ -2007,6 +1975,21 @@ html[data-theme="dark"] .hadith-src{color:#9ec2a8}
 .attach-item.rose svg{color:#e8395f}
 .attach-item.rose .rose-menu,.attach-item.rose svg{width:26px;height:26px;display:block}
 @media (prefers-reduced-motion: reduce){.rose-card .rose-art,.rose-card .rose-glow,.rose-card .spark{animation:none}}
+</style>
+<style>/* v156: خيار «صوتي» — تسجيل المستخدم جوه التطبيق */
+.salawat-voice-opts{grid-template-columns:repeat(3,minmax(0,1fr))}
+.salawat-rec{margin-top:14px;padding:12px;border:1.5px dashed var(--line);border-radius:14px;background:#fbfaf3}
+.salawat-rec-head{font-weight:800;color:var(--green);margin-bottom:6px}
+.salawat-rec audio{width:100%;margin:6px 0 8px}
+.salawat-rec .btn{margin-top:6px}
+.sr-live{display:flex;align-items:center;gap:8px;font-weight:800;color:#b3261e;margin-bottom:8px}
+.sr-dot{width:10px;height:10px;border-radius:50%;background:#e53935;box-shadow:0 0 0 0 rgba(229,57,53,.6);animation:srPulse 1.2s infinite}
+@keyframes srPulse{0%{box-shadow:0 0 0 0 rgba(229,57,53,.55)}70%{box-shadow:0 0 0 10px rgba(229,57,53,0)}100%{box-shadow:0 0 0 0 rgba(229,57,53,0)}}
+.sr-actions{display:flex;flex-wrap:wrap;gap:6px}
+.sr-saved{font-weight:800;color:#1b5e20;margin-bottom:8px}
+html[data-theme="dark"] .salawat-rec{background:#10251a;border-color:var(--line)}
+html[data-theme="dark"] .sr-saved{color:#9fe3a6}
+@media (prefers-reduced-motion: reduce){.sr-dot{animation:none}}
 </style>
 </head>
 <body>
@@ -2172,7 +2155,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=155"></script>
-<script src="/app.js?v=158"></script>
+<script src="/data.js?v=156"></script>
+<script src="/app.js?v=156"></script>
 </body>
 </html>

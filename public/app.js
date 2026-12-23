@@ -530,7 +530,6 @@ function setQuranMediaSession(){
   }catch(e){}
 }
 async function playQuranSurah(n, name) {
-  try { radioStopIfPlaying(); } catch (e) {}
   n=Math.min(114,Math.max(1,+n||1));
   name=name || (typeof SURAHS!=='undefined' ? SURAHS[n-1] : '') || '';
   if(quranState.n===n && quranAudio.src){ if(quranAudio.paused) await quranAudio.play().catch(()=>toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت')); else quranAudio.pause(); renderQuranMini(); return; }
@@ -565,136 +564,6 @@ quranAudio.addEventListener('timeupdate',()=>{ if(mushafReciteHook){ try{mushafR
 quranAudio.addEventListener('loadedmetadata',()=>renderQuranMini());
 quranAudio.addEventListener('ended',()=>{ if(quranState.n) quranDoneAdd(quranState.n); const nx=quranState.n?quranNextAvailable(quranState.n):0; if(nx) playQuranSurah(nx); else renderQuranMini('خلصت السورة'); });
 quranAudio.addEventListener('error',()=>{ if(quranState.n) renderQuranMini(quranObjectUrl?'الصوت المحفوظ وقف، دوس تشغيل':'الصوت وقف، السورة مش متنزلة فمحتاجة نت'); });
-// ---------- v157: إذاعة القرآن الكريم — بث مباشر فوق شاشة المصحف ----------
-// البث الأول MP3 على HTTPS (بيشتغل في كل المتصفحات)، ووراه بث الإذاعة الرسمي من موقعها (HLS).
-const RADIO_SOURCES = [
-  'https://stream.zeno.fm/tv0x28xvyc9uv',
-  'https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8'
-];
-let radioEl = null, radioState = 'idle', radioSrcIdx = 0, radioTimer = 0;
-function radioAudio() {
-  if (radioEl) return radioEl;
-  radioEl = document.createElement('audio');
-  radioEl.id = 'radio-audio';
-  radioEl.preload = 'none';
-  radioEl.setAttribute('playsinline', '');
-  radioEl.addEventListener('playing', () => { clearTimeout(radioTimer); radioState = 'playing'; radioPaint(); });
-  radioEl.addEventListener('waiting', () => { if (radioState === 'playing') { radioState = 'buffering'; radioPaint(); } });
-  radioEl.addEventListener('stalled', () => { if (radioState === 'playing') { radioState = 'buffering'; radioPaint(); } });
-  radioEl.addEventListener('error', () => { if (radioState !== 'idle') radioNext(); });
-  document.body.appendChild(radioEl);
-  return radioEl;
-}
-function radioPaint() {
-  radioMiniSync();
-  const bar = document.getElementById('ms-radio-bar');
-  if (!bar) return;
-  const btn = document.getElementById('ms-radio-btn'), sub = document.getElementById('ms-radio-sub');
-  bar.classList.toggle('is-playing', radioState === 'playing');
-  bar.classList.toggle('is-busy', radioState === 'buffering');
-  bar.classList.toggle('is-error', radioState === 'error');
-  if (btn) {
-    btn.textContent = radioState === 'playing' ? '⏸ إيقاف' : radioState === 'buffering' ? 'بيجهز…' : radioState === 'error' ? '▶ جرّب تاني' : '▶ تشغيل';
-    btn.setAttribute('aria-label', radioState === 'playing' ? 'إيقاف الإذاعة' : radioState === 'buffering' ? 'البث بيجهز' : radioState === 'error' ? 'جرّب تشغيل الإذاعة تاني' : 'تشغيل إذاعة القرآن الكريم');
-  }
-  if (sub) sub.textContent = radioState === 'playing' ? 'شغالة دلوقتي • بث مباشر'
-    : radioState === 'buffering' ? 'بنوصّل البث…'
-    : radioState === 'error' ? 'البث مش راضي يشتغل دلوقتي — جرّب تاني'
-    : 'بث مباشر — دوس تشغيل';
-}
-function radioSession(on) {
-  try {
-    if (!('mediaSession' in navigator)) return;
-    if (!on) { navigator.mediaSession.playbackState = 'none'; if (quranState.n) setQuranMediaSession(); return; }
-    navigator.mediaSession.metadata = new MediaMetadata({ title: 'إذاعة القرآن الكريم', artist: 'بث مباشر', album: 'زرعة',
-      artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-192.png', sizes: '192x192', type: 'image/png' }] });
-    navigator.mediaSession.playbackState = 'playing';
-    const set = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch (e) {} };
-    set('play', () => radioStart());
-    set('pause', () => radioStop());
-    set('stop', () => radioStop());
-  } catch (e) {}
-}
-// v158: شريط صغير تحت — بيفضل ظاهر وانت بره شاشة المصحف عشان توقف الإذاعة في أي وقت
-function radioMini() {
-  let el = document.getElementById('radio-mini');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'radio-mini';
-    el.className = 'radio-mini';
-    el.hidden = true;
-    el.innerHTML = '<span class="rm-dot" aria-hidden="true"></span>'
-      + '<div class="rm-main"><b>إذاعة القرآن الكريم</b><span class="rm-sub">شغالة دلوقتي • بث مباشر</span></div>'
-      + '<button type="button" class="rm-btn" id="rm-stop" aria-label="إيقاف الإذاعة">⏸ إيقاف</button>';
-    el.querySelector('#rm-stop').onclick = radioStop;
-    document.body.appendChild(el);
-  }
-  return el;
-}
-function radioMiniSync() {
-  const el = radioMini();
-  const ov = document.getElementById('mushaf-overlay');
-  const overlayOpen = !!(ov && !ov.hidden);
-  const active = radioState === 'playing' || radioState === 'buffering';
-  el.hidden = !active || overlayOpen;
-  el.classList.toggle('is-busy', radioState === 'buffering');
-  const sub = el.querySelector('.rm-sub');
-  if (sub) sub.textContent = radioState === 'buffering' ? 'بنوصّل البث…' : 'شغالة دلوقتي • بث مباشر';
-}
-function radioMount() {
-  const frame = document.querySelector('#mushaf-overlay .mushaf-frame');
-  if (!frame) return;
-  let bar = document.getElementById('ms-radio-bar');
-  if (!bar) {
-    bar = document.createElement('div');
-    bar.id = 'ms-radio-bar';
-    bar.className = 'radio-bar';
-    bar.innerHTML = '<span class="rb-dot" aria-hidden="true"></span>'
-      + '<div class="rb-main"><b>إذاعة القرآن الكريم</b><span class="rb-sub" id="ms-radio-sub">بث مباشر — دوس تشغيل</span></div>'
-      + '<button type="button" class="rb-btn" id="ms-radio-btn">▶ تشغيل</button>';
-    bar.querySelector('#ms-radio-btn').onclick = radioTap;
-  }
-  if (frame.firstElementChild !== bar) frame.insertBefore(bar, frame.firstChild);
-  radioPaint();
-}
-function radioTap() {
-  if (radioState === 'playing' || radioState === 'buffering') return radioStop();
-  return radioStart();
-}
-function radioStart() {
-  if (navigator.onLine === false) { radioState = 'error'; radioPaint(); return; }
-  try { if (!quranAudio.paused) { quranUserPaused = true; quranAudio.pause(); } } catch (e) {}
-  radioSrcIdx = 0;
-  radioLoad();
-}
-function radioLoad() {
-  const a = radioAudio();
-  radioState = 'buffering';
-  radioPaint();
-  clearTimeout(radioTimer);
-  try { a.src = RADIO_SOURCES[radioSrcIdx]; a.load(); } catch (e) { radioNext(); return; }
-  radioSession(true);
-  const p = a.play();
-  if (p && p.catch) p.catch(() => { if (radioState === 'buffering') radioNext(); });
-  radioTimer = setTimeout(() => { if (radioState !== 'playing') radioNext(); }, 14000);
-}
-function radioNext() {
-  clearTimeout(radioTimer);
-  if (radioSrcIdx + 1 < RADIO_SOURCES.length) { radioSrcIdx++; radioLoad(); return; }
-  radioSrcIdx = 0;
-  radioState = 'error';
-  if (radioEl) { try { radioEl.pause(); radioEl.removeAttribute('src'); radioEl.load(); } catch (e) {} }
-  radioSession(false);
-  radioPaint();
-}
-function radioStop() {
-  clearTimeout(radioTimer);
-  radioState = 'idle';
-  if (radioEl) { try { radioEl.pause(); radioEl.removeAttribute('src'); radioEl.load(); } catch (e) {} }
-  radioSession(false);
-  radioPaint();
-}
-function radioStopIfPlaying() { if (radioState === 'playing' || radioState === 'buffering') radioStop(); }
 document.addEventListener('DOMContentLoaded',()=>{
   setTimeout(()=>{ try { navGlideCurrent(false); } catch(e) {} }, 60);
   window.addEventListener('resize', () => { try { navGlideCurrent(false); } catch(e) {} });
@@ -3885,7 +3754,7 @@ SECTIONS.deeni = function () {
     };
     const adhanStatus = () => {
       const s = adhanSettings();
-      const any = s.enabledAll !== false && orderPrayer.some(k => s.enabled && s.enabled[k]);
+      const any = orderPrayer.some(k => !s.enabled || s.enabled[k]);
       return s.enabledAll !== false && any;
     };
     const hourNow = new Date().getHours();
@@ -4370,8 +4239,6 @@ SECTIONS.deeni = function () {
       if (ov) { ov.hidden = true; if (!document.getElementById('ms-frame')) ov.innerHTML = ''; }
       document.body.classList.remove('mushaf-open');
       mushafPage = 0;
-      // v158: الإذاعة بتفضل شغالة بعد قفل المصحف، والشريط الصغير تحت هو اللي بيوقفها
-      try { radioPaint(); } catch (e) {}
     }
     function fitMushaf(box, text) {
       // v111: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية
@@ -4543,7 +4410,6 @@ SECTIONS.deeni = function () {
         document.getElementById('ms-close').onclick = closeMushaf;
         document.getElementById('ms-dl').onclick = () => { mushafDlTap(); };
       }
-      radioMount();
       await paintMushafDlBtn();
     }
     async function paintMushafDlBtn() {
@@ -4562,7 +4428,6 @@ SECTIONS.deeni = function () {
         + '<div class="mushaf-dl-sheet" id="ms-sheet" hidden></div></div>';
       document.getElementById('ms-close').onclick = closeMushaf;
       document.getElementById('ms-dl').onclick = () => { mushafDlTap(); };
-      radioMount();
       paintMushafDlBtn();
     }
 
@@ -4730,7 +4595,6 @@ SECTIONS.deeni = function () {
       document.getElementById('ms-off-prev').onclick = () => mushafOffTurn(-1);
       const body = ov.querySelector('.mushaf-off-body');
       if (body) mushafBindOffGestures(body);
-      radioMount();
       await paintMushafOff(0);
       paintMushafDlBtn();
     }
@@ -4801,7 +4665,6 @@ SECTIONS.deeni = function () {
           const a = (mushafPageMem.get(mushafPage) || [])[0];
           if (a && a.surah) playQuranSurah(a.surah, SURAHS[a.surah - 1]);
         };
-        radioMount();
       };
       paint('<p class="mushaf-msg">بنجهّز صفحة ' + arabicIndic(P) + '…</p>', '', dir === 'prev' ? 'mushaf-anim-prev' : 'mushaf-anim-next');
       let ayahs;
@@ -8361,9 +8224,7 @@ function adhanSettings() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem('zr3a_adhan') || 'null'); } catch (e) {}
   if (!s && ME && ME.adhan) s = ME.adhan;
-  // v156b: الافتراضي «متوقف» لحد ما المستخدم يفعّله بنفسه — اللي يشوفه يبقى هو اللي بيحصل،
-  // والإشعارات على السيرفر بتروح للمستخدمين اللي فعّلوا بس.
-  if (!s) s = { voice:'alafasy', enabledAll:false, enabled:{Fajr:false,Dhuhr:false,Asr:false,Maghrib:false,Isha:false}, lat:31.106, lon:30.309, label:'أبو حمص' };
+  if (!s) s = { voice:'alafasy', enabledAll:true, enabled:{Fajr:true,Dhuhr:true,Asr:true,Maghrib:true,Isha:true}, lat:31.106, lon:30.309, label:'أبو حمص' };
   return s;
 }
 let adhanAudio = null, adhanTimes = null, adhanPlayed = {};
@@ -8383,58 +8244,13 @@ async function loadAdhanTimes() {
       try { localStorage.setItem('zr3a_adhan_times', JSON.stringify({ date: today, timings: adhanTimes })); } catch (e) {}
     }
   } catch (e) {}
-  try { scheduleNextAdhan(); } catch (e) {}
-}
-// ---------- v156: الأذان يشتغل من غير ما يستنى النت، وميفشلش في صمت ----------
-// ١) الصوت بيتحفظ على الموبايل (Cache Storage) مرة واحدة، فيشتغل أوفلاين وفي ثانية الأذان
-//    بدل ما يستنى تحميل ملف كبير من النت والموبايل على شبكة بطيئة.
-// ٢) أندرويد بيمنع تشغيل الصوت من غير لمسة من المستخدم، فبنفتح قناة الصوت بأول لمسة
-//    — ده كان بيخلي شاشة الأذان تطلع من غير صوت ومحدش يعرف السبب.
-// ٣) لو الصوت اتمنع بأي حال، شاشة الأذان بيطلع فيها زرار «شغّل الأذان» بدل الصمت.
-const ADHAN_AUDIO_CACHE = 'zar3a-adhan-audio-v1';
-const adhanSrcOf = voiceId => (ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0])[2];
-let adhanEl = null;
-function adhanAudioEl() {
-  if (!adhanEl) { adhanEl = new Audio(); adhanEl.preload = 'auto'; adhanEl.setAttribute('playsinline', ''); }
-  return adhanEl;
-}
-let adhanAudioUnlocked = false;
-function unlockAdhanAudio() {
-  if (adhanAudioUnlocked) return;
-  try {
-    const el = adhanAudioEl();
-    el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
-    el.volume = 0;
-    const pr = el.play();
-    const done = () => { try { el.pause(); el.currentTime = 0; el.removeAttribute('src'); } catch (e) {} el.volume = 1; adhanAudioUnlocked = true; };
-    if (pr && pr.then) pr.then(done).catch(() => { el.volume = 1; });
-  } catch (e) {}
-}
-document.addEventListener('pointerdown', unlockAdhanAudio, { once: true, passive: true });
-document.addEventListener('touchstart', unlockAdhanAudio, { once: true, passive: true });
-document.addEventListener('keydown', unlockAdhanAudio, { once: true });
-async function cacheAdhanAudio(voiceId) {
-  const src = adhanSrcOf(voiceId);
-  try {
-    if (!('caches' in window)) return false;
-    const c = await caches.open(ADHAN_AUDIO_CACHE);
-    if (await c.match(src)) return true;
-    const r = await fetch(src, { mode: 'cors' });   // raw.githubusercontent بيسمح بـCORS، فالصوت يتقرا ويتقدم من الكاش
-    if (r && r.ok) { await c.put(src, r.clone()); return true; }
-  } catch (e) {}
-  return false;
-}
-async function adhanAudioCached(voiceId) {
-  try { if (!('caches' in window)) return false; const c = await caches.open(ADHAN_AUDIO_CACHE); return !!(await c.match(adhanSrcOf(voiceId))); } catch (e) { return false; }
 }
 function playAdhan(voiceId) {
-  if (quranAudio && !quranAudio.paused) { try { quranAudio.pause(); } catch (e) {} }
-  const el = adhanAudioEl();
-  try { el.pause(); } catch (e) {}
-  adhanAudio = el;
-  el.src = adhanSrcOf(voiceId);
-  el.volume = 1;
-  return el.play();
+  if (!quranAudio.paused) quranAudio.pause();
+  const v = ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0];
+  if (adhanAudio) { adhanAudio.pause(); }
+  adhanAudio = new Audio(v[2]);
+  return adhanAudio.play();
 }
 // v114: الأذان بقى بيتحسب بنافذة سماح بدل الدقيقة بالظبط، عشان لو التطبيق كان في الخلفية
 // والموبايل بطّأ المؤقت ميفوتش الأذان، ولو رجع للتطبيق بعد الأذان بدقيقتين يلاقي الشاشة ظاهرة.
@@ -8461,8 +8277,8 @@ function checkAdhan() {
     if (done.includes(k)) continue;
     adhanMarkPlayed(k);
     adhanPlayed[now.toDateString() + k] = true;
+    playAdhan(s.voice).catch(() => {});
     showAdhanScreen(k);
-    playAdhan(s.voice).catch(() => adhanSoundBlocked());
     if ('Notification' in window && Notification.permission === 'granted')
       new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: s.label || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'zar3a-prayer-' + k, dir: 'rtl', lang: 'ar' });
     return;
@@ -8475,45 +8291,6 @@ document.addEventListener('visibilitychange', () => {
   if (!adhanTimes) loadAdhanTimes().then(checkAdhan); else checkAdhan();
 });
 setTimeout(() => { if (!adhanTimes) loadAdhanTimes().then(checkAdhan); else checkAdhan(); }, 3000);
-// v156: مؤقت على معاد الصلاة نفسه. الفحص كل ٢٠ ثانية بيفضل شبكة أمان، لكن أندرويد
-// بيبطّأ المؤقتات (وأحيانًا بيوقفها) والتطبيق في الخلفية، فبنضبط مؤقت على الدقيقة بالظبط.
-let adhanTimer = null;
-function adhanNextWait() {
-  if (!adhanTimes) return null;
-  const s = adhanSettings(), now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
-  let best = null;
-  for (const k of Object.keys(PRAYER_NAMES)) {
-    if (s.enabledAll === false || !s.enabled || !s.enabled[k]) continue;
-    const t = tdPrayerMins(k);
-    if (t == null) continue;
-    const wait = (t > cur) ? (t - cur) : (t + 1440 - cur);
-    if (!best || wait < best.wait) best = { wait, k };
-  }
-  return best;
-}
-function scheduleNextAdhan() {
-  if (adhanTimer) { clearTimeout(adhanTimer); adhanTimer = null; }
-  const best = adhanNextWait();
-  if (!best) return;
-  const ms = Math.min(best.wait * 60000, 6 * 3600 * 1000);
-  adhanTimer = setTimeout(() => {
-    if (!adhanTimes) loadAdhanTimes().then(() => { checkAdhan(); scheduleNextAdhan(); });
-    else { checkAdhan(); scheduleNextAdhan(); }
-  }, Math.max(1500, ms - 700));
-}
-function adhanSoundBlocked() {
-  const btn = document.getElementById('adhan-screen-play');
-  const note = document.getElementById('adhan-screen-note');
-  if (note) note.textContent = 'الموبايل منع تشغيل الصوت تلقائيًا — دوس «شغّل الأذان»';
-  if (btn) {
-    btn.style.display = 'inline-flex';
-    btn.onclick = () => playAdhan(adhanSettings().voice).then(() => {
-      btn.style.display = 'none';
-      if (note) note.textContent = 'الأذان شغال 🤲';
-    }).catch(() => toast('لسه مش قادر أشغّل الصوت — اتأكد من النت وجرّب تاني'));
-  }
-  toast('الأذان وصل — دوس «شغّل الأذان» لو مسمعتش الصوت');
-}
 // ---------- v92: شاشة الأذان (تصميم ب) — بتظهر لحظة الأذان والأذان شغال، والزر بيقفله ----------
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const arDigits = t => String(t).replace(/[0-9]/g, d => AR_DIGITS[+d]);
@@ -8561,11 +8338,10 @@ function showAdhanScreen(prayerKey) {
     </div>
     <div class="adhan-screen-divider"></div>
     <div class="adhan-screen-actions">
-      <button type="button" class="adhan-done" id="adhan-screen-play" style="display:none">▶️ شغّل الأذان</button>
       <button type="button" class="adhan-done" id="adhan-screen-done">تم</button>
       <button type="button" class="adhan-stop" id="adhan-screen-stop">${icon('speakerOff')}<span>إغلاق الأذان</span></button>
     </div>
-    <p class="adhan-screen-note" id="adhan-screen-note">الصوت بيشتغل والتطبيق مفتوح · لو الموبايل صامت مش هتسمع</p>
+    <p class="adhan-screen-note">مفيش صوت لو الموبايل صامت · الإشعار بيفضل في البرنامج</p>
   </div>`;
   document.body.appendChild(ov);
   document.body.classList.add('adhan-screen-open');
@@ -8583,8 +8359,8 @@ function adhanUI(container, lat, lon, label) {
   if (!container) return;
   const s = adhanSettings();
   if (typeof lat === 'number') { s.lat = lat; s.lon = lon; s.label = label || s.label; }
-  if (s.enabledAll === undefined) s.enabledAll = false;
-  const anyOn = Object.keys(PRAYER_NAMES).some(k => s.enabled && s.enabled[k]);
+  if (s.enabledAll === undefined) s.enabledAll = true;
+  const anyOn = Object.keys(PRAYER_NAMES).some(k => !s.enabled || s.enabled[k]);
   const masterOn = s.enabledAll !== false && anyOn;
   const prayerIcons = { Fajr:'fajr', Dhuhr:'dhuhr', Asr:'asr', Maghrib:'sunset', Isha:'moon' };
   container.classList.add('adhan-ui');
@@ -8598,9 +8374,7 @@ function adhanUI(container, lat, lon, label) {
         <i aria-hidden="true"></i>
       </label>
     </div>
-    <p class="muted adhan-note">الصوت بيشتغل والتطبيق مفتوح. ولو التطبيق مقفول، السيرفر بيبعت إشعار «حان الآن وقت صلاة …» على شاشة الموبايل في معاد الأذان — في المتصفح بيوصل في نفس الدقيقة، وفي الـAPK ممكن يتأخر دقايق حسب نظام الطاقة. صوت المؤذن نفسه والتطبيق مقفول أو الموبايل صامت محتاج تحديث نسخة الـAPK.</p>
-    <div class="adhan-voice-row"><button class="btn small ghost" id="ad-download">⬇️ نزّل صوت الأذان</button>
-    <span class="muted" id="ad-cache-note">بيتحفظ على الموبايل ويشتغل أوفلاين</span></div>
+    <p class="muted adhan-note">الأذان بيشتغل والتطبيق مفتوح على موبايلك. الأذان والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</p>
     <label for="ad-voice">صوت المؤذن</label>
     <div class="adhan-voice-row"><select id="ad-voice">${ADHAN_VOICES.map(v =>
       `<option value="${v[0]}" ${s.voice === v[0] ? 'selected' : ''}>${v[1]}</option>`).join('')}</select>
@@ -8631,7 +8405,6 @@ function adhanUI(container, lat, lon, label) {
     localStorage.setItem('zr3a_adhan', JSON.stringify(s));
     if (ME) { ME.adhan = s; api('/api/profile', { method: 'POST', body: { adhan: s } }).catch(() => {}); }
     loadAdhanTimes();
-    cacheAdhanAudio(s.voice).then(okc => setText('#ad-cache-note', okc ? 'صوت الأذان محفوظ على الموبايل ✓ بيشتغل أوفلاين' : 'بيتحفظ على الموبايل ويشتغل أوفلاين'));
     const ok = container.querySelector('#ad-ok'); ok.style.display = 'block';
     setTimeout(() => ok.style.display = 'none', 2000);
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
@@ -8639,17 +8412,6 @@ function adhanUI(container, lat, lon, label) {
   container.querySelector('#ad-voice').onchange = save;
   container.querySelector('#ad-master').onchange = save;
   container.querySelectorAll('[data-ad-prayer]').forEach(c => c.onchange = save);
-  const dlBtn = container.querySelector('#ad-download');
-  if (dlBtn) {
-    adhanAudioCached(s.voice).then(c => { if (c) setText('#ad-cache-note', 'صوت الأذان محفوظ على الموبايل ✓ بيشتغل أوفلاين'); });
-    dlBtn.onclick = async () => {
-      dlBtn.disabled = true; setText('#ad-cache-note', 'بينزّل الصوت…');
-      const okc = await cacheAdhanAudio(container.querySelector('#ad-voice').value);
-      dlBtn.disabled = false;
-      setText('#ad-cache-note', okc ? 'صوت الأذان محفوظ على الموبايل ✓ بيشتغل أوفلاين' : 'مش قادر أنزّل الصوت دلوقتي، اتأكد من النت وجرّب تاني');
-      if (!okc) toast('مش قادر أنزّل صوت الأذان دلوقتي — اتأكد من النت');
-    };
-  }
   container.querySelector('#ad-preview').onclick = () =>
     playAdhan(container.querySelector('#ad-voice').value).catch(() => toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت وجرّب تاني'));
   container.querySelector('#ad-stop').onclick = () => { if (adhanAudio) adhanAudio.pause(); };
@@ -8678,27 +8440,84 @@ function syncSalawatNative() {
       Zar3aNative.setSalawat(salawatEnabled(), salawatMinutes());
   } catch (e) {}
 }
-// v155: صوتين لـ«صلِّ على محمد» — صوت ست وصوت راجل، ملفات صوت جوه التطبيق (تشتغل أوفلاين وفي الـAPK)
+// v156: «صلِّ على محمد» — صوت ست، صوت راجل، وصوتك انت (تسجيلك انت اللي بيتحفظ على جهازك)
 const SALAWAT_VOICES = {
   f: { label: 'صوت ست', src: '/sounds/salawat-f.mp3?v=155', pitch: 1.12, rate: 0.92 },
-  m: { label: 'صوت راجل', src: '/sounds/salawat-m.mp3?v=155', pitch: 0.78, rate: 0.9 }
+  m: { label: 'صوت راجل', src: '/sounds/salawat-m.mp3?v=155', pitch: 0.78, rate: 0.9 },
+  mine: { label: 'صوتي', src: '/sounds/salawat-own.mp3?v=156', pitch: 1, rate: 0.95 }
 };
 function salawatVoiceKey() {
-  try { const v = localStorage.getItem('zr3a_salawat_voice'); if (v === 'f' || v === 'm') return v; } catch (e) {}
+  try { const v = localStorage.getItem('zr3a_salawat_voice'); if (v === 'f' || v === 'm' || v === 'mine') return v; } catch (e) {}
   return 'f';
 }
-let salawatAudio = null;
-function playSalawatVoice(key, onFail) {
-  const v = SALAWAT_VOICES[key] || SALAWAT_VOICES.f;
+// تسجيل المستخدم بيتحفظ على جهازه بس (IndexedDB) — مش بيترفع لأي مكان
+const SALAWAT_DB = 'zar3a-salawat', SALAWAT_STORE = 'clips', SALAWAT_MAX_MS = 8000;
+function salawatDb() {
+  return new Promise((res, rej) => {
+    try {
+      const rq = indexedDB.open(SALAWAT_DB, 1);
+      rq.onupgradeneeded = () => { try { rq.result.createObjectStore(SALAWAT_STORE); } catch (e) {} };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    } catch (e) { rej(e); }
+  });
+}
+function salawatMineGet() {
+  return salawatDb().then(db => new Promise(res => {
+    try {
+      const rq = db.transaction(SALAWAT_STORE, 'readonly').objectStore(SALAWAT_STORE).get('mine');
+      rq.onsuccess = () => { const v = rq.result || null; db.close(); res(v); };
+      rq.onerror = () => { db.close(); res(null); };
+    } catch (e) { res(null); }
+  })).catch(() => null);
+}
+function salawatMinePut(rec) {
+  return salawatDb().then(db => new Promise((res, rej) => {
+    try {
+      const tx = db.transaction(SALAWAT_STORE, 'readwrite');
+      tx.objectStore(SALAWAT_STORE).put(rec, 'mine');
+      tx.oncomplete = () => { db.close(); res(true); };
+      tx.onerror = () => { db.close(); rej(tx.error); };
+    } catch (e) { rej(e); }
+  }));
+}
+function salawatMineDel() {
+  return salawatDb().then(db => new Promise(res => {
+    try {
+      const tx = db.transaction(SALAWAT_STORE, 'readwrite');
+      tx.objectStore(SALAWAT_STORE).delete('mine');
+      tx.oncomplete = () => { db.close(); res(true); };
+      tx.onerror = () => { db.close(); res(false); };
+    } catch (e) { res(false); }
+  })).catch(() => false);
+}
+let salawatAudio = null, salawatMineUrl = null;
+function playSalawatSrc(src, onFail) {
   try {
     if (!salawatAudio) salawatAudio = new Audio();
     try { salawatAudio.pause(); } catch (e) {}
-    salawatAudio.src = v.src;
+    salawatAudio.src = src;
     try { salawatAudio.currentTime = 0; } catch (e) {}
     const p = salawatAudio.play();
     if (p && p.catch) p.catch(() => { if (onFail) onFail(); });
     return true;
   } catch (e) { if (onFail) onFail(); return false; }
+}
+function playSalawatVoice(key, onFail) {
+  const v = SALAWAT_VOICES[key] || SALAWAT_VOICES.f;
+  if (key === 'mine') {
+    salawatMineGet().then(rec => {
+      if (rec && rec.blob) {
+        try { if (salawatMineUrl) URL.revokeObjectURL(salawatMineUrl); } catch (e) {}
+        salawatMineUrl = URL.createObjectURL(rec.blob);
+        playSalawatSrc(salawatMineUrl, onFail);
+      } else {
+        playSalawatSrc(v.src, onFail);   // التسجيل الأصلي اللي جوه التطبيق
+      }
+    });
+    return true;
+  }
+  return playSalawatSrc(v.src, onFail);
 }
 // لو الملف الصوتي ما اشتغلش (autoplay مقفول مثلًا) نرجع لصوت الموبايل بنفس النبرة
 function speakSalawatFallback(key) {
@@ -8719,9 +8538,10 @@ function speakSalawatFallback(key) {
 }
 function speakSalawatNow() {
   const key = salawatVoiceKey();
-  playSalawatVoice(key, () => speakSalawatFallback(key));
+  playSalawatVoice(key, () => speakSalawatFallback(key === 'mine' ? 'f' : key));
 }
-// في المتصفح: الصوت بيشتغل وزرعة مفتوحة بس (التطبيق المثبت بيشتغل وهو مقفول)
+
+// v156: التذكير بيشتغل وزرعة مفتوحة بس — وزرعة مقفولة محتاج نسخة جديدة من التطبيق (مش موعود بيه)
 let salawatLast = Date.now();
 setInterval(() => {
   if (IN_APP || !salawatEnabled()) return;
@@ -8732,8 +8552,8 @@ function salawatUI(container) {
   const on = salawatEnabled(), mins = salawatMinutes(), voice = salawatVoiceKey();
   container.classList.add('salawat-ui');
   container.innerHTML = `<h2 class="deeni-head">${deeniMainIcon('head-deeni')} صَلِّ على محمد</h2>
-    <p class="muted">لو فعّلتها، موبايلك هيقول بصوت «صَلِّ على محمد» ${salawatEveryLabel(mins)} — بالصوت اللي تختاره من تحت. هي مقفولة وانت اللي بتفعّلها بنفسك من هنا، وتقدر تقفلها في أي وقت.
-    ${IN_APP ? 'في التطبيق المثبت هتشتغل حتى والتطبيق مقفول.' : 'في المتصفح هتشتغل وزرعة مفتوحة بس؛ عشان تشتغل والتطبيق مقفول ثبّت زرعة APK.'}</p>
+    <p class="muted">لو فعّلتها، موبايلك هيقول «صَلِّ على محمد» ${salawatEveryLabel(mins)} بالصوت اللي تختاره من تحت. هي مقفولة وانت اللي بتفعّلها بنفسك من هنا، وتقدر تقفلها في أي وقت.
+    بتشتغل وانت فاتح زرعة. التذكير وزرعة مقفولة محتاج نسخة جديدة من التطبيق، ولسه مش شغال، فمش هنوعدك بحاجة مش مضمونة.</p>
     <div class="switch-row"><span>صَلِّ على محمد ${salawatEveryLabel(mins)}<br><span class="muted">${on ? 'مفعّلة دلوقتي ✅' : 'مقفولة دلوقتي'}</span></span>
       <input type="checkbox" id="salawat-toggle" ${on ? 'checked' : ''}></div>
     <label>كل قد إيه؟</label>
@@ -8747,18 +8567,28 @@ function salawatUI(container) {
       <div class="salawat-voice-opts">
         <button type="button" class="salawat-voice-btn ${voice === 'f' ? 'on' : ''}" data-sv="f" aria-pressed="${voice === 'f'}">${icon('speaker', 'sm')}<span>صوت ست</span></button>
         <button type="button" class="salawat-voice-btn ${voice === 'm' ? 'on' : ''}" data-sv="m" aria-pressed="${voice === 'm'}">${icon('speaker', 'sm')}<span>صوت راجل</span></button>
+        <button type="button" class="salawat-voice-btn ${voice === 'mine' ? 'on' : ''}" data-sv="mine" aria-pressed="${voice === 'mine'}">${icon('speaker', 'sm')}<span>صوتي</span></button>
       </div>
       <div class="muted salawat-voice-hint">دوس على أي صوت تسمعه وتختاره — اختيارك بيتحفظ على موبايلك.</div>
+      <div class="salawat-rec" id="salawat-rec"></div>
     </div>
     <button class="btn ghost small" id="salawat-test" style="margin-top:8px">🔊 جرّب الصوت المختار</button>
     <div class="ok" id="salawat-ok">اتحفظ ✓</div>`;
   container.querySelector('#salawat-test').onclick = () => speakSalawatNow();
   container.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => {
-    const k = b.dataset.sv === 'm' ? 'm' : 'f';
+    const k = ['f', 'm', 'mine'].includes(b.dataset.sv) ? b.dataset.sv : 'f';
     try { localStorage.setItem('zr3a_salawat_voice', k); } catch (e) {}
     salawatUI(container);
+    if (k === 'mine') {
+      salawatMineGet().then(rec => {
+        if (rec && rec.blob) playSalawatVoice('mine');
+        else toast('سجّل صوتك من تحت عشان تختاره');
+      });
+      return;
+    }
     playSalawatVoice(k, () => speakSalawatFallback(k));
   });
+  salawatRecUI(container);
   const save = async () => {
     const enabled = container.querySelector('#salawat-toggle').checked;
     const minutes = parseInt(container.querySelector('#salawat-mins').value, 10) || 15;
@@ -8780,6 +8610,127 @@ function salawatUI(container) {
   container.querySelector('#salawat-mins').onchange = save;
 }
 
+
+// v156: تسجيل «صلِّ على محمد» بصوت المستخدم — على جهازه بس، ومش بيترفع لأي مكان
+const salawatRecState = { mode: 'idle', secs: 0, blob: null, url: null, has: false, checked: false };
+let salawatRecorder = null, salawatRecStream = null, salawatRecTimer = null;
+function salawatRecStopTracks() {
+  try { if (salawatRecStream) salawatRecStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+  salawatRecStream = null;
+  clearInterval(salawatRecTimer); salawatRecTimer = null;
+}
+function salawatRecClearPreview() {
+  try { if (salawatRecState.url) URL.revokeObjectURL(salawatRecState.url); } catch (e) {}
+  salawatRecState.url = null; salawatRecState.blob = null;
+}
+function salawatRecUI(container) {
+  const box = container.querySelector('#salawat-rec');
+  if (!box) return;
+  const render = () => {
+    const st = salawatRecState;
+    if (st.mode === 'recording') {
+      box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
+        <div class="sr-live"><span class="sr-dot" aria-hidden="true"></span> بنسجل… <b>${arabicIndic(st.secs)}</b> من ${arabicIndic(8)} ثانية</div>
+        <button type="button" class="btn small" id="sr-stop">وقّف وسجّل خلاص</button>`;
+      const b = box.querySelector('#sr-stop'); if (b) b.onclick = () => salawatRecStop();
+      return;
+    }
+    if (st.mode === 'preview') {
+      box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
+        <audio id="sr-audio" controls src="${st.url}" preload="auto"></audio>
+        <div class="sr-actions"><button type="button" class="btn small" id="sr-save">احفظ واستخدمه</button>
+        <button type="button" class="btn ghost small" id="sr-redo">سجّل تاني</button></div>`;
+      const au = box.querySelector('#sr-audio'); if (au) { try { au.play().catch(() => {}); } catch (e) {} }
+      const sv = box.querySelector('#sr-save');
+      if (sv) sv.onclick = async () => {
+        sv.disabled = true;
+        try {
+          await salawatMinePut({ blob: st.blob, mime: st.blob.type || 'audio/webm', at: Date.now(), secs: st.secs });
+          salawatRecClearPreview();
+          st.mode = 'saved'; st.has = true;
+          try { localStorage.setItem('zr3a_salawat_voice', 'mine'); } catch (e) {}
+          salawatUI(container);
+          toast('صوتك اتحفظ على موبايلك واتختار ✓');
+        } catch (e) { sv.disabled = false; toast('مش قادر أحفظ التسجيل، جرّب تاني'); }
+      };
+      const rd = box.querySelector('#sr-redo');
+      if (rd) rd.onclick = () => { salawatRecClearPreview(); st.mode = 'idle'; salawatRecStart(container); };
+      return;
+    }
+    if (st.has) {
+      box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
+        <div class="sr-saved">تسجيلك محفوظ على موبايلك ✓</div>
+        <div class="sr-actions"><button type="button" class="btn ghost small" id="sr-play">اسمع تسجيلي</button>
+        <button type="button" class="btn ghost small" id="sr-redo">سجّل تاني</button>
+        <button type="button" class="btn ghost small" id="sr-del">امسح</button></div>`;
+      const pl = box.querySelector('#sr-play');
+      if (pl) pl.onclick = () => playSalawatVoice('mine', () => toast('مش قادر أشغّل التسجيل دلوقتي'));
+      const rd = box.querySelector('#sr-redo'); if (rd) rd.onclick = () => { st.mode = 'idle'; salawatRecStart(container); };
+      const dl = box.querySelector('#sr-del');
+      if (dl) dl.onclick = async () => {
+        await salawatMineDel();
+        st.has = false;
+        try { if (salawatVoiceKey() === 'mine') localStorage.setItem('zr3a_salawat_voice', 'f'); } catch (e) {}
+        salawatUI(container);
+        toast('اتمسح التسجيل');
+      };
+      return;
+    }
+    box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
+      <div class="muted">سجّل «صلِّ على محمد» بصوتك مرة واحدة (٨ ثواني بالكتير)، هيتحفظ على موبايلك بس ومش هيترفع لأي مكان.</div>
+      <button type="button" class="btn small" id="sr-start">🎙️ سجّل صوتك</button>`;
+    const b = box.querySelector('#sr-start'); if (b) b.onclick = () => salawatRecStart(container);
+  };
+  if (!salawatRecState.checked) {
+    salawatRecState.checked = true;
+    salawatMineGet().then(rec => { salawatRecState.has = !!(rec && rec.blob); render(); });
+  }
+  render();
+}
+async function salawatRecStart(container) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    toast('التسجيل مش متاح هنا، جرّب من تطبيق زرعة أو كروم');
+    return;
+  }
+  try {
+    salawatRecStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    toast('محتاج إذن الميكروفون عشان تسجل صوتك');
+    return;
+  }
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => {
+    try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; }
+  }) || '';
+  try { salawatRecorder = mime ? new MediaRecorder(salawatRecStream, { mimeType: mime }) : new MediaRecorder(salawatRecStream); }
+  catch (e) { salawatRecStopTracks(); toast('مش قادر أبدأ التسجيل، جرّب تاني'); return; }
+  const chunks = [];
+  salawatRecorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  salawatRecorder.onstop = () => {
+    clearInterval(salawatRecTimer); salawatRecTimer = null;
+    salawatRecStopTracks();
+    const blob = new Blob(chunks, { type: (salawatRecorder && salawatRecorder.mimeType) || 'audio/webm' });
+    salawatRecState.secs = Math.max(1, salawatRecState.secs);
+    if (!blob.size) { salawatRecState.mode = 'idle'; toast('التسجيل طلع فاضي، جرّب تاني'); salawatRecUI(container); return; }
+    salawatRecState.blob = blob;
+    salawatRecState.url = URL.createObjectURL(blob);
+    salawatRecState.mode = 'preview';
+    salawatRecUI(container);
+  };
+  salawatRecState.mode = 'recording';
+  salawatRecState.secs = 0;
+  salawatRecorder.start();
+  salawatRecUI(container);
+  salawatRecTimer = setInterval(() => {
+    salawatRecState.secs++;
+    const el = document.querySelector('#salawat-rec .sr-live b');
+    if (el) el.textContent = arabicIndic(salawatRecState.secs);
+    if (salawatRecState.secs >= SALAWAT_MAX_MS / 1000) salawatRecStop();
+  }, 1000);
+}
+function salawatRecStop() {
+  try { if (salawatRecorder && salawatRecorder.state === 'recording') salawatRecorder.stop(); } catch (e) {}
+  clearInterval(salawatRecTimer); salawatRecTimer = null;
+}
 
 // ---------- إشعارات الشاشة (Web Push، حتى والتطبيق مقفول) ----------
 function urlB64ToUint8(base64) {
@@ -9345,6 +9296,3 @@ for (const name of Object.keys(SECTIONS)) {
   }
   loadAdhanTimes();
 })();
-
-// v155e: تحكم صوت حوكا (من غير تشغيل تلقائي) — ملحق في آخر الملف
-(function(){if(window.__houkaVoiceFix155)return;window.__houkaVoiceFix155=1;var reg=[];function ic(n){try{if(typeof icon==="function")return icon(n);}catch(e){}return n==="pause"?"⏸":"▶";}function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}function status(t){var st=document.getElementById("h-voice-status");if(st)st.textContent=t||"";}function bubble(url,duration,speakText){var wrap=document.createElement("div");wrap.className="voice-bubble";wrap.style.whiteSpace="normal";var btn=document.createElement("button");btn.type="button";btn.className="voice-play";btn.innerHTML=ic("play");btn.setAttribute("aria-label","شغّل الرد الصوتي");var wave=document.createElement("span");wave.className="voice-wave";var bars=[];for(var i=0;i<26;i++){var b=document.createElement("i");b.style.height=(7+Math.round(Math.abs(Math.sin(i*1.7))*20))+"px";wave.appendChild(b);bars.push(b);}var dur=document.createElement("span");dur.className="voice-dur";dur.textContent=duration?fmt(duration):"0:00";wrap.appendChild(btn);wrap.appendChild(wave);wrap.appendChild(dur);var audio=null,playing=false,nativeTimer=null;if(url){audio=new Audio(url);audio.preload="metadata";audio.onloadedmetadata=function(){if(isFinite(audio.duration))dur.textContent=fmt(audio.duration);};audio.ontimeupdate=function(){var r=audio.duration?audio.currentTime/audio.duration:0;bars.forEach(function(bb,ii){bb.classList.toggle("played",ii/bars.length<=r);});if(isFinite(audio.duration))dur.textContent=fmt(Math.max(0,audio.duration-audio.currentTime));};audio.onplay=audio.onplaying=function(){paint(true);};audio.onpause=function(){if(!audio.ended)paint(false);};audio.onended=function(){paint(false);bars.forEach(function(bb){bb.classList.remove("played");});if(isFinite(audio.duration))dur.textContent=fmt(audio.duration);};audio.onerror=function(){paint(false);};}function paint(on){playing=!!on;btn.innerHTML=ic(on?"pause":"play");btn.classList.toggle("playing",!!on);btn.setAttribute("aria-label",on?"وقّف الرد الصوتي":"شغّل الرد الصوتي");status(on?"🔊 حوكا بيتكلم… دوس ⏸ لوقف":"")}function stopSelf(){if(nativeTimer){clearTimeout(nativeTimer);nativeTimer=null;}try{if(audio){audio.pause();audio.currentTime=0;}}catch(e){}paint(false);}function speakNow(){if(!speakText)return false;try{if(typeof houkaSpeak==="function")houkaSpeak(speakText);}catch(e){}paint(true);var est=Math.min(60000,2500+String(speakText).length*95);if(nativeTimer)clearTimeout(nativeTimer);nativeTimer=setTimeout(function(){nativeTimer=null;paint(false);},est);return true;}function start(){if(audio){try{audio.currentTime=0;}catch(e){}var pr=audio.play();if(pr&&pr.then)pr.then(function(){paint(true);}).catch(function(){paint(false);speakNow();});else paint(true);}else speakNow();}btn.onclick=function(ev){if(ev&&ev.preventDefault)ev.preventDefault();if(playing){try{if(window.houkaStopVoice)window.houkaStopVoice();else stopSelf();}catch(e){stopSelf();}return;}try{if(window.houkaStopVoice)window.houkaStopVoice();}catch(e){}start();};reg.push({stop:stopSelf});if(reg.length>60)reg.splice(0,reg.length-60);wrap._play=function(){if(playing)return;btn.classList.add("ready");status("🔊 الرد الصوتي جاهز — دوس ▶ للتشغيل");};return wrap;}var origStop=window.houkaStopVoice;window.houkaStopVoice=function(){try{if(typeof origStop==="function")origStop();}catch(e){}for(var i=0;i<reg.length;i++){try{reg[i].stop();}catch(e){}}};window.houkaVoiceBubble=bubble;})();
