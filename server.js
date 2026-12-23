@@ -80,11 +80,15 @@ function b64Bytes(str){
   const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0;
   return Math.max(0, Math.floor(s.length * 3 / 4) - pad);
 }
+// v159: الرفع المعلّق بياخد من مساحة صاحبه، وبعد ٢٥ ساعة (نفس مدة تنضيف الأجزاء)
+// بيتشال من الحساب حتى لو صفّه لسه في الداتا، عشان رفع اتلغى ما يقفلش الحساب للأبد.
+const PENDING_UPLOAD_TTL = 25 * 3600e3;
+const pendingUploadLive = (u, excludeId) => !!(u && !u.attached &&
+  !(excludeId && u.id === excludeId) && Date.now() - Number(u.at || 0) < PENDING_UPLOAD_TTL);
 function userPendingUploadBytes(userId, excludeId){
   let n = 0;
   for (const u of (Array.isArray(db.chatUploads) ? db.chatUploads : [])) {
-    if (!u || u.owner !== userId || u.attached) continue;
-    if (excludeId && u.id === excludeId) continue;
+    if (!pendingUploadLive(u, excludeId) || u.owner !== userId) continue;
     n += Math.max(0, Number(u.bytes || 0));
   }
   return n;
@@ -92,8 +96,7 @@ function userPendingUploadBytes(userId, excludeId){
 function pendingUploadBytesAll(excludeId){
   let n = 0;
   for (const u of (Array.isArray(db.chatUploads) ? db.chatUploads : [])) {
-    if (!u || u.attached) continue;
-    if (excludeId && u.id === excludeId) continue;
+    if (!pendingUploadLive(u, excludeId)) continue;
     n += Math.max(0, Number(u.bytes || 0));
   }
   return n;
@@ -4041,6 +4044,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (suppliedId && !/^[a-zA-Z0-9_-]{8,100}$/.test(suppliedId))
       return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
     const uploadId = suppliedId || uid();
+    // v159: ننضّف صفوف الرفع القديمة قبل حساب المساحة (مش بعدها)، عشان رفع ملغي ما يحجزش مكان
+    db.chatUploads = db.chatUploads.filter(x => x.id === uploadId ||
+      (x.attached ? Date.now() - Number(x.at || 0) < 3600e3 : Date.now() - Number(x.at || 0) < PENDING_UPLOAD_TTL));
     const oldMeta = await storeGet('upmeta:' + uploadId).catch(() => null);
     if (oldMeta && (oldMeta.owner !== me.id || oldMeta.kind !== kind || oldMeta.total !== total))
       return sendJson(res, 409, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
@@ -4073,7 +4079,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (typeof up.attached !== 'boolean') up.attached = false;
     // الرفع اللي ما اتبعتش رسالة بيفضل محسوب على صاحبه لحد ما يتنضف (٢٤ ساعة)
     db.chatUploads = db.chatUploads.filter(x => x.id === uploadId ||
-      (x.attached ? Date.now() - x.at < 3600e3 : Date.now() - x.at < 25 * 3600e3));
+      (x.attached ? Date.now() - Number(x.at || 0) < 3600e3 : Date.now() - Number(x.at || 0) < PENDING_UPLOAD_TTL));
     await saveCritical().catch(() => {}); // separate rows above are authoritative
     return sendJson(res, 200, { uploadId, received:received.length, total });
   }
