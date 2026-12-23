@@ -8442,8 +8442,8 @@ function syncSalawatNative() {
 }
 // v156: «صلِّ على محمد» — صوت ست، صوت راجل، وصوتك انت (تسجيلك انت اللي بيتحفظ على جهازك)
 const SALAWAT_VOICES = {
-  f: { label: 'صوت ست', src: '/sounds/salawat-f.mp3?v=155', pitch: 1.12, rate: 0.92 },
-  m: { label: 'صوت راجل', src: '/sounds/salawat-m.mp3?v=155', pitch: 0.78, rate: 0.9 },
+  f: { label: 'صوت ست', src: '/sounds/salawat-f.mp3?v=156', pitch: 1.12, rate: 0.92 },
+  m: { label: 'صوت راجل', src: '/sounds/salawat-m.mp3?v=156', pitch: 0.78, rate: 0.9 },
   mine: { label: 'صوتي', src: '/sounds/salawat-own.mp3?v=156', pitch: 1, rate: 0.95 }
 };
 function salawatVoiceKey() {
