@@ -1071,6 +1071,26 @@ function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(s);
 }
+// ---------- v158: رياكتات الشات (٦ إيموجي) ----------
+const REACT_EMOJIS = ['😂', '❤️', '☘️', '🥰', '😭', '🫣'];
+const REACT_ALIASES = { '♥️': '❤️', '♥': '❤️', '❤': '❤️', '☘': '☘️' };
+const normReact = e => {
+  const raw = String(e || '').trim();
+  const s = REACT_ALIASES[raw] || raw;
+  return REACT_EMOJIS.includes(s) ? s : null;
+};
+const reactUser = r => typeof r === 'string' ? r : (r && r.u) || '';
+const reactEmoji = r => typeof r === 'string' ? '❤️' : String((r && r.e) || '❤️');
+const reactAgg = (list, meId) => {
+  const map = new Map();
+  for (const r of (Array.isArray(list) ? list : [])) {
+    const e = reactEmoji(r), u = reactUser(r);
+    if (!e || !u) continue;
+    if (!map.has(e)) map.set(e, { e, n: 0, mine: false });
+    const o = map.get(e); o.n++; if (u === meId) o.mine = true;
+  }
+  return REACT_EMOJIS.filter(e => map.has(e)).map(e => map.get(e));
+};
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -3853,7 +3873,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         at: m.at, seenAt: m.seenAt || null, deliveredAt: m.deliveredAt || m.seenAt || null, deleted: true, loveCount: 0, lovedByMe: false, starredByMe: false }
     : { id: m.id, mine: m.from === me.id, text: m.text || '',
         attachment: m.attachment ? { kind: m.attachment.kind, mime: m.attachment.mime || '', name: m.attachment.name || '', size: m.attachment.size || 0, url: '/api/chat/media/' + m.id } : null, at: m.at, seenAt: m.seenAt || null, deliveredAt: m.deliveredAt || m.seenAt || null, deleted: false,
-        loveCount: (m.reactions || []).length, lovedByMe: (m.reactions || []).includes(me.id),
+        reactions: reactAgg(m.reactions, me.id),
+        loveCount: (m.reactions || []).filter(r => reactEmoji(r) === '❤️').length,
+        lovedByMe: (m.reactions || []).some(r => reactUser(r) === me.id && reactEmoji(r) === '❤️'),
         starredByMe: (m.starredBy || []).includes(me.id),
         replyTo: m.replyTo || null, forwarded: !!m.forwarded, location: m.location || null };
 
@@ -4055,12 +4077,16 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const msg = pairMsgs.find(m => m.id === String(b.msgId || ''));
     if (!msg || msg.deletedAll || !chatVisibleToMe(msg))
       return sendJson(res, 404, { error: 'الرسالة مش موجودة أو اتحذفت' });
-    if (!Array.isArray(msg.reactions)) msg.reactions = [];
-    const i = msg.reactions.indexOf(me.id);
-    if (i >= 0) msg.reactions.splice(i, 1); else msg.reactions.push(me.id);
-    const mainMsg = db.chats.find(m => m.id === msg.id); if (mainMsg) mainMsg.reactions = [...msg.reactions];
+    const emoji = normReact(b.emoji || '❤️');
+    if (!emoji) return sendJson(res, 400, { error: 'الريأكت ده مش متاح، اختار من الإيموجي اللي في القايمة' });
+    const before = Array.isArray(msg.reactions) ? msg.reactions.slice() : [];
+    const hadSame = before.some(r => reactUser(r) === me.id && reactEmoji(r) === emoji);
+    // رياكت واحد بس لكل مستخدم: نشيل القديم ونحط الجديد (أو نشيله لو داس على نفسه)
+    msg.reactions = before.filter(r => reactUser(r) !== me.id);
+    if (!hadSame) msg.reactions.push({ u: me.id, e: emoji });
+    const mainMsg = db.chats.find(m => m.id === msg.id); if (mainMsg) mainMsg.reactions = msg.reactions.map(r => ({ ...r }));
     await persistChatMsg72(msg); save();
-    return sendJson(res, 200, { ok: true, loveCount: msg.reactions.length, lovedByMe: i < 0 });
+    return sendJson(res, 200, { ok: true, emoji, on: !hadSame, reactions: reactAgg(msg.reactions, me.id) });
   }
 
   // ↪️ توجيه رسالة لصديق تاني
@@ -4403,8 +4429,36 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const lastMsg = history[history.length - 1];
     // v61: طلب الصوت صراحة («بصوتك») يتنفذ حتى لو زرار الصوت مقفول
     if (lastMsg.role === 'user' && /(بصوتك|بصوت|سمعني صوتك|رد عليا صوت|رد علي صوت|اتكلم صوت|كلمني صوت|كلمني بصوت|اتكلم معايا صوت)/.test(lastMsg.text)) wantVoice = true;
+    // v158: مرفق من الشات (صورة/ملف) — بنقراه ونحطه في سياق آخر رسالة
+    let attachNote = '';
+    if (b.attach && b.attach.id) {
+      const ameta = (Array.isArray(db.houkaAtts) ? db.houkaAtts : []).find(x => x.id === String(b.attach.id) && x.owner === me.id);
+      if (ameta) {
+        const stored = await storeGet('houkaatt:' + ameta.id).catch(() => null);
+        const am = /^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(stored || ''));
+        if (am) {
+          if (/^image\//.test(ameta.mime) && am[2].length < 3.6e6) {
+            try {
+              const seen = await callVision(
+                'أنت حوكا، مساعد زراعي ذكي داخل تطبيق «زرعة» للمهندس محمود رضا. شوف الصورة اللي المستخدم بعتها ورد عليه بالمصري البسيط: قول الصورة فيها إيه، ولو فيها محصول أو نبات أو آفة أو أعراض مرض أو نقص عنصر ساعد بالتشخيص والنصيحة العملية. من غير مقدمات.',
+                'اشرح الصورة دي وقولي أعمل إيه.', ameta.mime, am[2], 900);
+              attachNote = 'المستخدم بعتلك صورة اسمها «' + ameta.name + '» وده اللي شايفه فيها:\n' + seen;
+            } catch (e) {
+              console.error('houka vision', e && e.message);
+              attachNote = 'المستخدم بعتلك صورة اسمها «' + ameta.name + '» بس مش قادر أشوفها دلوقتي، قوله يوصفها بالكلام.';
+            }
+          } else if (/^text\/|json|csv/.test(ameta.mime)) {
+            const txt = Buffer.from(am[2], 'base64').toString('utf8').slice(0, 8000);
+            attachNote = 'المستخدم بعتلك ملف «' + ameta.name + '» ومحتواه:\n' + txt;
+          } else {
+            attachNote = 'المستخدم بعتلك ملف اسمه «' + ameta.name + '» (' + ameta.mime + ') وهو محفوظ في الشات ويقدر ينزّله. اتكلم عنه من اسمه ونوعه وقوله إنه عنده في المحادثة.';
+          }
+        }
+      }
+    }
     // v61: موجّه النوايا — فصل المواضيع مع حفظ ذاكرة كل تدفق
     const route61 = lastMsg.role === 'user' ? routeHouka61(history, me) : null;
+    if (attachNote && lastMsg.role === 'user') lastMsg.text = (lastMsg.text ? lastMsg.text + '\n\n' : '') + attachNote;
     // v113: ذاكرة المحادثة — ذاكرة المتصفح الأول، وبعدها سجل السيرفر لو المتصفح فاضي
     let memItems = (Array.isArray(b.memory) ? b.memory : []).slice(-14)
       .filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text)
@@ -4671,6 +4725,41 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const kbReply = pestKbReply(q); if (kbReply) return sendJson(res, 200, { reply: kbReply });
       return aiErrorReply(res, e, 'المبيد المناسب', me);
     }
+  }
+
+  // ---------- v158: مرفقات شات حوكا ----------
+  if (p === '/api/houka/attach' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const clean = String(b.dataUrl || '').replace(/\s/g, '');
+    const m = /^data:([a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(clean);
+    if (!m) return sendJson(res, 400, { error: 'الملف ده مش مدعوم، جرّب صورة أو PDF أو ملف تاني' });
+    const b64 = m[2];
+    if (b64.length > 5.6e6) return sendJson(res, 413, { error: 'الملف كبير أوي — أقصى حد حوالي ٤ ميجا' });
+    const id = uid();
+    const name = cleanFileName(b.name || 'file');
+    const mime = normalizeMime72(b.mime || m[1]);
+    await storeSet('houkaatt:' + id, 'data:' + mime + ';base64,' + b64);
+    const meta = { id, owner: me.id, name, mime, size: Math.round(b64.length * 0.75), at: Date.now() };
+    if (!Array.isArray(db.houkaAtts)) db.houkaAtts = [];
+    db.houkaAtts = db.houkaAtts.filter(x => x && (x.owner !== me.id || Date.now() - (x.at || 0) < 7 * 864e5));
+    db.houkaAtts.push(meta);
+    save();
+    return sendJson(res, 200, { id, name, mime, size: meta.size, kind: /^image\//.test(mime) ? 'image' : 'file', url: '/api/houka/media/' + id });
+  }
+  const houkaMediaMatch = /^\/api\/houka\/media\/([a-z0-9_-]{6,60})$/.exec(p);
+  if (houkaMediaMatch && (method === 'GET' || method === 'HEAD')) {
+    if (needAuth()) return;
+    const meta = (Array.isArray(db.houkaAtts) ? db.houkaAtts : []).find(x => x.id === houkaMediaMatch[1] && x.owner === me.id);
+    if (!meta) return sendJson(res, 404, { error: 'الملف مش موجود' });
+    const stored = await storeGet('houkaatt:' + meta.id).catch(() => null);
+    const mm = /^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(stored || ''));
+    if (!mm) return sendJson(res, 404, { error: 'الملف مش موجود' });
+    const buf = Buffer.from(mm[2], 'base64');
+    res.writeHead(200, { 'Content-Type': meta.mime || mm[1], 'Content-Length': buf.length,
+      'Content-Disposition': 'inline; filename="' + encodeURIComponent(meta.name || 'file') + '"',
+      'Cache-Control': 'private, max-age=3600' });
+    return res.end(method === 'HEAD' ? undefined : buf);
   }
 
   // صوّر المحصول — camera diagnosis (Gemini vision)
