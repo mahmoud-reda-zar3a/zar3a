@@ -8324,6 +8324,7 @@ function adhanSettings() {
 let adhanAudio = null, adhanTimes = null, adhanPlayed = {};
 async function loadAdhanTimes() {
   const s = adhanSettings();
+  try { syncAdhanNative(); } catch (e) {}
   const today = new Date().toDateString();
   // v114: مواقيت اليوم محفوظة على الجهاز، فالأذان يشتغل حتى من غير نت
   try {
@@ -8449,6 +8450,29 @@ function showAdhanScreen(prayerKey) {
   };
 }
 
+// v161: الأذان النيتيف جوه الـAPK — الصوت بيشتغل والتطبيق مقفول والشاشة مقفولة والموبايل صامت.
+// بيتبعت نفس إعدادات الويب للغلاف النيتيف (Zar3aNative.setAdhan) عشان يجدول منبه دقيق لكل صلاة.
+function syncAdhanNative() {
+  try {
+    const bridge = window.Zar3aNative;
+    if (!bridge || typeof bridge.setAdhan !== 'function') return false;
+    const s = adhanSettings();
+    const prayers = Object.keys(PRAYER_NAMES).filter(k => s.enabledAll !== false && s.enabled && s.enabled[k]);
+    const on = s.enabledAll !== false && prayers.length > 0;
+    bridge.setAdhan(on, prayers.join(','), Number(s.lat) || 0, Number(s.lon) || 0, s.voice || 'alafasy');
+    return true;
+  } catch (e) { return false; }
+}
+// لو إذن المنبهات الدقيق مقفول في أندرويد ١٢+، بنطلب من المستخدم يفعّله وقت ما بيفعّل الأذان
+function ensureExactAlarmPermission() {
+  try {
+    const bridge = window.Zar3aNative;
+    if (!bridge || typeof bridge.canScheduleExactAlarms !== 'function') return;
+    if (bridge.canScheduleExactAlarms()) return;
+    if (typeof bridge.requestExactAlarmPermission === 'function') bridge.requestExactAlarmPermission();
+  } catch (e) {}
+}
+
 function adhanUI(container, lat, lon, label) {
   if (!container) return;
   const s = adhanSettings();
@@ -8468,7 +8492,7 @@ function adhanUI(container, lat, lon, label) {
         <i aria-hidden="true"></i>
       </label>
     </div>
-    <p class="muted adhan-note">الأذان بيشتغل والتطبيق مفتوح على موبايلك. الأذان والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</p>
+    <p class="muted adhan-note">الأذان بيشتغل والتطبيق مفتوح على موبايلك. ولو عندك نسخة الـAPK 2.9 أو أحدث، صوت المؤذن نفسه بيشتغل والتطبيق مقفول والشاشة مقفولة والموبايل صامت.</p>
     <label for="ad-voice">صوت المؤذن</label>
     <div class="adhan-voice-row"><select id="ad-voice">${ADHAN_VOICES.map(v =>
       `<option value="${v[0]}" ${s.voice === v[0] ? 'selected' : ''}>${v[1]}</option>`).join('')}</select>
@@ -8497,6 +8521,8 @@ function adhanUI(container, lat, lon, label) {
     const dot = document.querySelector('.prayer-status-dot');
     if (dot) dot.className = 'prayer-status-dot ' + (on ? 'on' : 'off');
     localStorage.setItem('zr3a_adhan', JSON.stringify(s));
+    syncAdhanNative();
+    if (on) ensureExactAlarmPermission();
     if (ME) { ME.adhan = s; api('/api/profile', { method: 'POST', body: { adhan: s } }).catch(() => {}); }
     loadAdhanTimes();
     const ok = container.querySelector('#ad-ok'); ok.style.display = 'block';
