@@ -206,6 +206,13 @@ if (!process.env.VERCEL) {
   setInterval(() => { sweepOrphanUploads().catch(() => {}); }, 30 * 60 * 1000);
 }
 setInterval(backupOnce, 6 * 60 * 60 * 1000);
+// v156: فحص الأذان كل ٣٠ ثانية على السيرفر الطويل العمر (Railway). على Vercel
+// (serverless) مفيش مؤقتات، فالإشعار بيتبعت من فحص الـAPK أو من فتح التطبيق
+// (catch-up في generateNotifications) وكلهم بيقروا نفس قاعدة البيانات.
+if (!process.env.VERCEL) {
+  setTimeout(() => { runAdhanScheduler().catch(() => {}); }, 20000);
+  setInterval(() => { runAdhanScheduler().catch(() => {}); }, 30000);
+}
 
 async function saveCritical() {
   await save();
@@ -650,6 +657,88 @@ function notify(userId, key, icon, title, body, target, meta) {
   db.notifications.push(n);
   return n;
 }
+// ---------- v156: الأذان في معاده بالظبط (تنبيه من السيرفر نفسه) ----------
+// قبل كده صوت الأذان كان بيتشغّل من الصفحة بس: مؤقت جوه التطبيق المفتوح، والسيرفر
+// ما كانش بيعمل أي حاجة في معاد الصلاة. يعني مهما المستخدم فعّل الأذان، وهو مقفول
+// أو الشاشة مقفولة مفيش أي حاجة بتحصل. دلوقتي السيرفر بيحسب مواقيت كل مستخدم من
+// إحداثياته، وبينشئ إشعار «حان الآن وقت صلاة …» في نفس دقيقة الأذان: Web Push
+// للمتصفح، وفحص الـAPK الدوري بياخده من /api/notifications.
+const PRAYER_ORDER = [['Fajr','الفجر'],['Dhuhr','الظهر'],['Asr','العصر'],['Maghrib','المغرب'],['Isha','العشاء']];
+const PRAYER_AR = Object.fromEntries(PRAYER_ORDER);
+const clockMins = t => { const [h, m] = String(t || '').slice(0, 5).split(':').map(Number); return (Number.isFinite(h) && Number.isFinite(m)) ? h * 60 + m : null; };
+function partsIn(tz, d) {
+  try {
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' });
+    const o = {}; for (const x of f.formatToParts(d || new Date())) o[x.type] = x.value;
+    return { date: o.year + '-' + o.month + '-' + o.day, hour: (+o.hour) % 24, minute: +o.minute, weekday: o.weekday };
+  } catch (e) { return cairoParts(d); }
+}
+const prayerCache = new Map(); // "lat,lon" -> { tz, date, timings }
+async function prayerTimingsFor(lat, lon) {
+  const key = (+lat).toFixed(3) + ',' + (+lon).toFixed(3);
+  const hit = prayerCache.get(key);
+  if (hit && hit.date === partsIn(hit.tz).date) return hit;
+  const d = await fetchJson(`https://api.aladhan.com/v1/timings/${Math.floor(Date.now()/1000)}?latitude=${lat}&longitude=${lon}&method=5`, 6000);
+  const tz = (d.data && d.data.meta && d.data.meta.timezone) || 'Africa/Cairo';
+  const timings = (d.data && d.data.timings) || {};
+  if (clockMins(timings.Fajr) == null) throw new Error('no timings');
+  const out = { tz, date: partsIn(tz).date, timings };
+  prayerCache.set(key, out);
+  if (prayerCache.size > 400) prayerCache.delete(prayerCache.keys().next().value);
+  return out;
+}
+// إعدادات الأذان للمستخدم: التطبيق بيعرض الأذان «مفعّل» افتراضيًا لكل الصلوات،
+// فالمستخدم اللي ما لمسش الإعدادات بيعتبر مفعّل — وده بالظبط اللي بيخلي «الناس مفعّلاه».
+function adhanPrefs(u) {
+  const s = (u && u.adhan) || {};
+  const enabled = {};
+  for (const [k] of PRAYER_ORDER) enabled[k] = (s.enabledAll === false) ? false : !(s.enabled && s.enabled[k] === false);
+  const lat = (typeof s.lat === 'number') ? s.lat : ((typeof u.lat === 'number') ? u.lat : 31.106);
+  const lon = (typeof s.lon === 'number') ? s.lon : ((typeof u.lon === 'number') ? u.lon : 30.309);
+  return { enabled, lat, lon, label: s.label || u.locLabel || '', any: Object.values(enabled).some(Boolean) };
+}
+// بيرجّع إشعار أذان جديد لو صلاة مفعّلة معادها دلوقتي (أو فاتت في آخر window دقيقة وما اتبعتش)
+async function adhanNotification(u, opts) {
+  const o = opts || {};
+  if ((u.notifPrefs || {}).prayer === false) return null;
+  const p = adhanPrefs(u);
+  if (!p.any) return null;
+  const tp = await prayerTimingsFor(p.lat, p.lon);
+  const now = partsIn(tp.tz);
+  const cur = now.hour * 60 + now.minute;
+  for (const [k, ar] of PRAYER_ORDER) {
+    if (!p.enabled[k]) continue;
+    const t = clockMins(tp.timings[k]);
+    if (t == null) continue;
+    const diff = cur - t;
+    if (diff < 0 || diff > (o.window || 1)) continue;
+    return notify(u.id, 'adhan-' + now.date + '-' + k, '🕌',
+      'حان الآن وقت صلاة ' + ar,
+      'أذان ' + ar + ' — ' + (p.label || 'مواقيتك') + ' · ' + String(tp.timings[k]).slice(0, 5) + '. افتح زرعة تسمع الأذان 🤲',
+      'deeni', { kind: 'adhan', prayer: k, date: now.date, sound: true });
+  }
+  return null;
+}
+const adhanSched = { startedAt: new Date().toISOString(), lastRunAt: null, lastCreated: 0, createdTotal: 0, users: 0, lastError: '' };
+let adhanSchedBusy = false;
+async function runAdhanScheduler() {
+  if (adhanSchedBusy) return;
+  adhanSchedBusy = true;
+  try {
+    await init();                       // لازم قاعدة البيانات تكون محمّلة قبل ما نلف على المستخدمين
+    const users = db.users || [];
+    adhanSched.users = users.length;
+    const fresh = [];
+    for (const u of users) {
+      try { const n = await adhanNotification(u); if (n) fresh.push(n); } catch (e) {}
+    }
+    adhanSched.lastRunAt = new Date().toISOString();
+    adhanSched.lastCreated = fresh.length;
+    adhanSched.lastError = '';
+    if (fresh.length) { adhanSched.createdTotal += fresh.length; await save(); await pushNew(fresh); }
+  } catch (e) { adhanSched.lastError = String((e && e.message) || e).slice(0, 200); }
+  finally { adhanSchedBusy = false; }
+}
 // ---------- Web Push (notifications on the phone screen, app closed) ----------
 // Zero-dependency implementation: VAPID (RFC 8292) + payload encryption
 // aes128gcm (RFC 8291/8188) with Node crypto only — no npm web-push needed
@@ -868,17 +957,25 @@ async function generateNotifications(me) {
       }
     } catch (e) { /* retry on next fetch */ }
   }
-  // prayer: most recent passed prayer today
+  // prayer: تنبيه الأذان في معاده + «هل صليت؟» بعده بنص ساعة
   if (on('prayer')) try {
-    const d = await fetchJson(`https://api.aladhan.com/v1/timings/${Math.floor(Date.now()/1000)}?latitude=${lat}&longitude=${lon}&method=5`);
-    const names = { Fajr:'الفجر', Dhuhr:'الظهر', Asr:'العصر', Maghrib:'المغرب', Isha:'العشاء' };
-    const cur = now.hour * 60 + now.minute; let last = null;
-    for (const k of Object.keys(names)) {
-      const [h, m] = String(d.data.timings[k]).slice(0,5).split(':').map(Number);
-      if (h * 60 + m <= cur) last = k;
+    const tp = await prayerTimingsFor(lat, lon);
+    const nowL = partsIn(tp.tz);
+    const cur = nowL.hour * 60 + nowL.minute;
+    let last = null, lastMins = null;
+    for (const [k] of PRAYER_ORDER) {
+      const t = clockMins(tp.timings[k]);
+      if (t != null && t <= cur) { last = k; lastMins = t; }
     }
-    if (last) add(`prayer-${today}-${last}`, '🕌', 'هل صليت ' + names[last] + '؟',
-      `ربنا يتقبل منك يا ${title} 🤲 لو لسه، صلِّها في وقتها وافتح مواقيت الصلاة من قسم ديني.`, 'deeni');
+    if (last) {
+      // v156: لو الصلاة فاتت في آخر ١٢ دقيقة وإشعار الأذان لسه ما اتبعتش (السيرفر كان
+      // لسه صاحي، أو فحص الـAPK جه متأخر) نبعته دلوقتي بدل ما اليوم يعدي من غير تنبيه.
+      const ad = await adhanNotification(me, { window: 12 });
+      if (ad) { changed = true; fresh.push(ad); }
+      if (cur - lastMins >= 25)
+        add(`prayer-${today}-${last}`, '🕌', 'هل صليت ' + PRAYER_AR[last] + '؟',
+          `ربنا يتقبل منك يا ${title} 🤲 لو لسه، صلِّها في وقتها وافتح مواقيت الصلاة من قسم ديني.`, 'deeni');
+    }
   } catch (e) {}
   // azkar reminders if not completed
   const prog = db.azkar[me.id] || {};
@@ -3025,6 +3122,16 @@ async function api(req, res, url) {
   }
 
   // ---------- إشعارات الشاشة (Web Push) ----------
+  if (p === '/api/adhan/scheduler' && method === 'GET') {
+    // حالة مجدول الأذان — أرقام بس، مفيش أي بيانات مستخدم
+    return sendJson(res, 200, {
+      serverNow: new Date().toISOString(),
+      timerHost: !!process.env.VERCEL ? 'vercel (no timers)' : 'railway',
+      startedAt: adhanSched.startedAt, lastRunAt: adhanSched.lastRunAt,
+      lastCreated: adhanSched.lastCreated, createdTotal: adhanSched.createdTotal,
+      users: adhanSched.users, lastError: adhanSched.lastError
+    });
+  }
   if (p === '/api/push/key' && method === 'GET') {
     return sendJson(res, 200, { configured: vapidReady(), publicKey: process.env.VAPID_PUBLIC_KEY || null });
   }
