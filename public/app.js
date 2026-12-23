@@ -586,6 +586,7 @@ function radioAudio() {
   return radioEl;
 }
 function radioPaint() {
+  radioMiniSync();
   const bar = document.getElementById('ms-radio-bar');
   if (!bar) return;
   const btn = document.getElementById('ms-radio-btn'), sub = document.getElementById('ms-radio-sub');
@@ -613,6 +614,32 @@ function radioSession(on) {
     set('pause', () => radioStop());
     set('stop', () => radioStop());
   } catch (e) {}
+}
+// v158: شريط صغير تحت — بيفضل ظاهر وانت بره شاشة المصحف عشان توقف الإذاعة في أي وقت
+function radioMini() {
+  let el = document.getElementById('radio-mini');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'radio-mini';
+    el.className = 'radio-mini';
+    el.hidden = true;
+    el.innerHTML = '<span class="rm-dot" aria-hidden="true"></span>'
+      + '<div class="rm-main"><b>إذاعة القرآن الكريم</b><span class="rm-sub">شغالة دلوقتي • بث مباشر</span></div>'
+      + '<button type="button" class="rm-btn" id="rm-stop" aria-label="إيقاف الإذاعة">⏸ إيقاف</button>';
+    el.querySelector('#rm-stop').onclick = radioStop;
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function radioMiniSync() {
+  const el = radioMini();
+  const ov = document.getElementById('mushaf-overlay');
+  const overlayOpen = !!(ov && !ov.hidden);
+  const active = radioState === 'playing' || radioState === 'buffering';
+  el.hidden = !active || overlayOpen;
+  el.classList.toggle('is-busy', radioState === 'buffering');
+  const sub = el.querySelector('.rm-sub');
+  if (sub) sub.textContent = radioState === 'buffering' ? 'بنوصّل البث…' : 'شغالة دلوقتي • بث مباشر';
 }
 function radioMount() {
   const frame = document.querySelector('#mushaf-overlay .mushaf-frame');
@@ -4340,10 +4367,11 @@ SECTIONS.deeni = function () {
     }
     function closeMushaf() {
       const ov = document.getElementById('mushaf-overlay');
-      try { if (radioState === 'playing' || radioState === 'buffering') radioStop(); } catch (e) {}
       if (ov) { ov.hidden = true; if (!document.getElementById('ms-frame')) ov.innerHTML = ''; }
       document.body.classList.remove('mushaf-open');
       mushafPage = 0;
+      // v158: الإذاعة بتفضل شغالة بعد قفل المصحف، والشريط الصغير تحت هو اللي بيوقفها
+      try { radioPaint(); } catch (e) {}
     }
     function fitMushaf(box, text) {
       // v111: المسافة بين السطور ثابتة زي الصفحات الكتيفة، وحجم الخط هو اللي بيكبر في الصفحات الفاضية

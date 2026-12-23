@@ -1908,6 +1908,20 @@ html[data-theme="dark"] .radio-bar{background:linear-gradient(135deg,#10251a,#0e
 html[data-theme="dark"] .radio-bar b{color:#a9dcb9}
 html[data-theme="dark"] .radio-bar .rb-sub{color:#9fb3a4}
 @media(max-width:380px){.radio-bar{padding:5px 7px;gap:6px}.radio-bar b{font-size:.88rem}.radio-bar .rb-sub{font-size:.7rem}.radio-bar .rb-btn{padding:7px 11px;font-size:.8rem}}
+/* v158: شريط الإذاعة الصغير تحت — بيفضل ظاهر بره شاشة المصحف عشان تقدر توقف الإذاعة في أي وقت */
+#radio-mini{position:fixed;left:10px;right:10px;bottom:calc(98px + env(safe-area-inset-bottom));max-width:620px;margin:0 auto;z-index:46;display:flex;align-items:center;gap:9px;padding:7px 10px;border:1.5px solid rgba(217,162,40,.78);border-radius:18px;background:linear-gradient(135deg,#fffaf0 0%,#f7f3ea 58%,#eef5e9 100%);box-shadow:0 14px 32px rgba(14,61,34,.30);font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;direction:rtl}
+#radio-mini[hidden]{display:none}
+#radio-mini .rm-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#25a55f;box-shadow:0 0 0 3px rgba(37,165,95,.16);animation:rbPulse 1.6s ease-in-out infinite}
+#radio-mini.is-busy .rm-dot{background:#b7ad96;box-shadow:none;animation:none}
+#radio-mini .rm-main{min-width:0;flex:1 1 auto;line-height:1.3}
+#radio-mini b{display:block;font-size:.92rem;font-weight:700;color:#0e3d22;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#radio-mini .rm-sub{display:block;font-size:.72rem;font-weight:700;color:#68735f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#radio-mini .rm-btn{flex:0 0 auto;border:0;border-radius:999px;padding:7px 12px;font-family:inherit;font-size:.82rem;font-weight:800;cursor:pointer;color:#ffe9a8;background:linear-gradient(180deg,#1d6b3f,#14532F);box-shadow:0 4px 12px rgba(20,83,47,.26)}
+#radio-mini .rm-btn:active{transform:scale(.96)}
+html[data-theme="dark"] #radio-mini{background:linear-gradient(135deg,#10251a,#0e2018);border-color:rgba(217,162,40,.45)}
+html[data-theme="dark"] #radio-mini b{color:#a9dcb9}
+html[data-theme="dark"] #radio-mini .rm-sub{color:#9fb3a4}
+@media(max-width:380px){#radio-mini{left:7px;right:7px;padding:6px 8px;gap:6px}#radio-mini b{font-size:.86rem}#radio-mini .rm-btn{padding:6px 10px;font-size:.78rem}}
 /* v103: خانة القارئ صف واحد — تدوس عليها تفتح قايمة القراء (مفضلة أولًا + بحث) */
 .qrec-cur{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;padding:2px;text-align:right;cursor:pointer;font-family:var(--quran-font)}
 .qrec-cur-ic{flex:0 0 auto;font-size:1.35rem;line-height:1}
@@ -2159,6 +2173,6 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
 </nav>
 
 <script src="/data.js?v=155"></script>
-<script src="/app.js?v=157"></script>
+<script src="/app.js?v=158"></script>
 </body>
 </html>
