@@ -8440,58 +8440,17 @@ function syncSalawatNative() {
       Zar3aNative.setSalawat(salawatEnabled(), salawatMinutes());
   } catch (e) {}
 }
-// v156: «صلِّ على محمد» — صوت ست، صوت راجل، وصوتك انت (تسجيلك انت اللي بيتحفظ على جهازك)
+// v156: «صلِّ على محمد» — تلات أصوات ثابتة: صوت ست، صوت راجل، وصوت راجل ٢ (تسجيل المهندس)
 const SALAWAT_VOICES = {
   f: { label: 'صوت ست', src: '/sounds/salawat-f.mp3?v=156', pitch: 1.12, rate: 0.92 },
   m: { label: 'صوت راجل', src: '/sounds/salawat-m.mp3?v=156', pitch: 0.78, rate: 0.9 },
-  mine: { label: 'صوتي', src: '/sounds/salawat-own.mp3?v=156', pitch: 1, rate: 0.95 }
+  mine: { label: 'صوت راجل ٢', src: '/sounds/salawat-own.mp3?v=156', pitch: 1, rate: 0.95 }
 };
 function salawatVoiceKey() {
   try { const v = localStorage.getItem('zr3a_salawat_voice'); if (v === 'f' || v === 'm' || v === 'mine') return v; } catch (e) {}
   return 'f';
 }
-// تسجيل المستخدم بيتحفظ على جهازه بس (IndexedDB) — مش بيترفع لأي مكان
-const SALAWAT_DB = 'zar3a-salawat', SALAWAT_STORE = 'clips', SALAWAT_MAX_MS = 8000;
-function salawatDb() {
-  return new Promise((res, rej) => {
-    try {
-      const rq = indexedDB.open(SALAWAT_DB, 1);
-      rq.onupgradeneeded = () => { try { rq.result.createObjectStore(SALAWAT_STORE); } catch (e) {} };
-      rq.onsuccess = () => res(rq.result);
-      rq.onerror = () => rej(rq.error);
-    } catch (e) { rej(e); }
-  });
-}
-function salawatMineGet() {
-  return salawatDb().then(db => new Promise(res => {
-    try {
-      const rq = db.transaction(SALAWAT_STORE, 'readonly').objectStore(SALAWAT_STORE).get('mine');
-      rq.onsuccess = () => { const v = rq.result || null; db.close(); res(v); };
-      rq.onerror = () => { db.close(); res(null); };
-    } catch (e) { res(null); }
-  })).catch(() => null);
-}
-function salawatMinePut(rec) {
-  return salawatDb().then(db => new Promise((res, rej) => {
-    try {
-      const tx = db.transaction(SALAWAT_STORE, 'readwrite');
-      tx.objectStore(SALAWAT_STORE).put(rec, 'mine');
-      tx.oncomplete = () => { db.close(); res(true); };
-      tx.onerror = () => { db.close(); rej(tx.error); };
-    } catch (e) { rej(e); }
-  }));
-}
-function salawatMineDel() {
-  return salawatDb().then(db => new Promise(res => {
-    try {
-      const tx = db.transaction(SALAWAT_STORE, 'readwrite');
-      tx.objectStore(SALAWAT_STORE).delete('mine');
-      tx.oncomplete = () => { db.close(); res(true); };
-      tx.onerror = () => { db.close(); res(false); };
-    } catch (e) { res(false); }
-  })).catch(() => false);
-}
-let salawatAudio = null, salawatMineUrl = null;
+let salawatAudio = null;
 function playSalawatSrc(src, onFail) {
   try {
     if (!salawatAudio) salawatAudio = new Audio();
@@ -8505,18 +8464,6 @@ function playSalawatSrc(src, onFail) {
 }
 function playSalawatVoice(key, onFail) {
   const v = SALAWAT_VOICES[key] || SALAWAT_VOICES.f;
-  if (key === 'mine') {
-    salawatMineGet().then(rec => {
-      if (rec && rec.blob) {
-        try { if (salawatMineUrl) URL.revokeObjectURL(salawatMineUrl); } catch (e) {}
-        salawatMineUrl = URL.createObjectURL(rec.blob);
-        playSalawatSrc(salawatMineUrl, onFail);
-      } else {
-        playSalawatSrc(v.src, onFail);   // التسجيل الأصلي اللي جوه التطبيق
-      }
-    });
-    return true;
-  }
   return playSalawatSrc(v.src, onFail);
 }
 // لو الملف الصوتي ما اشتغلش (autoplay مقفول مثلًا) نرجع لصوت الموبايل بنفس النبرة
@@ -8538,7 +8485,7 @@ function speakSalawatFallback(key) {
 }
 function speakSalawatNow() {
   const key = salawatVoiceKey();
-  playSalawatVoice(key, () => speakSalawatFallback(key === 'mine' ? 'f' : key));
+  playSalawatVoice(key, () => speakSalawatFallback(key));
 }
 
 // v156: التذكير بيشتغل وزرعة مفتوحة بس — وزرعة مقفولة محتاج نسخة جديدة من التطبيق (مش موعود بيه)
@@ -8567,10 +8514,9 @@ function salawatUI(container) {
       <div class="salawat-voice-opts">
         <button type="button" class="salawat-voice-btn ${voice === 'f' ? 'on' : ''}" data-sv="f" aria-pressed="${voice === 'f'}">${icon('speaker', 'sm')}<span>صوت ست</span></button>
         <button type="button" class="salawat-voice-btn ${voice === 'm' ? 'on' : ''}" data-sv="m" aria-pressed="${voice === 'm'}">${icon('speaker', 'sm')}<span>صوت راجل</span></button>
-        <button type="button" class="salawat-voice-btn ${voice === 'mine' ? 'on' : ''}" data-sv="mine" aria-pressed="${voice === 'mine'}">${icon('speaker', 'sm')}<span>صوتي</span></button>
+        <button type="button" class="salawat-voice-btn ${voice === 'mine' ? 'on' : ''}" data-sv="mine" aria-pressed="${voice === 'mine'}">${icon('speaker', 'sm')}<span>صوت راجل ٢</span></button>
       </div>
       <div class="muted salawat-voice-hint">دوس على أي صوت تسمعه وتختاره — اختيارك بيتحفظ على موبايلك.</div>
-      <div class="salawat-rec" id="salawat-rec"></div>
     </div>
     <button class="btn ghost small" id="salawat-test" style="margin-top:8px">🔊 جرّب الصوت المختار</button>
     <div class="ok" id="salawat-ok">اتحفظ ✓</div>`;
@@ -8579,16 +8525,8 @@ function salawatUI(container) {
     const k = ['f', 'm', 'mine'].includes(b.dataset.sv) ? b.dataset.sv : 'f';
     try { localStorage.setItem('zr3a_salawat_voice', k); } catch (e) {}
     salawatUI(container);
-    if (k === 'mine') {
-      salawatMineGet().then(rec => {
-        if (rec && rec.blob) playSalawatVoice('mine');
-        else toast('سجّل صوتك من تحت عشان تختاره');
-      });
-      return;
-    }
     playSalawatVoice(k, () => speakSalawatFallback(k));
   });
-  salawatRecUI(container);
   const save = async () => {
     const enabled = container.querySelector('#salawat-toggle').checked;
     const minutes = parseInt(container.querySelector('#salawat-mins').value, 10) || 15;
@@ -8611,126 +8549,6 @@ function salawatUI(container) {
 }
 
 
-// v156: تسجيل «صلِّ على محمد» بصوت المستخدم — على جهازه بس، ومش بيترفع لأي مكان
-const salawatRecState = { mode: 'idle', secs: 0, blob: null, url: null, has: false, checked: false };
-let salawatRecorder = null, salawatRecStream = null, salawatRecTimer = null;
-function salawatRecStopTracks() {
-  try { if (salawatRecStream) salawatRecStream.getTracks().forEach(t => t.stop()); } catch (e) {}
-  salawatRecStream = null;
-  clearInterval(salawatRecTimer); salawatRecTimer = null;
-}
-function salawatRecClearPreview() {
-  try { if (salawatRecState.url) URL.revokeObjectURL(salawatRecState.url); } catch (e) {}
-  salawatRecState.url = null; salawatRecState.blob = null;
-}
-function salawatRecUI(container) {
-  const box = container.querySelector('#salawat-rec');
-  if (!box) return;
-  const render = () => {
-    const st = salawatRecState;
-    if (st.mode === 'recording') {
-      box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
-        <div class="sr-live"><span class="sr-dot" aria-hidden="true"></span> بنسجل… <b>${arabicIndic(st.secs)}</b> من ${arabicIndic(8)} ثانية</div>
-        <button type="button" class="btn small" id="sr-stop">وقّف وسجّل خلاص</button>`;
-      const b = box.querySelector('#sr-stop'); if (b) b.onclick = () => salawatRecStop();
-      return;
-    }
-    if (st.mode === 'preview') {
-      box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
-        <audio id="sr-audio" controls src="${st.url}" preload="auto"></audio>
-        <div class="sr-actions"><button type="button" class="btn small" id="sr-save">احفظ واستخدمه</button>
-        <button type="button" class="btn ghost small" id="sr-redo">سجّل تاني</button></div>`;
-      const au = box.querySelector('#sr-audio'); if (au) { try { au.play().catch(() => {}); } catch (e) {} }
-      const sv = box.querySelector('#sr-save');
-      if (sv) sv.onclick = async () => {
-        sv.disabled = true;
-        try {
-          await salawatMinePut({ blob: st.blob, mime: st.blob.type || 'audio/webm', at: Date.now(), secs: st.secs });
-          salawatRecClearPreview();
-          st.mode = 'saved'; st.has = true;
-          try { localStorage.setItem('zr3a_salawat_voice', 'mine'); } catch (e) {}
-          salawatUI(container);
-          toast('صوتك اتحفظ على موبايلك واتختار ✓');
-        } catch (e) { sv.disabled = false; toast('مش قادر أحفظ التسجيل، جرّب تاني'); }
-      };
-      const rd = box.querySelector('#sr-redo');
-      if (rd) rd.onclick = () => { salawatRecClearPreview(); st.mode = 'idle'; salawatRecStart(container); };
-      return;
-    }
-    if (st.has) {
-      box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
-        <div class="sr-saved">تسجيلك محفوظ على موبايلك ✓</div>
-        <div class="sr-actions"><button type="button" class="btn ghost small" id="sr-play">اسمع تسجيلي</button>
-        <button type="button" class="btn ghost small" id="sr-redo">سجّل تاني</button>
-        <button type="button" class="btn ghost small" id="sr-del">امسح</button></div>`;
-      const pl = box.querySelector('#sr-play');
-      if (pl) pl.onclick = () => playSalawatVoice('mine', () => toast('مش قادر أشغّل التسجيل دلوقتي'));
-      const rd = box.querySelector('#sr-redo'); if (rd) rd.onclick = () => { st.mode = 'idle'; salawatRecStart(container); };
-      const dl = box.querySelector('#sr-del');
-      if (dl) dl.onclick = async () => {
-        await salawatMineDel();
-        st.has = false;
-        try { if (salawatVoiceKey() === 'mine') localStorage.setItem('zr3a_salawat_voice', 'f'); } catch (e) {}
-        salawatUI(container);
-        toast('اتمسح التسجيل');
-      };
-      return;
-    }
-    box.innerHTML = `<div class="salawat-rec-head">تسجيلك انت</div>
-      <div class="muted">سجّل «صلِّ على محمد» بصوتك مرة واحدة (٨ ثواني بالكتير)، هيتحفظ على موبايلك بس ومش هيترفع لأي مكان.</div>
-      <button type="button" class="btn small" id="sr-start">🎙️ سجّل صوتك</button>`;
-    const b = box.querySelector('#sr-start'); if (b) b.onclick = () => salawatRecStart(container);
-  };
-  if (!salawatRecState.checked) {
-    salawatRecState.checked = true;
-    salawatMineGet().then(rec => { salawatRecState.has = !!(rec && rec.blob); render(); });
-  }
-  render();
-}
-async function salawatRecStart(container) {
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-    toast('التسجيل مش متاح هنا، جرّب من تطبيق زرعة أو كروم');
-    return;
-  }
-  try {
-    salawatRecStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch (e) {
-    toast('محتاج إذن الميكروفون عشان تسجل صوتك');
-    return;
-  }
-  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(m => {
-    try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; }
-  }) || '';
-  try { salawatRecorder = mime ? new MediaRecorder(salawatRecStream, { mimeType: mime }) : new MediaRecorder(salawatRecStream); }
-  catch (e) { salawatRecStopTracks(); toast('مش قادر أبدأ التسجيل، جرّب تاني'); return; }
-  const chunks = [];
-  salawatRecorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
-  salawatRecorder.onstop = () => {
-    clearInterval(salawatRecTimer); salawatRecTimer = null;
-    salawatRecStopTracks();
-    const blob = new Blob(chunks, { type: (salawatRecorder && salawatRecorder.mimeType) || 'audio/webm' });
-    salawatRecState.secs = Math.max(1, salawatRecState.secs);
-    if (!blob.size) { salawatRecState.mode = 'idle'; toast('التسجيل طلع فاضي، جرّب تاني'); salawatRecUI(container); return; }
-    salawatRecState.blob = blob;
-    salawatRecState.url = URL.createObjectURL(blob);
-    salawatRecState.mode = 'preview';
-    salawatRecUI(container);
-  };
-  salawatRecState.mode = 'recording';
-  salawatRecState.secs = 0;
-  salawatRecorder.start();
-  salawatRecUI(container);
-  salawatRecTimer = setInterval(() => {
-    salawatRecState.secs++;
-    const el = document.querySelector('#salawat-rec .sr-live b');
-    if (el) el.textContent = arabicIndic(salawatRecState.secs);
-    if (salawatRecState.secs >= SALAWAT_MAX_MS / 1000) salawatRecStop();
-  }, 1000);
-}
-function salawatRecStop() {
-  try { if (salawatRecorder && salawatRecorder.state === 'recording') salawatRecorder.stop(); } catch (e) {}
-  clearInterval(salawatRecTimer); salawatRecTimer = null;
-}
 
 // ---------- إشعارات الشاشة (Web Push، حتى والتطبيق مقفول) ----------
 function urlB64ToUint8(base64) {
