@@ -2249,7 +2249,7 @@ async function makeVoice49(reply, owner, spokenText) {
   }
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { url:'', text, native:true };
-  const models = [...new Set([process.env.GEMINI_TTS_MODEL,'gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts'].filter(Boolean))];
+  const models = [...new Set([process.env.GEMINI_TTS_MODEL,'gemini-3.8-flash-preview-tts','gemini-3.5-flash-preview-tts','gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts'].filter(Boolean))];
   for (const model of models) {
     try {
       const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
@@ -2260,7 +2260,7 @@ async function makeVoice49(reply, owner, spokenText) {
             speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName: process.env.GEMINI_TTS_VOICE || 'Kore' } } } }
         })
       }, 45000);
-      if (!r.ok) { console.error('houka tts', model, r.status); continue; }
+      if (!r.ok) { const eb155 = await r.text().catch(()=> ''); console.error('houka tts', model, r.status, String(eb155).replace(/\s+/g,' ').slice(0,700)); continue; }
       const d = await r.json().catch(()=>({}));
       for (const part of (((d.candidates||[])[0]||{}).content||{}).parts || []) {
         const inline = part.inlineData || part.inline_data;
