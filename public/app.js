@@ -5437,8 +5437,10 @@ SECTIONS.houka = function () {
     <div class="houka-composer">
       <div class="houka-pill">
         <input id="h-in" placeholder="اكتب أو اتكلم يا ${esc(userTitle())}…">
+        <button type="button" id="h-attach" title="ابعت ملف أو صورة" aria-label="ابعت ملف أو صورة">📎</button>
         <button type="button" id="h-mic" title="ابعت ريكورد بصوتك" aria-label="ابعت ريكورد بصوتك">${icon('mic')}</button>
       </div>
+      <input type="file" id="h-file" accept="image/*,application/pdf,.doc,.docx,.txt,.csv,.xlsx,.pptx,.zip" hidden>
       <button type="button" class="houka-send" id="h-send" title="ابعت" aria-label="ابعت">${icon('arrowLeft')}</button>
     </div>
     <p class="houka-hint">دوس المايك وسجّل ريكورد، وحوكا يرد عليك بريكورد صوت • اطلب صورة أي حاجة وهيبعتها لك نفسها</p>
@@ -5566,6 +5568,80 @@ SECTIONS.houka = function () {
       houkaRemember('assistant', d.reply, extra);
     } catch(e) { wait.textContent = e.message; if (houkaVoiceMode || fromVoice) houkaSpeak(e.message); }
     finally { sending = false; }
+  }
+  // ---------- v158: حوكا يبعتله ملف أو صورة ----------
+  const hFileInput = $('#h-file');
+  const shrinkImage = file => new Promise(resolve => {
+    if (!/^image\//.test(file.type) || file.size < 2.2e6) return resolve(null);
+    try {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const max = 1600;
+          const sc = Math.min(1, max / Math.max(img.width, img.height));
+          const cv = document.createElement('canvas');
+          cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+          URL.revokeObjectURL(url);
+          resolve(cv.toDataURL('image/jpeg', 0.85));
+        } catch (e) { URL.revokeObjectURL(url); resolve(null); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.src = url;
+    } catch (e) { resolve(null); }
+  });
+  const readFileDataUrl = file => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(new Error('مش قادر أقرا الملف، جرّب تاني'));
+    r.readAsDataURL(file);
+  });
+  async function sendHoukaFile(file) {
+    if (sending || !file) return;
+    const isImg = /^image\//.test(file.type);
+    let dataUrl = '';
+    if (isImg) { const small = await shrinkImage(file); if (small) dataUrl = small; }
+    if (!dataUrl) {
+      if (file.size > 3.9e6) return toast('الملف كبير أوي — أقصى حد حوالي ٤ ميجا');
+      try { dataUrl = await readFileDataUrl(file); } catch (e) { return toast(e.message); }
+    }
+    if (dataUrl.length > 5.6e6) return toast('الملف كبير أوي — أقصى حد حوالي ٤ ميجا');
+    const hw = $('#h-welcome'); if (hw) hw.remove();
+    sending = true;
+    const bubble = add('📎 ' + file.name, true, null);
+    if (isImg) {
+      const im = document.createElement('img');
+      im.src = dataUrl; im.className = 'chat-img';
+      im.style.cssText = 'max-width:220px;border-radius:12px;margin-top:6px;display:block';
+      bubble.appendChild(im);
+    }
+    const wait = add(isImg ? 'حوكا بيبص على الصورة… 👀' : 'حوكا بيستلم الملف… 📎', false);
+    try {
+      const up = await api('/api/houka/attach', { method: 'POST', body: { dataUrl, name: file.name, mime: file.type || 'application/octet-stream' } });
+      const said = (isImg ? 'بعتلك صورة اسمها ' : 'بعتلك ملف اسمه ') + file.name;
+      houkaRemember('user', said);
+      const d = await api('/api/houka', { method: 'POST', body: {
+        messages: houkaHistory.slice(-30).map(m => ({ role: m.role, text: m.text })),
+        attach: { id: up.id, name: up.name, mime: up.mime, kind: up.kind },
+        wantVoice: false } });
+      wait.textContent = d.reply;
+      houkaRemember('assistant', d.reply);
+      const link = document.createElement('a');
+      link.href = up.url; link.textContent = '⬇ نزّل ' + up.name;
+      link.style.cssText = 'display:block;margin-top:8px;font-size:.85rem;color:var(--green);font-weight:800';
+      bubble.appendChild(link);
+    } catch (e) { wait.textContent = e.message; }
+    finally { sending = false; }
+  }
+  if (hFileInput) {
+    const attachBtn = $('#h-attach');
+    if (attachBtn) attachBtn.onclick = () => hFileInput.click();
+    hFileInput.onchange = async () => {
+      const f = hFileInput.files && hFileInput.files[0];
+      hFileInput.value = '';
+      if (f) await sendHoukaFile(f);
+    };
   }
   $('#h-send').onclick = () => send();
   $('#h-in').onkeydown = e => { if (e.key === 'Enter') send(); };
@@ -6893,6 +6969,14 @@ SECTIONS.friends = async function (opts) {
         <span class="file-ic">${icon('file')}<b>${esc(ext)}</b></span>
         <span class="file-main"><b dir="auto">${esc(a.name || 'ملف مرفق')}</b><span>${fmtAttSize(a.size)} — دوس للحفظ ⬇️</span></span></button>`;
     };
+    // ---------- v158: رياكتات الرسايل (٦ إيموجي) ----------
+    const REACT_EMOJIS = ['😂', '❤️', '☘️', '🥰', '😭', '🫣'];
+    const reactChips = m => {
+      const list = Array.isArray(m.reactions) ? m.reactions : [];
+      if (!list.length) return '';
+      return '<div class="react-chips">' + list.map(r =>
+        '<span class="react-chip' + (r.mine ? ' mine' : '') + '" title="ريأكت">' + esc(r.e) + (r.n > 1 ? '<b>' + r.n + '</b>' : '') + '</span>').join('') + '</div>';
+    };
     const msgHtml = m => {
       const a = m.attachment;
       const att = !a ? '' : a.kind === 'file' ? fileCard(a, m.id) : a.kind === 'image' ? `<img class="chat-img" data-media="${esc(m.id)}" src="${esc(a.url || a.dataUrl)}" alt="صورة — دوس للتكبير والحفظ" title="دوس للتكبير والحفظ" loading="lazy" style="cursor:pointer">`
@@ -6903,7 +6987,7 @@ SECTIONS.friends = async function (opts) {
         ? (m.seenAt ? ` <span class="ticks seen" title="اتشافت ${fmtTime(m.seenAt)}" aria-label="اتشافت">${tickSvg(true)}</span>`
           : m.deliveredAt ? ` <span class="ticks delivered" title="وصلت ${fmtTime(m.deliveredAt)}" aria-label="وصلت">${tickSvg(true)}</span>`
           : ` <span class="ticks sent" title="اتبعتت ولسه ما وصلتش" aria-label="اتبعتت">${tickSvg(false)}</span>`) : '';
-      const meta = `<div class="msg-meta"><span class="msg-time">${m.starredByMe ? '<span class="msg-starred" title="رسالة مميزة">⭐</span> ' : ''}${fmtTime(m.at)}${receipt}</span><span class="msg-actions">
+      const meta = reactChips(m) + `<div class="msg-meta"><span class="msg-time">${m.starredByMe ? '<span class="msg-starred" title="رسالة مميزة">⭐</span> ' : ''}${fmtTime(m.at)}${receipt}</span><span class="msg-actions">
           <button class="mini-icon-btn ${m.starredByMe ? 'starred' : ''}" data-star="${esc(m.id)}" title="${m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة'}" aria-label="${m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة'}">${icon('star')}</button>
           <button class="mini-icon-btn ${m.lovedByMe ? 'loved' : ''}" data-react="${esc(m.id)}" title="لاف" aria-label="لاف">${icon('heart')}${m.loveCount ? '<span>' + m.loveCount + '</span>' : ''}</button>
           ${a ? saveBtnHTML('حفظ', `data-save="${esc(m.id)}" title="حفظ ${a.kind === 'video' ? 'الفيديو' : a.kind === 'audio' ? 'الفويس' : a.kind === 'file' ? 'الملف' : 'الصورة'}"`) : ''}
@@ -7124,7 +7208,7 @@ SECTIONS.friends = async function (opts) {
         const dot = $('#ch-online-dot'); if (dot) dot.style.display = d.peer?.online ? 'inline-block' : 'none';
         const spec = $('#ch-peer-spec');
         if (spec && d.peer) spec.dataset.presence = d.peer.online ? 'متصل دلوقتي' : '';
-        const sig = (d.peer?.online ? 'on' : 'off') + '|' + d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + (m.deliveredAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0) + ':' + (m.starredByMe ? 1 : 0) + ':' + (m.deleted ? 1 : 0)).join('|');
+        const sig = (d.peer?.online ? 'on' : 'off') + '|' + d.messages.map(m => m.id + ':' + (m.seenAt || 0) + ':' + (m.deliveredAt || 0) + ':' + m.loveCount + ':' + (m.lovedByMe ? 1 : 0) + ':' + JSON.stringify(m.reactions || []) + ':' + (m.starredByMe ? 1 : 0) + ':' + (m.deleted ? 1 : 0)).join('|');
         if (!force && sig === lastSig) return; // don't restart playing media
         const box = $('#ch-msgs');
         const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
@@ -7220,7 +7304,10 @@ SECTIONS.friends = async function (opts) {
           const att = attById[m.id];
           const item = (act, ic, label, cls) =>
             `<button class="msg-menu-item ${cls || ''}" data-menu="${act}">${icon(ic)}<span>${label}</span></button>`;
+          const mineNow = Array.isArray(m.reactions) ? m.reactions.filter(r => r.mine).map(r => r.e) : [];
           wrap.innerHTML = `<div class="msg-menu">
+            <div class="react-bar" role="group" aria-label="ريأكت على الرسالة">${REACT_EMOJIS.map(e =>
+              `<button type="button" class="react-emoji${mineNow.includes(e) ? ' on' : ''}" data-emoji="${e}" aria-label="ريأكت ${e}">${e}</button>`).join('')}</div>
             ${item('reply', 'reply', 'رد')}
             ${item('star', 'star', m.starredByMe ? 'شيل النجمة' : 'ميّز بنجمة')}
             ${m.text ? item('copy', 'copy', 'نسخ') : ''}
@@ -7235,6 +7322,13 @@ SECTIONS.friends = async function (opts) {
           if (m.mine) menu.style.left = Math.max(12, r.left) + 'px';
           else menu.style.right = Math.max(12, innerWidth - r.right) + 'px';
           wrap.onclick = e => { if (e.target === wrap) closeMenu(); };
+          menu.querySelectorAll('[data-emoji]').forEach(b => b.onclick = async e2 => {
+            e2.stopPropagation();
+            const em = b.dataset.emoji;
+            closeMenu();
+            try { await api('/api/chat/react', { method: 'POST', body: { username, msgId: m.id, emoji: em } }); load(true); }
+            catch (e3) { err(e3.message); }
+          });
           menu.querySelectorAll('[data-menu]').forEach(b => b.onclick = () => {
             const act = b.dataset.menu;
             if (act === 'reply') {
