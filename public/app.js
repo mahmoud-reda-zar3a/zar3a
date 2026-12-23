@@ -8807,25 +8807,32 @@ function runOnboarding() {
 }
 
 // v102: شاشة الفتح مرة واحدة بس في الفتحة.
-// علامة zar3a_splash_done بتتكتب بعد ما الشاشة تتعرض فعلًا (سبلاش + أنيميشن الفتح)،
-// وأي reload التطبيق بيعمله بنفسه بيستنى لحد ما تخلص بدل ما يقطعها ويعيدها.
+// v152: علامة zar3a_splash_done بتتكتب في مكان واحد بس: قبل أي reload التطبيق بيعمله لنفسه
+// (تحديث نسخة/سيرفس وركر)، وصلاحيتها ٢٠ ثانية. الفتحة العادية ما بتكتبش العلامة خالص،
+// عشان إغلاق التطبيق وفتحه تاني (حتى لو التبويب رجع بحالته) يعرض شاشة الفتح من جديد.
+// وأي reload التطبيق بيعمله بنفسه بيستنى لحد ما الشاشة تخلص بدل ما يقطعها ويعيدها.
 let __zar3aOpeningPlayed = false;
 let __zar3aIntroWaiters = [];
 let __zar3aIntroCapSet = false;
-function zar3aIntroFinished(shown) {
+function zar3aIntroFinished() {
   if (window.__zar3aIntroFinished) return;
   window.__zar3aIntroFinished = true;
-  if (shown) { try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {} }
   const waiters = __zar3aIntroWaiters; __zar3aIntroWaiters = [];
   waiters.forEach(fn => { try { fn(); } catch (e) {} });
 }
 function zar3aAfterIntro(fn) {
-  if (window.__zar3aIntroFinished) return fn();
-  __zar3aIntroWaiters.push(fn);
+  // v152: العلامة بتتكتب هنا بس — قبل ما التطبيق يعمل reload لنفسه، عشان الصفحة الجديدة
+  // ما تعرضش شاشة الفتح تاني في نفس الفتحة.
+  const reload = () => {
+    try { sessionStorage.setItem('zar3a_splash_done', String(Date.now())); } catch (e) {}
+    fn();
+  };
+  if (window.__zar3aIntroFinished) return reload();
+  __zar3aIntroWaiters.push(reload);
   if (!__zar3aIntroCapSet) {
     __zar3aIntroCapSet = true;
     // سقف: لو الشاشة ما خلصتش لأي سبب (إعداد أول دخول طويل، خطأ في السكربت) ما نعلّقش التحديث
-    setTimeout(() => zar3aIntroFinished(false), 9000);
+    setTimeout(() => zar3aIntroFinished(), 9000);
   }
 }
 // v131: العلامة ما بتتمسحش لما التطبيق يروح لتطبيق تاني أو يتوقف (pagehide كان بيمسحها،
@@ -8860,12 +8867,12 @@ function runOpeningAnimation() {
   if (__zar3aOpeningPlayed) return;
   __zar3aOpeningPlayed = true;
   const box = document.getElementById('zar3a-opening');
-  if (!box) { zar3aIntroFinished(true); return; }
+  if (!box) { zar3aIntroFinished(); return; }
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   box.hidden = false;
   // إعادة تشغيل الأنيميشن من أوله كل فتح للتطبيق
   box.querySelectorAll('.op-stage > *').forEach(el => { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; });
-  setTimeout(() => { box.hidden = true; zar3aIntroFinished(true); }, reduced ? 950 : 3000);
+  setTimeout(() => { box.hidden = true; zar3aIntroFinished(); }, reduced ? 950 : 3000);
 }
 async function zar3aIntro(loggedIn) {
   // v94: لو دي إعادة تحميل عملها التطبيق بنفسه (تحديث نسخة/سيرفس وركر) السبلاش اتعرض خلاص
@@ -8874,7 +8881,7 @@ async function zar3aIntro(loggedIn) {
   const splash = document.getElementById('zar3a-splash');
   if (resumed) {
     // نفس الفتحة: العلامة بتفضل موجودة (لو حصل reload تاني في نفس الفتحة ما تتكررش)،
-    // وبتتمسح لوحدها لما الفتحة تتقفل فعلًا أو تعدي ١٥ ثانية
+    // وصلاحيتها ٢٠ ثانية — بعدها أي فتحة جديدة بتعرض شاشة الفتح من جديد
     window.__zar3aIntroDone = true;
     if (splash) splash.remove();
     document.documentElement.removeAttribute('data-no-splash');
@@ -8892,12 +8899,12 @@ async function zar3aIntro(loggedIn) {
   // واختيارات أول دخول المحفوظة تتطبق على حسابه أول ما يدخل
   if (!obSeen() && !loggedIn) {
     setTimeout(runOnboarding, 350); // بعد ما يخلص الإعداد يشتغل أنيميشن الفتح
-    if (resumed) zar3aIntroFinished(false);
+    if (resumed) zar3aIntroFinished();
   } else {
     if (!obSeen()) obMarkSeen();
     if (loggedIn) applyPendingOnboarding();
     document.getElementById('zar3a-onboard')?.remove();
-    if (resumed) zar3aIntroFinished(false);
+    if (resumed) zar3aIntroFinished();
     else setTimeout(runOpeningAnimation, 180); // الرئيسية/الدخول ظهرت: البرعم يطلع ويتروي
   }
 }

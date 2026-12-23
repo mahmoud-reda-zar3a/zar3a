@@ -24,10 +24,11 @@
 /* v94/v102 سبلاش مرة واحدة: لو التطبيق عمل reload بنفسه (تحديث نسخة/سيرفس وركر) الشاشة اتعرضت خلاص في نفس الفتحة */
 window.__zar3aSplashSkip=false;
 (function(){try{
-  /* v131: شاشة الفتح مرة واحدة بس في الفتحة الواحدة — لو العلامة موجودة (رجع من تطبيق تاني،
-     reload، bfcache، تحديث سيرفس وركر) ما نعرضهاش خالص ونفتح على الشاشة اللي كان عليها. */
+  /* v152: العلامة بتتكتب بس قبل reload التطبيق لنفسه (app.js)، وصلاحيتها ٢٠ ثانية.
+     لو العلامة قديمة (فتحة قديمة رجعت بحالتها) بتتشال، وشاشة الفتح بتظهر عادي. */
   var t=+(sessionStorage.getItem('zar3a_splash_done')||0);
-  if(t){ window.__zar3aSplashSkip=true; document.documentElement.setAttribute('data-no-splash','1'); }
+  if(t && Date.now()-t<20000){ window.__zar3aSplashSkip=true; document.documentElement.setAttribute('data-no-splash','1'); }
+  else if(t){ try{ sessionStorage.removeItem('zar3a_splash_done'); }catch(e){} }
 }catch(e){}})();
 </script>
 
@@ -2087,7 +2088,7 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
   <button data-go="account"><span class="ni"><svg class="ic nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span>حسابي</span></button>
 </nav>
 
-<script src="/data.js?v=144"></script>
-<script src="/app.js?v=144"></script>
+<script src="/data.js?v=152"></script>
+<script src="/app.js?v=152"></script>
 </body>
 </html>
