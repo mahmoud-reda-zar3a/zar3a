@@ -1,5 +1,5 @@
 // زرعة service worker v138: network-first for HTML/JS; offline Quran downloads live in IndexedDB and are never cleared here.
-const CACHE = 'zar3a-v138';
+const CACHE = 'zar3a-v156';
 const SHELL = ['/', '/index.html', '/app.js?v=94', '/data.js?v=94', '/manifest.json?v=94', '/icon.svg', '/houka.svg?v=94', '/houka-plain.svg?v=94', '/prayer-times.svg?v=94', '/mushaf.svg?v=94', '/crop-camera.svg?v=94', '/crop-camera-plain.svg?v=94', '/nav-camera.svg?v=94', '/azkar-morning.svg?v=94', '/azkar-evening.svg?v=94', '/friends.svg?v=94', '/friends-plain.svg?v=94', '/deeni.svg?v=94', '/icon-192.png', '/icon-512.png',
   // v155: أيقونة ركن الأحاديث وصوتي «صلِّ على محمد» لازم يكونوا محفوظين أوفلاين
   '/hadith-icon.jpg?v=155', '/sounds/salawat-f.mp3?v=155', '/sounds/salawat-m.mp3?v=155'];
@@ -11,8 +11,44 @@ self.addEventListener('activate', e => {
     .then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('zar3a-offline')).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+// v156: صوت الأذان (ملفات المؤذنين من GitHub) بيتحفظ في كاش خاص بيه، وبيتقدم من الكاش
+// مع دعم طلبات Range — فالموبايل يشغّله أوفلاين وفي نفس ثانية الأذان حتى لو النت قطع.
+const ADHAN_CACHE = 'zar3a-adhan-audio-v1';
+async function adhanAudioResponse(req) {
+  try {
+    const c = await caches.open(ADHAN_CACHE);
+    let hit = await c.match(req.url);
+    if (!hit) {
+      const net = await fetch(req);
+      if (net && net.ok) c.put(req.url, net.clone()).catch(() => {});
+      return net;
+    }
+    const range = req.headers.get('range');
+    const buf = await hit.clone().arrayBuffer();
+    if (!range || !buf.byteLength) {
+      return new Response(buf, { headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': buf.byteLength, 'Accept-Ranges': 'bytes' } });
+    }
+    const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+    let start = m[1] ? parseInt(m[1], 10) : 0;
+    let end = m[2] ? parseInt(m[2], 10) : buf.byteLength - 1;
+    if (end > buf.byteLength - 1) end = buf.byteLength - 1;
+    if (!(start >= 0) || start > end) { start = 0; end = buf.byteLength - 1; }
+    const chunk = buf.slice(start, end + 1);
+    return new Response(chunk, {
+      status: 206, statusText: 'Partial Content',
+      headers: { 'Content-Type': 'audio/mpeg', 'Content-Range': 'bytes ' + start + '-' + end + '/' + buf.byteLength,
+        'Content-Length': chunk.byteLength, 'Accept-Ranges': 'bytes' }
+    });
+  } catch (err) {
+    try { return await fetch(req); } catch (e2) { return new Response('', { status: 504 }); }
+  }
+}
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'GET' && url.hostname === 'raw.githubusercontent.com' && url.pathname.startsWith('/Kiwifu/adhan-mp3/')) {
+    e.respondWith(adhanAudioResponse(e.request));
+    return;
+  }
   if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.origin !== location.origin) return;
   const fresh = e.request.mode === 'navigate' || /\.(html|js|css|json)$/.test(url.pathname);
   if (fresh) {

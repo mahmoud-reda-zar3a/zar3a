@@ -8244,13 +8244,58 @@ async function loadAdhanTimes() {
       try { localStorage.setItem('zr3a_adhan_times', JSON.stringify({ date: today, timings: adhanTimes })); } catch (e) {}
     }
   } catch (e) {}
+  try { scheduleNextAdhan(); } catch (e) {}
+}
+// ---------- v156: الأذان يشتغل من غير ما يستنى النت، وميفشلش في صمت ----------
+// ١) الصوت بيتحفظ على الموبايل (Cache Storage) مرة واحدة، فيشتغل أوفلاين وفي ثانية الأذان
+//    بدل ما يستنى تحميل ملف كبير من النت والموبايل على شبكة بطيئة.
+// ٢) أندرويد بيمنع تشغيل الصوت من غير لمسة من المستخدم، فبنفتح قناة الصوت بأول لمسة
+//    — ده كان بيخلي شاشة الأذان تطلع من غير صوت ومحدش يعرف السبب.
+// ٣) لو الصوت اتمنع بأي حال، شاشة الأذان بيطلع فيها زرار «شغّل الأذان» بدل الصمت.
+const ADHAN_AUDIO_CACHE = 'zar3a-adhan-audio-v1';
+const adhanSrcOf = voiceId => (ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0])[2];
+let adhanEl = null;
+function adhanAudioEl() {
+  if (!adhanEl) { adhanEl = new Audio(); adhanEl.preload = 'auto'; adhanEl.setAttribute('playsinline', ''); }
+  return adhanEl;
+}
+let adhanAudioUnlocked = false;
+function unlockAdhanAudio() {
+  if (adhanAudioUnlocked) return;
+  try {
+    const el = adhanAudioEl();
+    el.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+    el.volume = 0;
+    const pr = el.play();
+    const done = () => { try { el.pause(); el.currentTime = 0; el.removeAttribute('src'); } catch (e) {} el.volume = 1; adhanAudioUnlocked = true; };
+    if (pr && pr.then) pr.then(done).catch(() => { el.volume = 1; });
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', unlockAdhanAudio, { once: true, passive: true });
+document.addEventListener('touchstart', unlockAdhanAudio, { once: true, passive: true });
+document.addEventListener('keydown', unlockAdhanAudio, { once: true });
+async function cacheAdhanAudio(voiceId) {
+  const src = adhanSrcOf(voiceId);
+  try {
+    if (!('caches' in window)) return false;
+    const c = await caches.open(ADHAN_AUDIO_CACHE);
+    if (await c.match(src)) return true;
+    const r = await fetch(src, { mode: 'cors' });   // raw.githubusercontent بيسمح بـCORS، فالصوت يتقرا ويتقدم من الكاش
+    if (r && r.ok) { await c.put(src, r.clone()); return true; }
+  } catch (e) {}
+  return false;
+}
+async function adhanAudioCached(voiceId) {
+  try { if (!('caches' in window)) return false; const c = await caches.open(ADHAN_AUDIO_CACHE); return !!(await c.match(adhanSrcOf(voiceId))); } catch (e) { return false; }
 }
 function playAdhan(voiceId) {
-  if (!quranAudio.paused) quranAudio.pause();
-  const v = ADHAN_VOICES.find(x => x[0] === voiceId) || ADHAN_VOICES[0];
-  if (adhanAudio) { adhanAudio.pause(); }
-  adhanAudio = new Audio(v[2]);
-  return adhanAudio.play();
+  if (quranAudio && !quranAudio.paused) { try { quranAudio.pause(); } catch (e) {} }
+  const el = adhanAudioEl();
+  try { el.pause(); } catch (e) {}
+  adhanAudio = el;
+  el.src = adhanSrcOf(voiceId);
+  el.volume = 1;
+  return el.play();
 }
 // v114: الأذان بقى بيتحسب بنافذة سماح بدل الدقيقة بالظبط، عشان لو التطبيق كان في الخلفية
 // والموبايل بطّأ المؤقت ميفوتش الأذان، ولو رجع للتطبيق بعد الأذان بدقيقتين يلاقي الشاشة ظاهرة.
@@ -8277,8 +8322,8 @@ function checkAdhan() {
     if (done.includes(k)) continue;
     adhanMarkPlayed(k);
     adhanPlayed[now.toDateString() + k] = true;
-    playAdhan(s.voice).catch(() => {});
     showAdhanScreen(k);
+    playAdhan(s.voice).catch(() => adhanSoundBlocked());
     if ('Notification' in window && Notification.permission === 'granted')
       new Notification('حان وقت صلاة ' + PRAYER_NAMES[k], { body: s.label || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: 'zar3a-prayer-' + k, dir: 'rtl', lang: 'ar' });
     return;
@@ -8291,6 +8336,45 @@ document.addEventListener('visibilitychange', () => {
   if (!adhanTimes) loadAdhanTimes().then(checkAdhan); else checkAdhan();
 });
 setTimeout(() => { if (!adhanTimes) loadAdhanTimes().then(checkAdhan); else checkAdhan(); }, 3000);
+// v156: مؤقت على معاد الصلاة نفسه. الفحص كل ٢٠ ثانية بيفضل شبكة أمان، لكن أندرويد
+// بيبطّأ المؤقتات (وأحيانًا بيوقفها) والتطبيق في الخلفية، فبنضبط مؤقت على الدقيقة بالظبط.
+let adhanTimer = null;
+function adhanNextWait() {
+  if (!adhanTimes) return null;
+  const s = adhanSettings(), now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+  let best = null;
+  for (const k of Object.keys(PRAYER_NAMES)) {
+    if (s.enabledAll === false || !s.enabled || !s.enabled[k]) continue;
+    const t = tdPrayerMins(k);
+    if (t == null) continue;
+    const wait = (t > cur) ? (t - cur) : (t + 1440 - cur);
+    if (!best || wait < best.wait) best = { wait, k };
+  }
+  return best;
+}
+function scheduleNextAdhan() {
+  if (adhanTimer) { clearTimeout(adhanTimer); adhanTimer = null; }
+  const best = adhanNextWait();
+  if (!best) return;
+  const ms = Math.min(best.wait * 60000, 6 * 3600 * 1000);
+  adhanTimer = setTimeout(() => {
+    if (!adhanTimes) loadAdhanTimes().then(() => { checkAdhan(); scheduleNextAdhan(); });
+    else { checkAdhan(); scheduleNextAdhan(); }
+  }, Math.max(1500, ms - 700));
+}
+function adhanSoundBlocked() {
+  const btn = document.getElementById('adhan-screen-play');
+  const note = document.getElementById('adhan-screen-note');
+  if (note) note.textContent = 'الموبايل منع تشغيل الصوت تلقائيًا — دوس «شغّل الأذان»';
+  if (btn) {
+    btn.style.display = 'inline-flex';
+    btn.onclick = () => playAdhan(adhanSettings().voice).then(() => {
+      btn.style.display = 'none';
+      if (note) note.textContent = 'الأذان شغال 🤲';
+    }).catch(() => toast('لسه مش قادر أشغّل الصوت — اتأكد من النت وجرّب تاني'));
+  }
+  toast('الأذان وصل — دوس «شغّل الأذان» لو مسمعتش الصوت');
+}
 // ---------- v92: شاشة الأذان (تصميم ب) — بتظهر لحظة الأذان والأذان شغال، والزر بيقفله ----------
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const arDigits = t => String(t).replace(/[0-9]/g, d => AR_DIGITS[+d]);
@@ -8338,10 +8422,11 @@ function showAdhanScreen(prayerKey) {
     </div>
     <div class="adhan-screen-divider"></div>
     <div class="adhan-screen-actions">
+      <button type="button" class="adhan-done" id="adhan-screen-play" style="display:none">▶️ شغّل الأذان</button>
       <button type="button" class="adhan-done" id="adhan-screen-done">تم</button>
       <button type="button" class="adhan-stop" id="adhan-screen-stop">${icon('speakerOff')}<span>إغلاق الأذان</span></button>
     </div>
-    <p class="adhan-screen-note">مفيش صوت لو الموبايل صامت · الإشعار بيفضل في البرنامج</p>
+    <p class="adhan-screen-note" id="adhan-screen-note">الصوت بيشتغل والتطبيق مفتوح · لو الموبايل صامت مش هتسمع</p>
   </div>`;
   document.body.appendChild(ov);
   document.body.classList.add('adhan-screen-open');
@@ -8374,7 +8459,9 @@ function adhanUI(container, lat, lon, label) {
         <i aria-hidden="true"></i>
       </label>
     </div>
-    <p class="muted adhan-note">الأذان بيشتغل والتطبيق مفتوح على موبايلك. الأذان والتطبيق مقفول خالص بييجي مع النسخة المثبتة APK.</p>
+    <p class="muted adhan-note">الصوت بيشتغل والتطبيق مفتوح. ولو التطبيق مقفول، السيرفر بيبعت إشعار «حان الآن وقت صلاة …» على شاشة الموبايل في معاد الأذان — في المتصفح بيوصل في نفس الدقيقة، وفي الـAPK ممكن يتأخر دقايق حسب نظام الطاقة. صوت المؤذن نفسه والتطبيق مقفول أو الموبايل صامت محتاج تحديث نسخة الـAPK.</p>
+    <div class="adhan-voice-row"><button class="btn small ghost" id="ad-download">⬇️ نزّل صوت الأذان</button>
+    <span class="muted" id="ad-cache-note">بيتحفظ على الموبايل ويشتغل أوفلاين</span></div>
     <label for="ad-voice">صوت المؤذن</label>
     <div class="adhan-voice-row"><select id="ad-voice">${ADHAN_VOICES.map(v =>
       `<option value="${v[0]}" ${s.voice === v[0] ? 'selected' : ''}>${v[1]}</option>`).join('')}</select>
@@ -8405,6 +8492,7 @@ function adhanUI(container, lat, lon, label) {
     localStorage.setItem('zr3a_adhan', JSON.stringify(s));
     if (ME) { ME.adhan = s; api('/api/profile', { method: 'POST', body: { adhan: s } }).catch(() => {}); }
     loadAdhanTimes();
+    cacheAdhanAudio(s.voice).then(okc => setText('#ad-cache-note', okc ? 'صوت الأذان محفوظ على الموبايل ✓ بيشتغل أوفلاين' : 'بيتحفظ على الموبايل ويشتغل أوفلاين'));
     const ok = container.querySelector('#ad-ok'); ok.style.display = 'block';
     setTimeout(() => ok.style.display = 'none', 2000);
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
@@ -8412,6 +8500,17 @@ function adhanUI(container, lat, lon, label) {
   container.querySelector('#ad-voice').onchange = save;
   container.querySelector('#ad-master').onchange = save;
   container.querySelectorAll('[data-ad-prayer]').forEach(c => c.onchange = save);
+  const dlBtn = container.querySelector('#ad-download');
+  if (dlBtn) {
+    adhanAudioCached(s.voice).then(c => { if (c) setText('#ad-cache-note', 'صوت الأذان محفوظ على الموبايل ✓ بيشتغل أوفلاين'); });
+    dlBtn.onclick = async () => {
+      dlBtn.disabled = true; setText('#ad-cache-note', 'بينزّل الصوت…');
+      const okc = await cacheAdhanAudio(container.querySelector('#ad-voice').value);
+      dlBtn.disabled = false;
+      setText('#ad-cache-note', okc ? 'صوت الأذان محفوظ على الموبايل ✓ بيشتغل أوفلاين' : 'مش قادر أنزّل الصوت دلوقتي، اتأكد من النت وجرّب تاني');
+      if (!okc) toast('مش قادر أنزّل صوت الأذان دلوقتي — اتأكد من النت');
+    };
+  }
   container.querySelector('#ad-preview').onclick = () =>
     playAdhan(container.querySelector('#ad-voice').value).catch(() => toast('مش قادر أشغّل الصوت دلوقتي، اتأكد من النت وجرّب تاني'));
   container.querySelector('#ad-stop').onclick = () => { if (adhanAudio) adhanAudio.pause(); };
