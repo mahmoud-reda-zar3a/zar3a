@@ -2227,6 +2227,8 @@ function splitVoice155(reply) {
 const VOICE_PEST_LINE155 = ' وقبل الرش اتأكد من الجرعة على ملصق العبوة، والمبيد لازم يكون مسجل في لجنة المبيدات المصرية.';
 function spokenFor155(reply, spoken) {
   let out = voiceText49(spoken || reply);
+  // v155j: لو أي تعليمة تسللت لأول النص المنطوق، تتشال قبل النطق
+  out = out.replace(/^(?:اقرا|اقرأ|اتكلم|قول|انطق)[^.\n]{0,140}[:：]\s*/u, '').trim();
   if (/🧪|⚠️ التوصية/.test(String(reply || '')) && !/ملصق العبوة/.test(out))
     out = (out + VOICE_PEST_LINE155).trim();
   return out.slice(0, 700);
@@ -2255,7 +2257,7 @@ async function makeVoice49(reply, owner, spokenText) {
       const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
         method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key },
         body: JSON.stringify({
-          contents:[{ role:'user', parts:[{ text:'اقرا الكلام ده بصوت واحد مصري بيرد على صاحبه، لهجة عامية مصرية طبيعية، سرعة كلام عادية، من غير نطق فصيح ولا إيقاع قارئ أخبار ولا ترتيل، ومن غير ما تضيف ولا تعلّق: ' + text }] }],
+          contents:[{ role:'user', parts:[{ text: text }] }],
           generationConfig:{ responseModalities:['AUDIO'],
             speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName: process.env.GEMINI_TTS_VOICE || 'Kore' } } } }
         })
