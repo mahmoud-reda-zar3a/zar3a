@@ -2213,10 +2213,15 @@ function splitVoice155(reply) {
   if (i < 0) return { text: s.trim(), spoken: '' };
   const before = s.slice(0, i);
   const rest = s.slice(i + VOICE_MARK155.length);
-  const m = rest.match(/\n\s*(?:🧪|⚠️)/);
-  const spoken = (m ? rest.slice(0, m.index) : rest).replace(/^[\s:：-]+/,'').trim();
-  const tail = m ? rest.slice(m.index) : '';
-  return { text: (before + tail).replace(/\n{3,}/g,'\n\n').trim(), spoken };
+  const nl = rest.indexOf('\n');
+  const spokenLine = nl >= 0 ? rest.slice(0, nl) : rest;
+  const after = nl >= 0 ? rest.slice(nl) : '';
+  // سطر التحذير/التوصية ما يتنطقش مع العامية، وما يضيعش من الرد المكتوب مهما كان ترتيبه
+  let spoken = spokenLine.replace(/🧪[^\n]*/g,'').replace(/⚠️[^\n]*/g,'').replace(/^[\s:：-]+/,'').trim();
+  let text = (before + after).replace(/\n{3,}/g,'\n\n').trim();
+  const keep = (s.match(/🧪[^\n]*/g) || []).concat(s.match(/⚠️[^\n]*/g) || []);
+  for (const k of keep) if (text.indexOf(k) < 0) text += '\n\n' + k;
+  return { text: text.trim(), spoken };
 }
 // جملة أمان منطوقة لو الرد فيه تحذير مبيدات — عشان الأمان يفضل مسموع كمان
 const VOICE_PEST_LINE155 = ' وقبل الرش اتأكد من الجرعة على ملصق العبوة، والمبيد لازم يكون مسجل في لجنة المبيدات المصرية.';
