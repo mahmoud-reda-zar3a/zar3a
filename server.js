@@ -4417,10 +4417,10 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           { role:'assistant', text:String(obj.reply).slice(0, 1200), at:Date.now() }
         ]), 2000).catch(() => {});
       if (wantVoice && obj.reply) {
-        const spoken155 = spokenFor155(obj.reply, spoken155);
-        const v = await Promise.race([makeVoice49(obj.reply, me.id, spoken155).catch(()=>null), new Promise(r => setTimeout(() => r(null), 9000))]);
+        const spokenOut155 = spokenFor155(obj.reply, spoken155);
+        const v = await Promise.race([makeVoice49(obj.reply, me.id, spokenOut155).catch(()=>null), new Promise(r => setTimeout(() => r(null), 9000))]);
         // لو الصوت اتأخر عن السقف، بنرجع النص المنطوق برضه عشان يتقال بصوت الجهاز بالعامية
-        obj.voice = (v && v.url) ? v : { url:'', text: spoken155, native:true };
+        obj.voice = (v && v.url) ? v : { url:'', text: spokenOut155, native:true };
       }
       return sendJson(res, 200, obj);
     };
