@@ -995,6 +995,10 @@ function serveStatic(req, res, urlPath) {
 const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash', 'gemini-flash-latest'];
 const GROQ_CHAT_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 const GROQ_VISION_MODELS = ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'];
+// v153: سقف زمني للرد كله — المستخدم لازم ياخد رد، مش spinner ما بيخلصش
+function withDeadline(p, ms) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => { const e = aiErr('AI', 0); e.code = 'TIMEOUT'; rej(e); }, ms || 55000))]);
+}
 function aiErr(provider, status, code) {
   const e = new Error(provider + ' failed ' + (status || 'network'));
   e.provider = provider; e.status = status || 0; if (code) e.code = code; return e;
@@ -1007,11 +1011,11 @@ async function callGroq(messages, maxTokens, vision) {
   let last = null;
   for (const model of models) {
     try {
-      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const r = await fetchTimeout('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
         body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: maxTokens || 1200 })
-      });
+      }, 20000);
       if (!r.ok) { console.error('groq', model, r.status); last = aiErr('Groq', r.status, r.status === 429 ? 'RATE' : null); continue; }
       const d = await r.json();
       const text = d.choices && d.choices[0] && d.choices[0].message && String(d.choices[0].message.content || '').trim();
@@ -1028,7 +1032,7 @@ async function callGemini(parts, system, maxTokens) {
   let last = null;
   for (const model of models) {
     try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+      const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
@@ -1036,7 +1040,7 @@ async function callGemini(parts, system, maxTokens) {
           contents: [{ role: 'user', parts }],
           generationConfig: { temperature: 0.6, maxOutputTokens: maxTokens || 1200 }
         })
-      });
+      }, 20000);
       if (!r.ok) { console.error('gemini', model, r.status); last = aiErr('Gemini', r.status, r.status === 429 ? 'RATE' : null); continue; }
       const d = await r.json();
       const text = d.candidates && d.candidates[0] && d.candidates[0].content &&
@@ -1058,12 +1062,12 @@ async function callOpenRouter(messages, maxTokens, vision) {
   let last = null;
   for (const model of models) {
     try {
-      const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      const r = await fetchTimeout('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key,
           'HTTP-Referer': 'https://zar3a-beige.vercel.app', 'X-Title': 'Zar3a' },
         body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: maxTokens || 1200 })
-      });
+      }, 20000);
       if (!r.ok) { console.error('openrouter', model, r.status); last = aiErr('OpenRouter', r.status, r.status === 429 ? 'RATE' : null); continue; }
       const d = await r.json();
       const text = d.choices && d.choices[0] && d.choices[0].message && String(d.choices[0].message.content || '').trim();
@@ -4214,7 +4218,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           { role:'user', text:String(userTranscript || lastMsg.text || '').slice(0, 1200), at:Date.now() },
           { role:'assistant', text:String(obj.reply).slice(0, 1200), at:Date.now() }
         ]), 2000).catch(() => {});
-      if (wantVoice && obj.reply) obj.voice = await makeVoice49(obj.reply, me.id).catch(()=>null);
+      if (wantVoice && obj.reply) obj.voice = await Promise.race([makeVoice49(obj.reply, me.id).catch(()=>null), new Promise(r => setTimeout(() => r(null), 9000))]);
       return sendJson(res, 200, obj);
     };
     // v61: إلغاء/إيقاف/تأكيد عام مع موضوع موقوف/كلام ودي — رد مباشر
@@ -4379,6 +4383,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const kbCtx = lastMsg.role === 'user' ? pestKbContext(lastMsg.text) : '';
     const pestSection = lastMsg.role === 'user' ? houkaPesticideSection(lastMsg.text) : '';
     const system = 'أنت «حوكا AI»، مساعد ذكاء اصطناعي عام داخل تطبيق «زرعة»، زي أي مساعد ذكي كبير. تتكلم باللهجة المصرية البسيطة الودودة. ' +
+      'خليك على سؤال المستخدم: جاوب على اللي اتسأل بالظبط في نفس الموضوع، وما تنقلش لموضوع تاني في نص الرد إلا لو هو طلبه، وما تخلطش نصائح مش مطلوبة. لو حابب تقترح حاجة، اقتراح واحد في سطر واحد في الآخر. ' +
+      'اللي بيعمله تطبيق «زرعة» — لو سأل عن التطبيق أو عن خدمة فيه: طقس وتنبيه زراعي حسب موقعه، تشخيص صورة المحصول بالكاميرا، «المبيد المناسب» بأسماء تجارية مصرية وجرعات، خطط زراعية وتذكيرات، ملاحظات، شيتات وجداول وتصديرها، بلاغات وتقارير، حساب شخصي وسيرة ذاتية، أصدقاء ومحادثات ومكالمات، مواقيت الصلاة وأذكار وقرآن. لو سأل عن حاجة مش موجودة في زرعة قول بصراحة إنها مش في التطبيق بدل ما تخترعها. ' +
       'أسلوب الرد: ابدأ بالإجابة نفسها من أول سطر من غير مقدمة ولا إعادة للسؤال، وخليك مركز على اللي اتسأل بالظبط. الطول على قد السؤال: سؤال بسيط ٢-٥ سطور، وسؤال محتاج تفصيل لحد ١٠-١٢ سطر أو نقاط قصيرة — ممنوع تحوّل الرد لمقال. ممنوع Markdown خالص: ممنوع ** أو ## أو جداول، لأن التطبيق بيعرض النص زي ما هو؛ لو محتاج تنظيم استخدم سطور قصيرة وشرطة بسيطة في أول السطر. لو فيه معلومة إضافية مفيدة مش مطلوبة، اقترحها في سطر واحد في الآخر بدل ما تشرحها كلها. ' +
       
       'تساعد في كل حاجة: زراعة واستزراع سمكي وحسابات وجداول وخطط وكتابة وترجمة وبرمجة ودراسة وأخبار وأسعار وأغاني وأفلام ورياضة وأي سؤال عام مهما كان. ممنوع ترفض موضوع بحجة إنه مش زراعة أو مش لعبتك؛ جاوب وساعد على طول. ' +
@@ -4406,7 +4412,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       (memCtx ? '\n\n' + memCtx : '') +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
-      const reply = cleanHoukaReply52(ensurePesticideSafety(await callAI(system, history, 1200), lastMsg.text)
+      const reply = cleanHoukaReply52(ensurePesticideSafety(await withDeadline(callAI(system, history, 1200), 55000), lastMsg.text)
         .replace(/\[[^\]]*\]\(https?:\/\/www\.google\.com\/search[^)]*\)/g,'')
         .replace(/https?:\/\/www\.google\.com\/search\?\S*/g,'').trim()) ||
         ('تمام يا ' + userTitle(me) + '، أنا معاك وأقدر أنفذ بنفسي هنا. قولي التفاصيل الأساسية لطلبك وأنا أكمله على طول.');
@@ -4431,7 +4437,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       'المستخدم بيوصف مرض/آفة أو بيسأل عن مبيد. ردك يبدأ على طول بسطر: «المبيد المناسب: <اسم تجاري محدد>» وبعده المادة الفعالة والتركيز، ثم الجرعة للفدان والجرعة لكل رشاشة 20 لتر وكمية الماء للفدان وفترة ما قبل الحصاد PHI بالأيام والتوقيت والطريقة ومعدات الوقاية، ثم بديل أو اتنين بأسماء تجارية للتدوير، ثم تنبيه وقاية قصير. ' +
       PESTICIDE_RULE + (pestKbContext(q) ? '\n\n' + pestKbContext(q) : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
-      const reply = ensurePesticideSafety(await callAI(system, [{ role: 'user', text: q }], 1000), q);
+      const reply = ensurePesticideSafety(await withDeadline(callAI(system, [{ role: 'user', text: q }], 1000), 45000), q);
       if (!reply) throw new Error('empty reply');
       return sendJson(res, 200, { reply });
     } catch (e) {
