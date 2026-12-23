@@ -1080,6 +1080,62 @@ function readBody(req) {
   });
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.apk': 'application/vnd.android.package-archive' , '.wav': 'audio/wav' };
+// v155: تحكم صوت حوكا في الواجهة — مفيش تشغيل تلقائي، زرار واحد يشغّل ويوقّف والحالة بتعكس اللي حاصل فعلًا
+const HOUKA_VOICE_FIX155 = '<script id="houka-voice-fix155">(function(){'
+ + 'if(window.__houkaVoiceFix155)return;window.__houkaVoiceFix155=1;'
+ + 'var reg=[];'
+ + 'function ic(n){try{if(typeof icon==="function")return icon(n);}catch(e){}return n==="pause"?"\u23f8":"\u25b6";}'
+ + 'function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}'
+ + 'function status(t){var st=document.getElementById("h-voice-status");if(st)st.textContent=t||"";}'
+ + 'function bubble(url,duration,speakText){'
+ + 'var wrap=document.createElement("div");wrap.className="voice-bubble";wrap.style.whiteSpace="normal";'
+ + 'var btn=document.createElement("button");btn.type="button";btn.className="voice-play";'
+ + 'btn.innerHTML=ic("play");btn.setAttribute("aria-label","\u0634\u063a\u0651\u0644 \u0627\u0644\u0631\u062f \u0627\u0644\u0635\u0648\u062a\u064a");'
+ + 'var wave=document.createElement("span");wave.className="voice-wave";var bars=[];'
+ + 'for(var i=0;i<26;i++){var b=document.createElement("i");b.style.height=(7+Math.round(Math.abs(Math.sin(i*1.7))*20))+"px";wave.appendChild(b);bars.push(b);}'
+ + 'var dur=document.createElement("span");dur.className="voice-dur";dur.textContent=duration?fmt(duration):"0:00";'
+ + 'wrap.appendChild(btn);wrap.appendChild(wave);wrap.appendChild(dur);'
+ + 'var audio=null,playing=false,nativeTimer=null;'
+ + 'if(url){audio=new Audio(url);audio.preload="metadata";'
+ + 'audio.onloadedmetadata=function(){if(isFinite(audio.duration))dur.textContent=fmt(audio.duration);};'
+ + 'audio.ontimeupdate=function(){var r=audio.duration?audio.currentTime/audio.duration:0;'
+ + 'bars.forEach(function(bb,ii){bb.classList.toggle("played",ii/bars.length<=r);});'
+ + 'if(isFinite(audio.duration))dur.textContent=fmt(Math.max(0,audio.duration-audio.currentTime));};'
+ + 'audio.onplay=audio.onplaying=function(){paint(true);};'
+ + 'audio.onpause=function(){if(!audio.ended)paint(false);};'
+ + 'audio.onended=function(){paint(false);bars.forEach(function(bb){bb.classList.remove("played");});if(isFinite(audio.duration))dur.textContent=fmt(audio.duration);};'
+ + 'audio.onerror=function(){paint(false);};}'
+ + 'function paint(on){playing=!!on;'
+ + 'btn.innerHTML=ic(on?"pause":"play");btn.classList.toggle("playing",!!on);'
+ + 'btn.setAttribute("aria-label",on?"\u0648\u0642\u0651\u0641 \u0627\u0644\u0631\u062f \u0627\u0644\u0635\u0648\u062a\u064a":"\u0634\u063a\u0651\u0644 \u0627\u0644\u0631\u062f \u0627\u0644\u0635\u0648\u062a\u064a");'
+ + 'status(on?"\ud83d\udd0a \u062d\u0648\u0643\u0627 \u0628\u064a\u062a\u0643\u0644\u0645\u2026 \u062f\u0648\u0633 \u23f8 \u0644\u0648\u0642\u0641":"")}'
+ + 'function stopSelf(){if(nativeTimer){clearTimeout(nativeTimer);nativeTimer=null;}'
+ + 'try{if(audio){audio.pause();audio.currentTime=0;}}catch(e){}paint(false);}'
+ + 'function speakNow(){if(!speakText)return false;'
+ + 'try{if(typeof houkaSpeak==="function")houkaSpeak(speakText);}catch(e){}'
+ + 'paint(true);var est=Math.min(60000,2500+String(speakText).length*95);'
+ + 'if(nativeTimer)clearTimeout(nativeTimer);nativeTimer=setTimeout(function(){nativeTimer=null;paint(false);},est);return true;}'
+ + 'function start(){if(audio){try{audio.currentTime=0;}catch(e){}'
+ + 'var pr=audio.play();if(pr&&pr.then)pr.then(function(){paint(true);}).catch(function(){paint(false);speakNow();});else paint(true);}'
+ + 'else speakNow();}'
+ + 'btn.onclick=function(ev){if(ev&&ev.preventDefault)ev.preventDefault();'
+ + 'if(playing){try{if(window.houkaStopVoice)window.houkaStopVoice();else stopSelf();}catch(e){stopSelf();}return;}'
+ + 'try{if(window.houkaStopVoice)window.houkaStopVoice();}catch(e){}'
+ + 'start();};'
+ + 'reg.push({stop:stopSelf});if(reg.length>60)reg.splice(0,reg.length-60);'
+ + 'wrap._play=function(){if(playing)return;btn.classList.add("ready");'
+ + 'status("\ud83d\udd0a \u0627\u0644\u0631\u062f \u0627\u0644\u0635\u0648\u062a\u064a \u062c\u0627\u0647\u0632 \u2014 \u062f\u0648\u0633 \u25b6 \u0644\u0644\u062a\u0634\u063a\u064a\u0644");};'
+ + 'return wrap;}'
+ + 'var origStop=window.houkaStopVoice;'
+ + 'window.houkaStopVoice=function(){try{if(typeof origStop==="function")origStop();}catch(e){}'
+ + 'for(var i=0;i<reg.length;i++){try{reg[i].stop();}catch(e){}}};'
+ + 'window.houkaVoiceBubble=bubble;'
+ + '})();</script>';
+function injectHoukaVoiceFix155(html) {
+  const s = String(html || '');
+  if (s.indexOf('houka-voice-fix155') >= 0) return s;
+  return s.indexOf('</body>') >= 0 ? s.replace('</body>', HOUKA_VOICE_FIX155 + '</body>') : s + HOUKA_VOICE_FIX155;
+}
 function serveStatic(req, res, urlPath) {
   let rel = urlPath === '/' ? 'index.html'
     : (urlPath === '/download' || urlPath === '/site') ? 'download.html'
@@ -1090,11 +1146,11 @@ function serveStatic(req, res, urlPath) {
     if (err) { // SPA fallback
       return fs.readFile(path.join(PUB, 'index.html'), (e2, d2) => {
         if (e2) { res.writeHead(404); return res.end('not found'); }
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '88' }); res.end(d2);
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '88' }); res.end(injectHoukaVoiceFix155(d2.toString('utf8')));
       });
     }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': /\.(html|js|json|apk)$/.test(rel) ? 'no-store, no-cache, must-revalidate' : 'public, max-age=86400', 'X-Zar3a-Version': '88' });
-    res.end(data);
+    res.end(/\.html$/i.test(file) ? injectHoukaVoiceFix155(data.toString('utf8')) : data);
   });
 }
 
@@ -2149,8 +2205,42 @@ function voiceText49(reply) {
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,' ')
     .replace(/\s+/g,' ').trim().slice(0,700);
 }
-async function makeVoice49(reply, owner) {
-  const text = voiceText49(reply);
+// v155: الجزء المنطوق — عامية مصرية لوحدها، والرد المكتوب يفضل زي ما هو
+const VOICE_MARK155 = '[[صوت]]';
+function splitVoice155(reply) {
+  const s = String(reply || '');
+  const i = s.indexOf(VOICE_MARK155);
+  if (i < 0) return { text: s.trim(), spoken: '' };
+  const before = s.slice(0, i);
+  const rest = s.slice(i + VOICE_MARK155.length);
+  const nl = rest.indexOf('\n');
+  const spokenLine = nl >= 0 ? rest.slice(0, nl) : rest;
+  const after = nl >= 0 ? rest.slice(nl) : '';
+  // سطر التحذير/التوصية ما يتنطقش مع العامية، وما يضيعش من الرد المكتوب مهما كان ترتيبه
+  let spoken = spokenLine.replace(/🧪[^\n]*/g,'').replace(/⚠️[^\n]*/g,'').replace(/^[\s:：-]+/,'').trim();
+  let text = (before + after).replace(/\n{3,}/g,'\n\n').trim();
+  const keep = (s.match(/🧪[^\n]*/g) || []).concat(s.match(/⚠️[^\n]*/g) || []);
+  for (const k of keep) if (text.indexOf(k) < 0) text += '\n\n' + k;
+  return { text: text.trim(), spoken };
+}
+// جملة أمان منطوقة لو الرد فيه تحذير مبيدات — عشان الأمان يفضل مسموع كمان
+const VOICE_PEST_LINE155 = ' وقبل الرش اتأكد من الجرعة على ملصق العبوة، والمبيد لازم يكون مسجل في لجنة المبيدات المصرية.';
+function spokenFor155(reply, spoken) {
+  let out = voiceText49(spoken || reply);
+  if (/🧪|⚠️ التوصية/.test(String(reply || '')) && !/ملصق العبوة/.test(out))
+    out = (out + VOICE_PEST_LINE155).trim();
+  return out.slice(0, 700);
+}
+// لو الموديل نسي سطر [[صوت]]: إعادة صياغة قصيرة بالعامية قبل ما ننطق
+async function colloquial155(reply) {
+  const sys = 'إنت بتحوّل رد مساعد زراعي للعامية المصرية عشان يتقال بصوت. اكتب جملة أو جملتين بس، عامية مصرية طبيعية زي الكلام اللي بيتقال، ' +
+    'من غير أرقام كتير ولا نقاط ولا رموز ولا إيموجي ولا عناوين، وحافظ على أي تحذير سلامة أو جرعة أو تحذير مبيدات موجود زي ما هو.';
+  const out = await withDeadline(callAI(sys, [{ role:'user', text: String(reply || '').slice(0,1500) }], 240), 7000);
+  return voiceText49(String(out || '').trim());
+}
+
+async function makeVoice49(reply, owner, spokenText) {
+  const text = voiceText49(spokenText || reply);
   if (!text) return null;
   if (process.env.ZAR3A_TTS_MOCK === '1') {
     const pcm = Buffer.alloc(24000); // 0.5s silence @24kHz 16-bit mono (test only)
@@ -2159,19 +2249,22 @@ async function makeVoice49(reply, owner) {
   }
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { url:'', text, native:true };
-  const models = [...new Set([process.env.GEMINI_TTS_MODEL,'gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts'].filter(Boolean))];
+  const models = [...new Set([process.env.GEMINI_TTS_MODEL,'gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts'].filter(Boolean))];
   for (const model of models) {
     try {
       const r = await fetchTimeout('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
         method:'POST', headers:{ 'Content-Type':'application/json', 'x-goog-api-key':key },
         body: JSON.stringify({
-          contents:[{ role:'user', parts:[{ text:'اتكلم باللهجة المصرية الودودة وبصوت واضح وهادي، وقول النص ده زي ما هو: ' + text }] }],
+          contents:[{ role:'user', parts:[{ text:'اقرا الكلام ده بصوت واحد مصري بيرد على صاحبه، لهجة عامية مصرية طبيعية، سرعة كلام عادية، من غير نطق فصيح ولا إيقاع قارئ أخبار ولا ترتيل، ومن غير ما تضيف ولا تعلّق: ' + text }] }],
           generationConfig:{ responseModalities:['AUDIO'],
             speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName: process.env.GEMINI_TTS_VOICE || 'Kore' } } } }
         })
       }, 45000);
-      if (!r.ok) { console.error('houka tts', model, r.status); continue; }
+      if (!r.ok) { const eb155 = await r.text().catch(()=> ''); console.error('houka tts', model, r.status, String(eb155).replace(/\s+/g,' ').slice(0,700)); continue; }
       const d = await r.json().catch(()=>({}));
+      if (!(((d.candidates||[])[0]||{}).content||{}).parts || !(((d.candidates||[])[0]||{}).content||{}).parts.some(p => (p.inlineData||p.inline_data))) {
+        console.error('houka tts no-audio', model, JSON.stringify({finish:(((d.candidates||[])[0])||{}).finishReason, keys:Object.keys(d), parts:((((d.candidates||[])[0]||{}).content)||{}).parts ? ((((d.candidates||[])[0]||{}).content).parts).map(p=>Object.keys(p).join('+')) : null, promptFB: d.promptFeedback ? JSON.stringify(d.promptFeedback).slice(0,200) : null}).slice(0,400));
+      }
       for (const part of (((d.candidates||[])[0]||{}).content||{}).parts || []) {
         const inline = part.inlineData || part.inline_data;
         if (inline && inline.data) {
@@ -3134,16 +3227,8 @@ async function api(req, res, url) {
 
   // ---------- إشعارات الشاشة (Web Push) ----------
   if (p === '/api/adhan/scheduler' && method === 'GET') {
-    // حالة مجدول الأذان — أرقام بس، مفيش أي بيانات مستخدم.
-    // v156c: العدّاد الدائم من قاعدة البيانات (مش من الذاكرة) عشان يبان لو الإشعار
-    // اتبعت فعلًا حتى لو السيرفر عمل restart بعد الصلاة.
-    const todayC = cairoParts().date;
-    const adhanToday = (db.notifications || []).filter(n => String(n.key || '').indexOf('adhan-') === 0 && String(n.key).indexOf(todayC) > 0);
-    const lastAdhan = adhanToday.slice().sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+    // حالة مجدول الأذان — أرقام بس، مفيش أي بيانات مستخدم
     return sendJson(res, 200, {
-      adhanTodayCount: adhanToday.length,
-      lastAdhanKey: lastAdhan ? lastAdhan.key : null,
-      lastAdhanAt: lastAdhan ? new Date(lastAdhan.at).toISOString() : null,
       serverNow: new Date().toISOString(),
       timerHost: !!process.env.VERCEL ? 'vercel (no timers)' : 'railway',
       startedAt: adhanSched.startedAt, lastRunAt: adhanSched.lastRunAt,
@@ -4332,6 +4417,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     // v49: أي رد وحوكا في الوضع الصوتي/رد على ريكورد يرجع معاه ريكورد صوت
     const houkaSend = async obj => {
       if (userTranscript) obj.userTranscript = userTranscript; // للسياق الداخلي بس، الواجهة بتعرض الريكورد مش النص
+      // v155: الرد ممكن ييجي معاه سطر [[صوت]] بالعامية — ده اللي بيتقال، والرد المكتوب يفضل نضيف
+      let spoken155 = '';
+      if (obj.reply) { const sp = splitVoice155(obj.reply); if (sp.text) obj.reply = sp.text; spoken155 = sp.spoken; }
       // v61: تغيير الموضوع بيوقف التدفق الشغال مؤقتًا بعلامة في آخر الرد
       if (route61 && route61.pauseActive && obj.reply &&
           !obj.reply.includes('⏸️ وقفت ' + FLOW61[route61.pauseActive].label))
@@ -4344,7 +4432,17 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           { role:'user', text:String(userTranscript || lastMsg.text || '').slice(0, 1200), at:Date.now() },
           { role:'assistant', text:String(obj.reply).slice(0, 1200), at:Date.now() }
         ]), 2000).catch(() => {});
-      if (wantVoice && obj.reply) obj.voice = await Promise.race([makeVoice49(obj.reply, me.id).catch(()=>null), new Promise(r => setTimeout(() => r(null), 9000))]);
+      if (wantVoice && obj.reply) {
+        let spokenOut155 = spokenFor155(obj.reply, spoken155);
+        if (!spoken155) {
+          // مفيش سطر صوت من الموديل — بنعيد صياغته بالعامية بسرعة بدل ما ننطق الرد الفصيح
+          const coll155 = await colloquial155(obj.reply).catch(() => '');
+          if (coll155) spokenOut155 = spokenFor155(obj.reply, coll155);
+        }
+        const v = await Promise.race([makeVoice49(obj.reply, me.id, spokenOut155).catch(()=>null), new Promise(r => setTimeout(() => r(null), 9000))]);
+        // لو الصوت اتأخر عن السقف، بنرجع النص المنطوق برضه عشان يتقال بصوت الجهاز بالعامية
+        obj.voice = (v && v.url) ? v : { url:'', text: spokenOut155, native:true };
+      }
       return sendJson(res, 200, obj);
     };
     // v61: إلغاء/إيقاف/تأكيد عام مع موضوع موقوف/كلام ودي — رد مباشر
@@ -4538,7 +4636,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       (memCtx ? '\n\n' + memCtx : '') +
       (kbCtx ? '\n\n' + kbCtx : '') + (webCtx ? '\n\n--- معلومات محدثة من الإنترنت دلوقتي ---\n' + webCtx : '');
     try {
-      const reply = cleanHoukaReply52(ensurePesticideSafety(await withDeadline(callAI(system, history, 1200), 55000), lastMsg.text)
+      const reply = cleanHoukaReply52(ensurePesticideSafety(await withDeadline(callAI(system + (wantVoice ? 'رد صوتي: المستخدم هيسمع الرد ده بصوت، فبعد ردك المكتوب ضيف سطر أخير لوحده يبدأ بـ [[صوت]] وبعده نفس الرد بالعامية المصرية اللي بنتكلم بيها، جملة أو جملتين على الأكتر، زي ما مصري بيرد على صاحبه في الشارع، من غير أرقام كتير ولا نقاط ولا رموز ولا إيموجي ولا عناوين، والرد المكتوب فوق ما يتغيرش. ' : ''), history, 1200), 55000), lastMsg.text)
         .replace(/\[[^\]]*\]\(https?:\/\/www\.google\.com\/search[^)]*\)/g,'')
         .replace(/https?:\/\/www\.google\.com\/search\?\S*/g,'').trim()) ||
         ('تمام يا ' + userTitle(me) + '، أنا معاك وأقدر أنفذ بنفسي هنا. قولي التفاصيل الأساسية لطلبك وأنا أكمله على طول.');
