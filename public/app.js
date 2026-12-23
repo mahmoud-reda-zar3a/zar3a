@@ -3754,7 +3754,7 @@ SECTIONS.deeni = function () {
     };
     const adhanStatus = () => {
       const s = adhanSettings();
-      const any = orderPrayer.some(k => !s.enabled || s.enabled[k]);
+      const any = s.enabledAll !== false && orderPrayer.some(k => s.enabled && s.enabled[k]);
       return s.enabledAll !== false && any;
     };
     const hourNow = new Date().getHours();
@@ -8224,7 +8224,9 @@ function adhanSettings() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem('zr3a_adhan') || 'null'); } catch (e) {}
   if (!s && ME && ME.adhan) s = ME.adhan;
-  if (!s) s = { voice:'alafasy', enabledAll:true, enabled:{Fajr:true,Dhuhr:true,Asr:true,Maghrib:true,Isha:true}, lat:31.106, lon:30.309, label:'أبو حمص' };
+  // v156b: الافتراضي «متوقف» لحد ما المستخدم يفعّله بنفسه — اللي يشوفه يبقى هو اللي بيحصل،
+  // والإشعارات على السيرفر بتروح للمستخدمين اللي فعّلوا بس.
+  if (!s) s = { voice:'alafasy', enabledAll:false, enabled:{Fajr:false,Dhuhr:false,Asr:false,Maghrib:false,Isha:false}, lat:31.106, lon:30.309, label:'أبو حمص' };
   return s;
 }
 let adhanAudio = null, adhanTimes = null, adhanPlayed = {};
@@ -8444,8 +8446,8 @@ function adhanUI(container, lat, lon, label) {
   if (!container) return;
   const s = adhanSettings();
   if (typeof lat === 'number') { s.lat = lat; s.lon = lon; s.label = label || s.label; }
-  if (s.enabledAll === undefined) s.enabledAll = true;
-  const anyOn = Object.keys(PRAYER_NAMES).some(k => !s.enabled || s.enabled[k]);
+  if (s.enabledAll === undefined) s.enabledAll = false;
+  const anyOn = Object.keys(PRAYER_NAMES).some(k => s.enabled && s.enabled[k]);
   const masterOn = s.enabledAll !== false && anyOn;
   const prayerIcons = { Fajr:'fajr', Dhuhr:'dhuhr', Asr:'asr', Maghrib:'sunset', Isha:'moon' };
   container.classList.add('adhan-ui');
