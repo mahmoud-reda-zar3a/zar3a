@@ -72,11 +72,50 @@ function totalMediaBytes(){
   try { for (const f of fs.readdirSync(MEDIA_DIR())) n += fs.statSync(path.join(MEDIA_DIR(), f)).size; } catch (e) {}
   return n;
 }
-function mediaBudgetError(userId, addBytes){
+// v159: كل حسابات المساحة بقت من السيرفر. الحجم بيتحسب من الأجزاء اللي وصلت فعلًا،
+// والرفع اللي لسه ما اتبعتش رسالة بيتحسب على صاحبه بدل ما يفضل مجاني.
+const MEDIA_FILE_MAX = 500e6;
+function b64Bytes(str){
+  const s = String(str || '');
+  const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor(s.length * 3 / 4) - pad);
+}
+function userPendingUploadBytes(userId, excludeId){
+  let n = 0;
+  for (const u of (Array.isArray(db.chatUploads) ? db.chatUploads : [])) {
+    if (!u || u.owner !== userId || u.attached) continue;
+    if (excludeId && u.id === excludeId) continue;
+    n += Math.max(0, Number(u.bytes || 0));
+  }
+  return n;
+}
+function pendingUploadBytesAll(excludeId){
+  let n = 0;
+  for (const u of (Array.isArray(db.chatUploads) ? db.chatUploads : [])) {
+    if (!u || u.attached) continue;
+    if (excludeId && u.id === excludeId) continue;
+    n += Math.max(0, Number(u.bytes || 0));
+  }
+  return n;
+}
+// v159: عدّاد مساحة السيرفر — قراءة الديسك مع كل جزء كانت هتبطّأ الرفع الكبير،
+// فبنقرا الديسك كل ٢٠ ثانية وبنحسب الجديد في الذاكرة.
+let mediaTotalCache = { at: 0, bytes: 0, added: 0 };
+function totalMediaBytesFast(){
+  const now = Date.now();
+  if (!mediaTotalCache.at || now - mediaTotalCache.at > 20000)
+    mediaTotalCache = { at: now, bytes: totalMediaBytes(), added: 0 };
+  return mediaTotalCache.bytes + mediaTotalCache.added;
+}
+function noteMediaBytesAdded(n){ mediaTotalCache.added += Math.max(0, Math.floor(Number(n) || 0)); }
+function mediaBudgetError(userId, addBytes, excludeUploadId, newDiskBytes){
   const n = Math.max(0, Math.floor(Number(addBytes) || 0));
-  if (n > MEDIA_USER_BUDGET) return 'الملف أكبر من مساحة الوسائط المتاحة للحساب (' + fmtBytes(MEDIA_USER_BUDGET) + ')';
-  if (userMediaBytes(userId) + n > MEDIA_USER_BUDGET) return 'مساحة الوسائط بتاعتك قربت تخلص (الحد ' + fmtBytes(MEDIA_USER_BUDGET) + ' لكل حساب) — امسح مرفقات قديمة وجرّب تاني';
-  if (totalMediaBytes() + n > MEDIA_TOTAL_BUDGET) return 'مساحة التخزين على السيرفر قربت تخلص، جرّب تاني بعد شوية أو ابعت ملف أصغر';
+  if (n > MEDIA_FILE_MAX) return 'الملف أكبر من حد الأمان ٥٠٠ ميجا، جرّب ملف أصغر من كده';
+  if (userMediaBytes(userId) + userPendingUploadBytes(userId, excludeUploadId) + n > MEDIA_USER_BUDGET)
+    return 'مساحة الوسائط بتاعتك قربت تخلص (الحد ' + fmtBytes(MEDIA_USER_BUDGET) + ' لكل حساب) — امسح مرفقات قديمة وجرّب تاني';
+  const newOnDisk = Math.max(0, Math.floor(Number(newDiskBytes) || 0));
+  if (totalMediaBytesFast() + (usePg ? pendingUploadBytesAll(excludeUploadId) : 0) + newOnDisk > MEDIA_TOTAL_BUDGET)
+    return 'مساحة التخزين على السيرفر قربت تخلص، جرّب تاني بعد شوية أو ابعت ملف أصغر';
   return null;
 }
 // chunks الرفع اللي ما اتبعتتش رسالة بيها بتفضل على الديسك — بنمسحها بعد وقت
@@ -2995,7 +3034,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 88 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 159 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3022,7 +3061,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 88 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 159 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3853,7 +3892,10 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       if (!hm || (kind !== 'file' && !ATT_MIME[kind].test(hm[1].toLowerCase())) ||
           !/^[A-Za-z0-9+/=]+$/.test(firstB64.slice(0, 4096)))
         return { error: [400, 'صيغة ' + ATT_LABEL[kind] + ' مش مدعومة، جرّب ملف تاني'] };
-      let bytes = Math.floor(Number(att.size || meta.size || 0));
+      // v159: الحجم من الأجزاء اللي وصلت السيرفر، مش من رقم العميل
+      let bytes = 0;
+      if (meta.bytesByChunk && typeof meta.bytesByChunk === 'object')
+        for (const k of Object.keys(meta.bytesByChunk)) bytes += Math.max(0, Math.floor(Number(meta.bytesByChunk[k]) || 0));
       if (!bytes && meta.chars) {
         const last = total > 1 ? await storeGet('up:' + uploadId + ':' + (total - 1)).catch(() => '') : first;
         const lastB64 = total > 1 ? String(last || '').replace(/\s/g, '') : firstB64;
@@ -3869,6 +3911,9 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
         if (badFileMagic72(ext, Buffer.from(firstB64.slice(0, 64), 'base64')))
           return { error: [400, 'الملف مش سليم أو امتداده مش مطابق لمحتواه، جرّب ملف تاني'] };
       }
+      // v159: مساحة الحساب بتتحسب قبل ما المرفق يتحسب على الرسالة (من غير الرقم اللي جاي من العميل)
+      const capErr = mediaBudgetError(me.id, bytes, uploadId);
+      if (capErr) return { error: [413, capErr] };
       // Mark committed so stale-upload pruning never deletes live media.
       await storeSet('upmeta:' + uploadId, { ...meta, committed:true, committedAt:Date.now(), size:bytes, mime });
       return { attachment: { kind, mime, name: cleanName || ('zar3a-file' + (ext ? '.' + ext : '')),
@@ -3983,10 +4028,10 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     if (!ATT_LIMITS[kind]) return sendJson(res, 400, { error: 'نوع المرفق مش مدعوم' });
     const total = Math.floor(Number(b.total)), index = Math.floor(Number(b.index));
     const chunk = String(b.chunk || '');
-    const size = Math.floor(Number(b.size || 0));
     const rawChunkBytes = Math.floor(Number(b.rawChunkBytes || 300000));
+    // v159: مفيش أي رقم من العميل بيتحسب في المساحة — لا size ولا mediaBudgetError.
     if (!(total >= 1 && total <= 2000) || !(index >= 0 && index < total) || !chunk || chunk.length > 1.2e6 ||
-        !(rawChunkBytes >= 30000 && rawChunkBytes <= 900000) || (size && (size < 1 || size > ATT_MAX)))
+        !(rawChunkBytes >= 30000 && rawChunkBytes <= 900000))
       return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
     if (index === 0 && !/^data:[^;,]+(?:;[^,]*)?;base64,/.test(chunk))
       return sendJson(res, 400, { error: 'صيغة الملف مش مدعومة، جرّب ملف تاني' });
@@ -3997,23 +4042,38 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       return sendJson(res, 400, { error: 'جزء الرفع مش سليم، جرّب تبعت الملف تاني' });
     const uploadId = suppliedId || uid();
     const oldMeta = await storeGet('upmeta:' + uploadId).catch(() => null);
-    if (!oldMeta) { const capErr = mediaBudgetError(me.id, size); if (capErr) return sendJson(res, 413, { error: capErr }); }
     if (oldMeta && (oldMeta.owner !== me.id || oldMeta.kind !== kind || oldMeta.total !== total))
       return sendJson(res, 409, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
+    if (oldMeta && oldMeta.committed)
+      return sendJson(res, 409, { error: 'الرفع اتلخبط، جرّب تبعت الملف تاني' });
+    // v159: الحجم الحقيقي = مجموع الأجزاء اللي وصلت السيرفر، والفحص مع كل جزء.
+    // والرفع اللي لسه ما اتبعتش رسالة بيتحسب ضمن مساحة صاحبه، فمفيش رفع مجاني.
+    const chunkBody = index === 0 ? chunk.slice(chunk.indexOf(',') + 1) : chunk;
+    const bytesByChunk = Object.assign({}, (oldMeta && oldMeta.bytesByChunk) || {});
+    bytesByChunk[index] = b64Bytes(chunkBody);
+    let uploadBytes = 0;
+    for (const k of Object.keys(bytesByChunk)) uploadBytes += Math.max(0, Number(bytesByChunk[k]) || 0);
+    const chunkBytes = bytesByChunk[index];
+    const capErr = mediaBudgetError(me.id, uploadBytes, uploadId, chunkBytes);
+    if (capErr) return sendJson(res, 413, { error: capErr });
     await storeSet('up:' + uploadId + ':' + index, chunk);
+    noteMediaBytesAdded(chunkBytes);
     const received = [...new Set([...(oldMeta && Array.isArray(oldMeta.received) ? oldMeta.received : []), index])].sort((a,b)=>a-b);
     const lengths = { ...(oldMeta && oldMeta.lengths || {}), [index]: chunk.length };
     const chars = Object.values(lengths).reduce((n,x)=>n+Number(x||0),0);
     if (chars > 670e6) return sendJson(res, 413, { error: 'الملف أكبر من حد الأمان ٥٠٠ ميجا' });
-    const meta = { owner:me.id, kind, total, at:Date.now(), size:size || (oldMeta && oldMeta.size) || 0,
+    const meta = { owner:me.id, kind, total, at:Date.now(), size:uploadBytes,
       mime:normalizeMime72(b.mime || (oldMeta && oldMeta.mime) || ''), name:cleanFileName(b.name || (oldMeta && oldMeta.name) || ''),
-      rawChunkBytes, received, lengths, chars, committed:!!(oldMeta && oldMeta.committed) };
+      rawChunkBytes, received, lengths, bytesByChunk, chars, committed:false };
     await storeSet('upmeta:' + uploadId, meta);
     // Mirror only lightweight state in main DB; never the chunk bodies.
     let up = db.chatUploads.find(x => x.id === uploadId);
-    if (!up) { up = { id:uploadId, owner:me.id, kind, total, chunks:new Array(total).fill(null), at:Date.now() }; db.chatUploads.push(up); }
-    up.chunks[index] = true; up.at = Date.now();
-    db.chatUploads = db.chatUploads.filter(x => x.id === uploadId || Date.now() - x.at < 3600e3);
+    if (!up) { up = { id:uploadId, owner:me.id, kind, total, chunks:new Array(total).fill(null), at:Date.now(), attached:false, bytes:0 }; db.chatUploads.push(up); }
+    up.chunks[index] = true; up.at = Date.now(); up.bytes = uploadBytes;
+    if (typeof up.attached !== 'boolean') up.attached = false;
+    // الرفع اللي ما اتبعتش رسالة بيفضل محسوب على صاحبه لحد ما يتنضف (٢٤ ساعة)
+    db.chatUploads = db.chatUploads.filter(x => x.id === uploadId ||
+      (x.attached ? Date.now() - x.at < 3600e3 : Date.now() - x.at < 25 * 3600e3));
     await saveCritical().catch(() => {}); // separate rows above are authoritative
     return sendJson(res, 200, { uploadId, received:received.length, total });
   }
@@ -4392,7 +4452,7 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       const text = String(b.text || '').trim().slice(0, 2000);
       const v = b.attachment ? await validateAttachment(b.attachment) : {};
       if (v.error) return sendJson(res, v.error[0], { error: v.error[1] });
-      if (v.attachment) { const capErr = mediaBudgetError(me.id, Number(v.attachment.size || 0)); if (capErr) return sendJson(res, 413, { error: capErr }); }
+      if (v.attachment) { const capErr = mediaBudgetError(me.id, Number(v.attachment.size || 0), v.attachment.uploadId, v.attachment.chunked ? 0 : Number(v.attachment.size || 0)); if (capErr) return sendJson(res, 413, { error: capErr }); }
       let location = null;
       if (b.location && typeof b.location === 'object') {
         const lat = Number(b.location.lat), lon = Number(b.location.lon);
@@ -4419,11 +4479,17 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
             chunks:v.attachment.chunks, rawChunkBytes:v.attachment.rawChunkBytes };
         } else {
           await storeSet('media:' + msg.id, v.attachment.dataUrl);
+          noteMediaBytesAdded(String(v.attachment.dataUrl || '').length);
           msg.attachment = { kind: v.attachment.kind, mime: v.attachment.mime, name: v.attachment.name, size: v.attachment.size };
         }
       }
       await persistChatMsg72(msg);
       db.chats.push(clone72(msg));
+      // v159: الرفع بقى مربوط برسالة، فمساحته بتتحسب من الرسالة نفسها مش كرفع معلّق
+      if (msg.attachment && msg.attachment.chunked && msg.attachment.uploadId) {
+        const upRec = db.chatUploads.find(x => x.id === msg.attachment.uploadId && x.owner === me.id);
+        if (upRec) { upRec.attached = true; upRec.bytes = Number(msg.attachment.size || upRec.bytes || 0); upRec.at = Date.now(); }
+      }
       const label = v.attachment ? ({ image: '📷 صورة', video: '🎥 فيديو', audio: '🎤 فويس', file: '📎 ملف ' + (v.attachment.name || '') })[v.attachment.kind] : '';
       await pushNew([notify(other.id, 'chat-' + me.id + '-' + Date.now(), '💬', 'رسالة من ' + me.name,
         (label ? label + (text ? ' — ' : '') : '') + text.slice(0, 120) || label, 'friends')]);
