@@ -2226,6 +2226,14 @@ function spokenFor155(reply, spoken) {
     out = (out + VOICE_PEST_LINE155).trim();
   return out.slice(0, 700);
 }
+// لو الموديل نسي سطر [[صوت]]: إعادة صياغة قصيرة بالعامية قبل ما ننطق
+async function colloquial155(reply) {
+  const sys = 'إنت بتحوّل رد مساعد زراعي للعامية المصرية عشان يتقال بصوت. اكتب جملة أو جملتين بس، عامية مصرية طبيعية زي الكلام اللي بيتقال، ' +
+    'من غير أرقام كتير ولا نقاط ولا رموز ولا إيموجي ولا عناوين، وحافظ على أي تحذير سلامة أو جرعة أو تحذير مبيدات موجود زي ما هو.';
+  const out = await withDeadline(callAI(sys, [{ role:'user', text: String(reply || '').slice(0,1500) }], 240), 7000);
+  return voiceText49(String(out || '').trim());
+}
+
 async function makeVoice49(reply, owner, spokenText) {
   const text = voiceText49(spokenText || reply);
   if (!text) return null;
@@ -4417,7 +4425,12 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
           { role:'assistant', text:String(obj.reply).slice(0, 1200), at:Date.now() }
         ]), 2000).catch(() => {});
       if (wantVoice && obj.reply) {
-        const spokenOut155 = spokenFor155(obj.reply, spoken155);
+        let spokenOut155 = spokenFor155(obj.reply, spoken155);
+        if (!spoken155) {
+          // مفيش سطر صوت من الموديل — بنعيد صياغته بالعامية بسرعة بدل ما ننطق الرد الفصيح
+          const coll155 = await colloquial155(obj.reply).catch(() => '');
+          if (coll155) spokenOut155 = spokenFor155(obj.reply, coll155);
+        }
         const v = await Promise.race([makeVoice49(obj.reply, me.id, spokenOut155).catch(()=>null), new Promise(r => setTimeout(() => r(null), 9000))]);
         // لو الصوت اتأخر عن السقف، بنرجع النص المنطوق برضه عشان يتقال بصوت الجهاز بالعامية
         obj.voice = (v && v.url) ? v : { url:'', text: spokenOut155, native:true };
