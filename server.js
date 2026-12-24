@@ -411,10 +411,46 @@ async function loadDb() {
   }
 }
 
+// v172: عدّ القلوب اللي اتبعتت قبل ما عدّاد القلوب يتولد — من إشعارات القلب القديمة، مرة واحدة بس،
+// ومن غير تكرار: قلب واحد لكل مرسل لكل مستقبل. وبياخد نسخة أمان من ملف الداتا قبل أي كتابة.
+async function backfillHearts() {
+  if (db.heartsBackfilledAt) return 0;
+  const byId = new Map((db.users || []).map(u => [u.id, u]));
+  const seen = new Set();
+  let added = 0, scanned = 0;
+  for (const n of db.notifications || []) {
+    const m = /^heart-([A-Za-z0-9_]+)-(\d+)$/.exec(String((n && n.key) || ''));
+    if (!m) continue;
+    scanned++;
+    const from = m[1], to = n.user;
+    if (!from || !to || from === to) continue;
+    const target = byId.get(to);
+    if (!target || !byId.has(from)) continue;
+    const pair = from + '>' + to;
+    if (seen.has(pair)) continue;
+    seen.add(pair);
+    if (!Array.isArray(target.heartsFrom)) target.heartsFrom = [];
+    if (target.heartsFrom.includes(from)) continue;
+    target.heartsFrom.push(from); added++;
+  }
+  db.heartsBackfilledAt = Date.now();
+  try {
+    if (!usePg && fs.existsSync(DATA_FILE)) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const copy = DATA_FILE + '.pre-v172-hearts-' + stamp + '.bak';
+      fs.copyFileSync(DATA_FILE, copy);
+      console.log('hearts backfill: safety copy', path.basename(copy));
+    }
+  } catch (e) { console.error('hearts backfill copy failed', e.message); }
+  await save();
+  console.log('hearts backfill: scanned', scanned, 'heart notifications, added', added, 'hearts');
+  return added;
+}
+
 let initPromise = null;
 function init() {
   if (initPromise) return initPromise;
-  initPromise = (async () => { await loadDb(); })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
+  initPromise = (async () => { await loadDb(); await backfillHearts(); })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
   return initPromise;
 }
 // v162: النسخة الاحتياطية المشفّرة بره السيرفر (تيليجرام) — موديول مستقل، صفر مكتبات
@@ -3333,7 +3369,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 171 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 172 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3360,7 +3396,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 171 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 172 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
