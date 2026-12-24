@@ -336,7 +336,7 @@ async function offsiteTick(){
   try {
     backupOnce(); // نسخة محلية حديثة الأول
     const rep = await backupOffsite.runOnce({ dataFile: DATA_FILE });
-    db.backupState = { ok: true, at: rep.at, fileName: rep.fileName, encBytes: rep.encBytes, sha256: rep.sha256, messageId: rep.messageId };
+    db.backupState = { ok: true, at: rep.at, fileName: rep.fileName, encBytes: rep.encBytes, sha256: rep.sha256, messageId: rep.messageId, fileId: rep.fileId || null, caption: rep.caption || '' };
     await save();
     console.log('offsite backup ok', rep.fileName, rep.encBytes, 'bytes');
   } catch (e) {
@@ -3265,7 +3265,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 164 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 165 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3292,7 +3292,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 164 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 165 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3368,7 +3368,7 @@ async function api(req, res, url) {
     logBackupKeyMode();
     try {
       const rep = await backupOffsite.runOnce({ dataFile: DATA_FILE });
-      db.backupState = { ok: true, at: rep.at, fileName: rep.fileName, encBytes: rep.encBytes, sha256: rep.sha256, messageId: rep.messageId };
+      db.backupState = { ok: true, at: rep.at, fileName: rep.fileName, encBytes: rep.encBytes, sha256: rep.sha256, messageId: rep.messageId, fileId: rep.fileId || null, caption: rep.caption || '' };
       save();
       return sendJson(res, 200, rep);
     } catch (e) {
@@ -3384,7 +3384,9 @@ async function api(req, res, url) {
     if (rlKeyBlocked('bk-test:' + me.id, 4)) return sendJson(res, 429, { error: 'استنى شوية قبل ما تجرب تاني' });
     rlFail('bk-test:' + me.id);
     logBackupKeyMode();
-    try { return sendJson(res, 200, await backupOffsite.restoreTest()); }
+    // v165: ننزّل النسخة بالـfile_id المحفوظ من الرفع نفسه، ولو مش موجود نرجع للتحديثات
+    const st = db.backupState || {};
+    try { return sendJson(res, 200, await backupOffsite.restoreTest({ fileId: st.fileId, fileName: st.fileName, sha256: st.sha256, messageId: st.messageId, at: st.at, caption: st.caption })); }
     catch (e) { return sendJson(res, 502, { error: String(e.message || e) }); }
   }
   // v163: توليد مفتاح BACKUP_KEY عشوائي على السيرفر — بيتعرض مرة واحدة في الرد وبس.

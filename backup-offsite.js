@@ -182,6 +182,9 @@ async function runOnce(opts) {
   const name = fileName();
   const caption = buildCaption(enc, plain);
   const msg = await tgSendDocument(enc, name, caption);
+  // v165: بنحتفظ بالـfile_id اللي تيليجرام بيرجّعه، لأن البوت مش بيوصله تحديث عن رسالته هو،
+  // فتجربة الاستعادة مكانتش بتلاقي النسخ من getUpdates. بالـfile_id بتنزّل النسخة مباشرة.
+  const doc = (msg && msg.document) || {};
   return {
     ok: true,
     at: Date.now(),
@@ -191,6 +194,8 @@ async function runOnce(opts) {
     encBytes: enc.length,
     sha256: sha256(enc),
     messageId: msg && msg.message_id,
+    fileId: doc.file_id || null,
+    caption,
     chatTitle: msg && msg.chat && (msg.chat.title || msg.chat.username),
     ms: Date.now() - started
   };
@@ -198,12 +203,21 @@ async function runOnce(opts) {
 
 // تجربة استعادة كاملة على السيرفر: تنزيل آخر نسخة من القناة، فك تشفير، فك ضغط، تحقق، وقياس الوقت.
 // ما بتلمسش الداتا الحية ولا بتكتب أي حاجة على الديسك.
-async function restoreTest() {
+async function restoreTest(opts) {
+  const o = opts || {};
   const t0 = Date.now();
-  const updates = await tgJson('getUpdates', { limit: 100, allowed_updates: ['channel_post', 'message'] });
+  let latest = null, source = 'fileId';
+  if (o.fileId) {
+    // المسار الأساسي: ملف معروف من الرفع نفسه (البوت مش بيستقبل تحديث عن رسالته هو)
+    latest = { fileId: String(o.fileId), name: o.fileName || 'zar3a-backup', size: Number(o.size || 0),
+      at: o.at ? Math.floor(Number(o.at) / 1000) : Math.floor(Date.now() / 1000), caption: o.caption || '', messageId: o.messageId || null };
+  } else {
+    source = 'updates';
+    const updates = await tgJson('getUpdates', { limit: 100, allowed_updates: ['channel_post', 'message'] });
+    latest = pickLatestBackup(updates);
+  }
   const t1 = Date.now();
-  const latest = pickLatestBackup(updates);
-  if (!latest) throw new Error('مفيش أي نسخة زرعة في تحديثات البوت (لازم تكون الرسالة في آخر ٢٤ ساعة)');
+  if (!latest) throw new Error('مفيش أي نسخة زرعة معروفة (مفيش file_id محفوظ ومفيش نسخة في تحديثات البوت)');
   const dl = await tgDownload(latest.fileId);
   const t2 = Date.now();
   const encBuf = dl.buf;
@@ -229,6 +243,10 @@ async function restoreTest() {
     sha256: gotSha,
     captionSha256: captionSha,
     shaMatchesCaption: captionSha ? captionSha === gotSha : null,
+    source,
+    expectedSha256: o.sha256 || null,
+    shaMatchesExpected: o.sha256 ? String(o.sha256).toLowerCase() === gotSha : null,
+    messageId: latest.messageId || null,
     plainBytes: plain.length,
     jsonBytes: gz.length,
     users, chats, friends,
