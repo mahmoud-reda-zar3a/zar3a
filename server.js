@@ -589,6 +589,10 @@ header h1{margin:0 0 6px;font-size:22px}header p{margin:0;opacity:.9;font-size:1
 .keywarn{font-size:12.5px;color:#8a4b00;background:#fff7e6;border:1px solid #f0d9a8;border-radius:10px;padding:10px;line-height:1.7;margin-bottom:10px}
 #keyval{display:block;direction:ltr;text-align:left;word-break:break-all;background:#0f1a14;color:#9ff0c4;padding:12px;border-radius:10px;font-family:ui-monospace,Menlo,monospace;font-size:13px;margin-bottom:10px}
 .btn[disabled]{opacity:.6}
+.chan{border:1px solid #dfe7e2;border-radius:12px;padding:10px;margin-top:10px}
+.chan .cid{display:block;direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:14px;color:#0f1a14;background:#eef4f0;border-radius:8px;padding:8px;margin:6px 0;word-break:break-all}
+.chan .ct{font-size:13px;color:#5b6b62}
+.chanerr{font-size:12.5px;color:#8a1c1c;background:#fdecec;border:1px solid #f3c9c9;border-radius:10px;padding:10px;line-height:1.7;margin-top:10px}
 </style></head><body><main class="wrap">
 <header><h1>بيانات زرعة</h1><p>صفحة المؤسس — ${u.name || u.username}</p></header>
 <div class="grid" id="cards"><div class="card"><b>…</b><span>جاري التحميل</span></div></div>
@@ -604,6 +608,11 @@ header h1{margin:0 0 6px;font-size:22px}header p{margin:0;opacity:.9;font-size:1
   <code id="keyval" dir="ltr"></code>
   <button class="btn" id="copykey" type="button">انسخ المفتاح</button>
 </div>
+</div>
+<div class="keybox">
+<h3>📡 آي دي قناة النسخ (TG_BACKUP_CHAT_ID)</h3>
+<button class="btn ghost" id="getchan" type="button">جِب آي دي القناة</button>
+<div id="chanout" hidden></div>
 </div>
 <p class="note" id="note"></p>
 <p class="foot">الصفحة دي للمؤسس بس. الملف فيه بيانات كل المستخدمين، خليه في مكان آمن.</p>
@@ -641,12 +650,51 @@ genBtn.addEventListener('click', function(){
     .catch(function(e){ genBtn.textContent = 'حصل خطأ: ' + e.message; genBtn.disabled = false; });
 });
 document.getElementById('copykey').addEventListener('click', function(){
-  var v = document.getElementById('keyval').textContent;
-  var btn = document.getElementById('copykey');
+  copyText(document.getElementById('keyval').textContent, document.getElementById('copykey'));
+});
+function copyText(v, btn){
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(v).then(function(){ btn.textContent = 'اتنسخ ✓'; })
       .catch(function(){ btn.textContent = 'انسخه بإيدك من الصندوق'; });
   } else { btn.textContent = 'انسخه بإيدك من الصندوق'; }
+}
+var chanBtn = document.getElementById('getchan');
+chanBtn.addEventListener('click', function(){
+  var out = document.getElementById('chanout');
+  chanBtn.disabled = true; chanBtn.textContent = 'جاري البحث…';
+  out.hidden = false; out.innerHTML = '';
+  fetch('/api/admin/backup/channel', { credentials: 'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      chanBtn.disabled = false; chanBtn.textContent = 'جِب آي دي القناة';
+      if (!d || d.ok === false || d.error) throw new Error((d && d.error) || 'مش قادر أجيب القناة');
+      if (!d.count) {
+        out.innerHTML = '<div class="chanerr">البوت مش شايف أي قناة. اتأكد إنه عضو في القناة (أدمن بصلاحية نشر) وابعت رسالة جديدة فيها، وبعدين اضغط الزرار تاني.</div>';
+        return;
+      }
+      d.channels.forEach(function(c){
+        var box = document.createElement('div');
+        box.className = 'chan';
+        var t = document.createElement('div');
+        t.className = 'ct';
+        t.textContent = (c.title || 'قناة') + (c.type ? ' — ' + c.type : '');
+        var id = document.createElement('code');
+        id.className = 'cid';
+        id.dir = 'ltr';
+        id.textContent = c.id;
+        var b = document.createElement('button');
+        b.className = 'btn';
+        b.type = 'button';
+        b.textContent = 'انسخ الآي دي';
+        b.addEventListener('click', function(){ copyText(c.id, b); });
+        box.appendChild(t); box.appendChild(id); box.appendChild(b);
+        out.appendChild(box);
+      });
+    })
+    .catch(function(e){
+      chanBtn.disabled = false; chanBtn.textContent = 'جِب آي دي القناة';
+      out.innerHTML = '<div class="chanerr">' + (e.message || 'حصل خطأ') + '</div>';
+    });
 });
 </script></body></html>`;
 }
@@ -3217,7 +3265,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 163 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 164 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3244,7 +3292,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 163 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 164 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
