@@ -3333,7 +3333,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 170 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 171 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3360,7 +3360,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 170 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 171 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -4045,6 +4045,8 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
       bio: u.bio || '', isFounder: isFounder(u), status, since, mutual: mutualFriends.length, mutualFriends, friendCount,
       cv: (u.cv && (u.cv.public || u.id === me.id)) ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null,
       online: !!(u.lastActive && Date.now() - u.lastActive < 120000),
+      heartCount: Array.isArray(u.heartsFrom) ? u.heartsFrom.length : 0,
+      heartByMe: Array.isArray(u.heartsFrom) ? u.heartsFrom.includes(me.id) : false,
       lastActive: u.lastActive || null, joined: u.created || null } });
   }
   if (p === '/api/friends' && method === 'GET') {
@@ -4232,10 +4234,16 @@ function zar3aShare(){var t=document.title+' — '+location.href;if(window.Zar3a
     const areFriends = target && !blockedEitherWay(me, target) && db.friends.some(f => f.status === 'accepted' &&
       ((f.a === me.id && f.b === target.id) || (f.a === target.id && f.b === me.id)));
     if (!areFriends) return sendJson(res, 403, { error: 'القلب للأصدقاء بس' });
-    await pushNew([notify(target.id, 'heart-' + me.id + '-' + Date.now(), '❤️', 'قلب من صديقك',
-      `${me.name} (@${me.username}) بعتلك قلب ❤️`, 'friends')]);
-    save();
-    return sendJson(res, 200, { ok: true });
+    // v171: قلب واحد لكل صديق — الضغط تاني مش بيزوّد العداد ولا بيبعت إشعار مكرر
+    if (!Array.isArray(target.heartsFrom)) target.heartsFrom = [];
+    const already = target.heartsFrom.includes(me.id);
+    if (!already) {
+      target.heartsFrom.push(me.id);
+      await pushNew([notify(target.id, 'heart-' + me.id + '-' + Date.now(), '❤️', 'قلب من صديقك',
+        `${me.name} (@${me.username}) بعتلك قلب ❤️`, 'friends')]);
+      save();
+    }
+    return sendJson(res, 200, { ok: true, already, hearts: target.heartsFrom.length });
   }
 
   // ----- الرسايل (Messenger-style inbox) -----
