@@ -3333,7 +3333,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 168 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 169 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3360,7 +3360,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 168 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 169 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3384,19 +3384,22 @@ async function api(req, res, url) {
       return sendJson(res, 400, { error: 'اكتب الاسم والموبايل واليوزر وكلمة سر ٦ حروف على الأقل' });
     if (!validGender(gender) || !validRole(role))
       return sendJson(res, 400, { error: 'اختار ذكر ولا أنثى، ومهندس ولا مهتم بالزراعة' });
-    // v166: الجيميل إجباري عند التسجيل — الحساب بيشتغل فورًا والتأكيد بعدين
-    if (!validEmail(email)) return sendJson(res, 400, { error: 'اكتب جيميل صح (مثال: name@gmail.com)' });
-    if (emailTakenByOther(email, null)) return sendJson(res, 409, { error: 'الجيميل ده متسجل على حساب تاني' });
+    // v169: الجيميل اختياري — الحساب بيكمل من غيره، والتأكيد (لو حبيت) بعدين
+    if (email && !validEmail(email)) return sendJson(res, 400, { error: 'الجيميل اللي كتبته مش صح (مثال: name@gmail.com) — صحّحه أو سيب الخانة فاضية' });
+    if (email && emailTakenByOther(email, null)) return sendJson(res, 409, { error: 'الجيميل ده متسجل على حساب تاني' });
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => mobileKey(u) === mobileKey({ mobile, dial }))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
     const user = { id: uid(), name, mobile, country, dial, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', hobby: '', deletedChats: {}, created: Date.now(), lastActive: Date.now(),
-      email, emailOk: false, emailAt: null };
+      email: email || '', emailOk: false, emailAt: null };
     db.users.push(user); save(); setSession(res, user, req);
-    // الكود بيتبعت بعد ما الحساب يتفتح: لو الإرسال فشل الحساب بيفضل شغال والجيميل غير مؤكد
-    let emailSent = false, emailHint = maskEmail(email), emailError = null;
-    try { await sendCodeTo(user, 'confirm'); emailSent = true; }
-    catch (e) { emailError = String(e.message || e); }
+    // v169: لو مفيش جيميل، مفيش كود — الحساب اتفتح وخلاص. ولو فيه، الكود بيتبعت بعد ما الحساب يتفتح:
+    // لو الإرسال فشل الحساب بيفضل شغال والجيميل غير مؤكد
+    let emailSent = false, emailHint = email ? maskEmail(email) : '', emailError = null;
+    if (email) {
+      try { await sendCodeTo(user, 'confirm'); emailSent = true; }
+      catch (e) { emailError = String(e.message || e); }
+    }
     return sendJson(res, 201, { user: pubUser(user), emailSent, emailHint, emailError });
   }
   if (p === '/api/login' && method === 'POST') {
@@ -3715,7 +3718,7 @@ async function api(req, res, url) {
     const user = db.users.find(u => normMobile(u.mobile) === mobile);
     // مفيش حساب: نفس الرد العام (من غير ما نقول إن الرقم مش موجود)
     if (!user) return sendJson(res, 200, { ok: true, sent: false });
-    if (!user.emailOk || !user.email) return sendJson(res, 200, { ok: true, sent: false, needEmail: true, error: 'مفيش جيميل مؤكد على الحساب ده. ضيف جيميلك وأكده من «حسابي» الأول.' });
+    if (!user.emailOk || !user.email) return sendJson(res, 200, { ok: true, sent: false, needEmail: true, error: 'مفيش جيميل مؤكد على الحساب ده. ضيف جيميلك وأكده من «حسابي»، أو استخدم كود الاستعادة.' });
     if (!emailConfigured()) return sendJson(res, 200, { ok: true, sent: false, error: 'إرسال الإيميل مش متظبط على السيرفر دلوقتي. جرّب بعدين أو استخدم كود الاستعادة.' });
     try {
       const out = await sendCodeTo(user, 'recover');

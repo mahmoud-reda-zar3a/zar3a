@@ -74,7 +74,7 @@ const b64lines = s => Buffer.from(String(s), 'utf8').toString('base64').replace(
 
 function buildMime(o) {
   const boundary = 'zr3a-' + crypto.randomBytes(12).toString('hex');
-  const msgId = '<' + crypto.randomBytes(12).toString('hex') + '@zar3a.local>';
+  const msgId = '<' + crypto.randomBytes(12).toString('hex') + '@' + (normEmail(o.fromEmail).split('@')[1] || 'zar3a.app') + '>';
   return [
     'From: ' + headerText(o.fromName) + ' <' + normEmail(o.fromEmail) + '>',
     'To: <' + normEmail(o.to) + '>',
