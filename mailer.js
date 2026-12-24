@@ -45,26 +45,32 @@ function validEmail(raw) {
 
 function codeText(code, minutes, kind) {
   const title = kind === 'recover' ? 'استعادة كلمة السر' : 'تأكيد الجيميل';
-  return 'زرعة\n' + title + '\n\nكودك: ' + code + '\n\nالكود صالح ' + minutes + ' دقيقة، وبيتستخدم مرة واحدة.\nلو ما طلبتوش، اتجاهل الرسالة دي وخلاص.\n';
+  const why = kind === 'recover'
+    ? 'وصلتك الرسالة دي لأن حد طلب استعادة كلمة السر لحساب على زرعة بالجيميل ده.'
+    : 'وصلتك الرسالة دي لأن حد سجّل حساب على زرعة بالجيميل ده.';
+  return [
+    'زرعة',
+    '',
+    title + ':',
+    String(code),
+    '',
+    'الكود صالح ' + minutes + ' دقيقة، وبيتستخدم مرة واحدة.',
+    why,
+    'لو ما طلبتش ده، اتجاهل الرسالة وخلاص.',
+    '',
+    'لو الرسالة وصلت للسبام، علّم عليها Not spam وضيف المُرسل للجهات الموثوقة.',
+    '',
+    'زرعة — تطبيق المهندس الزراعي'
+  ].join('\n') + '\n';
 }
 
 function codeHtml(code, minutes, kind) {
   const title = kind === 'recover' ? 'استعادة كلمة السر' : 'تأكيد الجيميل';
   const safeCode = String(code).replace(/[^0-9]/g, '');
-  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
-    '<body style="margin:0;background:#f4f7f4;font-family:Tahoma,Arial,sans-serif;color:#12261c">' +
-    '<div style="max-width:420px;margin:0 auto;padding:24px 18px">' +
-    '<div style="background:#1e7a4d;color:#fff;border-radius:16px;padding:18px 20px">' +
-    '<div style="font-size:20px;font-weight:700">زرعة 🌱</div>' +
-    '<div style="opacity:.9;font-size:14px;margin-top:4px">' + title + '</div></div>' +
-    '<div style="background:#fff;border-radius:16px;padding:20px;margin-top:12px;text-align:center">' +
-    '<div style="font-size:14px;color:#5b6b62">كودك</div>' +
-    '<div style="font-size:34px;font-weight:800;letter-spacing:8px;direction:ltr;margin:10px 0 6px">' + safeCode + '</div>' +
-    '<div style="font-size:13px;color:#5b6b62;line-height:1.8">الكود صالح ' + minutes + ' دقيقة، وبيتستخدم مرة واحدة.<br>' +
-    'لو ما طلبتوش، اتجاهل الرسالة دي وخلاص.</div></div>' +
-    '<div style="text-align:center;font-size:12px;color:#7d8c84;margin-top:14px">زرعة — تطبيق المهندس الزراعي</div>' +
-    '</div></body></html>';
+  return '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"></head><body>' +
+    '<p>زرعة</p><p>' + title + ':</p><p><b>' + safeCode + '</b></p>' +
+    '<p>الكود صالح ' + minutes + ' دقيقة، وبيتستخدم مرة واحدة.</p>' +
+    '<p>لو ما طلبتش ده، اتجاهل الرسالة وخلاص.</p></body></html>';
 }
 
 // ---------- بناء الرسالة (MIME) ----------
@@ -73,15 +79,26 @@ const headerText = s => asciiOnly(s) ? s : '=?UTF-8?B?' + Buffer.from(String(s),
 const b64lines = s => Buffer.from(String(s), 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
 
 function buildMime(o) {
-  const boundary = 'zr3a-' + crypto.randomBytes(12).toString('hex');
   const msgId = '<' + crypto.randomBytes(12).toString('hex') + '@' + (normEmail(o.fromEmail).split('@')[1] || 'zar3a.app') + '>';
-  return [
+  const head = [
     'From: ' + headerText(o.fromName) + ' <' + normEmail(o.fromEmail) + '>',
     'To: <' + normEmail(o.to) + '>',
     'Subject: ' + headerText(o.subject),
     'Date: ' + new Date().toUTCString(),
     'Message-ID: ' + msgId,
-    'MIME-Version: 1.0',
+    'MIME-Version: 1.0'
+  ];
+  // v170: رسالة معاملة بسيطة — نص عادي بس، من غير HTML ولا صور ولا روابط
+  if (!o.html) {
+    return head.concat([
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      b64lines(o.text)
+    ]).join('\r\n');
+  }
+  const boundary = 'zr3a-' + crypto.randomBytes(12).toString('hex');
+  return head.concat([
     'Content-Type: multipart/alternative; boundary="' + boundary + '"',
     '',
     '--' + boundary,
@@ -96,7 +113,7 @@ function buildMime(o) {
     b64lines(o.html),
     '--' + boundary + '--',
     ''
-  ].join('\r\n');
+  ]).join('\r\n');
 }
 
 const b64url = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -159,7 +176,7 @@ async function sendMail(opts) {
   const c = cfg();
   const mime = buildMime({
     fromName: c.fromName, fromEmail: c.fromEmail, to: normEmail(o.to),
-    subject: String(o.subject || 'زرعة'), text: String(o.text || ''), html: String(o.html || '')
+    subject: String(o.subject || 'زرعة'), text: String(o.text || ''), html: ''
   });
   const raw = b64url(Buffer.from(mime, 'utf8'));
   const messageId = (mime.match(/^Message-ID: (.+)$/m) || [])[1] || null;
@@ -181,8 +198,9 @@ async function sendCode(opts) {
   const o = opts || {};
   const minutes = Math.max(1, Number(o.minutes || 15));
   const kind = o.kind === 'recover' ? 'recover' : 'confirm';
-  const subject = kind === 'recover' ? 'كود استعادة كلمة السر — زرعة' : 'كود تأكيد الجيميل — زرعة';
-  return sendMail({ to: o.to, subject, html: codeHtml(o.code, minutes, kind), text: codeText(o.code, minutes, kind) });
+  const subject = kind === 'recover' ? 'كود استعادة كلمة السر — زرعة' : 'كود تأكيد جيميلك — زرعة';
+  // v170: نص عادي بس — أنضف للفلاتر وأقرب لرسالة معاملة حقيقية
+  return sendMail({ to: o.to, subject, text: codeText(o.code, minutes, kind) });
 }
 
 module.exports = {
