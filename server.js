@@ -419,6 +419,9 @@ function init() {
 // v162: النسخة الاحتياطية المشفّرة بره السيرفر (تيليجرام) — موديول مستقل، صفر مكتبات
 let backupOffsite = null;
 try { backupOffsite = require('./backup-offsite'); } catch (e) { console.error('backup-offsite missing', e.message); }
+// v166/v167: إرسال أكواد الجيميل عبر SMTP مباشر (Gmail) — موديول مستقل، صفر مكتبات
+let mailer = null;
+try { mailer = require('./mailer'); } catch (e) { console.error('mailer missing', e.message); }
 // v163: سطر واحد في اللوج بيقول مفتاح النسخ اتقرا إزاي (base64 ولا كلمة سر) — من غير أي جزء من القيمة
 let backupKeyLogged = false;
 function logBackupKeyMode(){
@@ -471,6 +474,69 @@ function clientIp(req){
 // v160: صلاحية كود الاستعادة ونافذة تصفير عدّاد المحاولات
 const RECOVERY_TTL_MS = Math.max(5, Number(process.env.RECOVERY_TTL_MIN || 15)) * 60 * 1000;
 const RECOVERY_TRIES_WINDOW_MS = Math.max(5, Number(process.env.RECOVERY_TRIES_WINDOW_MIN || 15)) * 60 * 1000;
+
+// ---------- v166: الجيميل (تأكيد الحساب واستعادة كلمة السر) ----------
+const EMAIL_CODE_TTL_MS = 15 * 60 * 1000;          // الكود صالح ١٥ دقيقة
+const EMAIL_CODE_TRIES = 5;                         // ٥ محاولات غلط وبس
+const EMAIL_RESEND_COOLDOWN_MS = Math.max(0, Number(process.env.MAIL_COOLDOWN_SEC == null ? 60 : process.env.MAIL_COOLDOWN_SEC)) * 1000; // دقيقة بين كل إرسال (قابل للتغيير للاختبار)
+const EMAIL_MAX_PER_HOUR = Math.max(1, Number(process.env.MAIL_MAX_PER_HOUR || 3));   // ٣ إرسالات في الساعة للحساب
+
+const emailConfigured = () => !!(mailer && mailer.isConfigured());
+const maskEmail = e => (mailer ? mailer.maskEmail(e) : '');
+const validEmail = e => (mailer ? mailer.validEmail(e) : false);
+const normEmail = e => String(e == null ? '' : e).trim().toLowerCase();
+const emailTakenByOther = (email, uidSelf) => db.users.some(u => u.id !== uidSelf && u.emailOk && normEmail(u.email) === normEmail(email));
+
+// كود ٦ أرقام متخزن مشفّر، ومربوط بالإيميل اللي اتبعت عليه (تغيير الإيميل بيلغيه)
+function issueCode(user, kind) {
+  const code = String(crypto.randomInt(100000, 1000000));
+  if (kind === 'recover') {
+    user.mailRecoverHash = hashPw(code); user.mailRecoverAt = Date.now();
+    user.mailRecoverTries = 0; user.mailRecoverTo = normEmail(user.email);
+  } else {
+    user.mailCodeHash = hashPw(code); user.mailCodeAt = Date.now();
+    user.mailCodeTries = 0; user.mailCodeTo = normEmail(user.email);
+  }
+  return code;
+}
+function clearCode(user, kind) {
+  if (kind === 'recover') { user.mailRecoverHash = null; user.mailRecoverAt = 0; user.mailRecoverTries = 0; user.mailRecoverTo = null; }
+  else { user.mailCodeHash = null; user.mailCodeAt = 0; user.mailCodeTries = 0; user.mailCodeTo = null; }
+}
+function mailSends(user) {
+  const now = Date.now();
+  const list = Array.isArray(user.mailSends) ? user.mailSends.filter(t => now - Number(t) < 3600e3) : [];
+  user.mailSends = list;
+  return list;
+}
+function sendGate(user) {
+  const list = mailSends(user);
+  const last = list.length ? Number(list[list.length - 1]) : 0;
+  if (last && Date.now() - last < EMAIL_RESEND_COOLDOWN_MS)
+    return { ok: false, waitSec: Math.ceil((EMAIL_RESEND_COOLDOWN_MS - (Date.now() - last)) / 1000) };
+  if (list.length >= EMAIL_MAX_PER_HOUR)
+    return { ok: false, waitSec: Math.ceil((3600e3 - (Date.now() - Number(list[0]))) / 1000) };
+  return { ok: true };
+}
+// بيبعت كود جديد. لو الإرسال فشل، الكود بيتلغي ومفيش أي أثر في الداتا.
+async function sendCodeTo(user, kind) {
+  if (!emailConfigured()) throw new Error('إرسال الإيميل مش متظبط على السيرفر');
+  if (!user.email || !validEmail(user.email)) throw new Error('مفيش جيميل صح على الحساب');
+  if (kind === 'recover' && !user.emailOk) throw new Error('مفيش جيميل مؤكد على الحساب ده');
+  const gate = sendGate(user);
+  if (!gate.ok) { const e = new Error('استنى ' + gate.waitSec + ' ثانية قبل ما تطلب كود تاني'); e.waitSec = gate.waitSec; throw e; }
+  const code = issueCode(user, kind);
+  try {
+    await mailer.sendCode({ to: user.email, code, minutes: Math.round(EMAIL_CODE_TTL_MS / 60000), kind });
+  } catch (e) {
+    clearCode(user, kind);
+    save();
+    throw e;
+  }
+  mailSends(user).push(Date.now());
+  save();
+  return { hint: maskEmail(user.email), minutes: Math.round(EMAIL_CODE_TTL_MS / 60000) };
+}
 
 // ---------- auth helpers ----------
 function hashPw(pw) {
@@ -798,7 +864,7 @@ const validChatTheme = v => CHAT_THEMES.includes(v);
 const pubUser = u => ({ id: u.id, name: u.name, username: u.username, mobile: u.mobile, country: String(u.country || 'EG').toUpperCase(), ...publicIdentity(u), bio: u.bio || '',
   photo: u.photo || '', specialisation: u.specialisation || '', governorate: u.governorate || '', hobby: u.hobby || '',
   lat: u.lat ?? null, lon: u.lon ?? null, locLabel: u.locLabel || '', nearbyOptIn: !!u.nearbyOptIn, nearbyAt: u.nearbyAt || null, isOwner: isOwner(u), isFounder: isFounder(u),
-  hasRecovery: !!u.recoveryHash,
+  hasRecovery: !!u.recoveryHash, email: u.email || '', emailOk: !!u.emailOk,
   cv: u.cv ? { name: u.cv.name, size: u.cv.size, at: u.cv.at, public: !!u.cv.public } : null, adhan: u.adhan || null, notifPrefs: u.notifPrefs || null, quranFavs: Array.isArray(u.quranFavs) ? u.quranFavs : [], theme: validTheme(u.theme) ? u.theme : null, chatTheme: validChatTheme(u.chatTheme) ? u.chatTheme : null, created: u.created || null });
 const countsFor = u => ({ plans: db.plans.filter(x => x.owner === u.id).length,
   reports: db.reports.filter(x => x.owner === u.id).length,
@@ -3265,7 +3331,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 165 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 167 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3292,7 +3358,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 165 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 167 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3309,19 +3375,27 @@ async function api(req, res, url) {
     const dial = String(b.dial || countryPhone(country)[0]).replace(/\D/g, '') || countryPhone(country)[0];
     const name = String(b.name || '').trim(), mobile = mobileFor(country, b.mobile),
       username = String(b.username || '').trim().toLowerCase(), password = String(b.password || ''),
-      gender = String(b.gender || ''), role = String(b.role || '');
+      gender = String(b.gender || ''), role = String(b.role || ''), email = normEmail(b.email);
     if (b.mobile !== undefined && b.mobile !== '' && !mobile)
       return sendJson(res, 400, { error: mobileError(country) });
     if (!name || !mobile || !username || password.length < 6)
       return sendJson(res, 400, { error: 'اكتب الاسم والموبايل واليوزر وكلمة سر ٦ حروف على الأقل' });
     if (!validGender(gender) || !validRole(role))
       return sendJson(res, 400, { error: 'اختار ذكر ولا أنثى، ومهندس ولا مهتم بالزراعة' });
+    // v166: الجيميل إجباري عند التسجيل — الحساب بيشتغل فورًا والتأكيد بعدين
+    if (!validEmail(email)) return sendJson(res, 400, { error: 'اكتب جيميل صح (مثال: name@gmail.com)' });
+    if (emailTakenByOther(email, null)) return sendJson(res, 409, { error: 'الجيميل ده متسجل على حساب تاني' });
     if (!/^[a-z0-9_.]{3,30}$/.test(username)) return sendJson(res, 400, { error: 'اليوزر حروف إنجليزي وأرقام و_ و. بس، ٣ حروف على الأقل' });
     if (db.users.some(u => u.username === username)) return sendJson(res, 409, { error: 'اليوزر ده متاخد، جرّب غيره' });
     if (db.users.some(u => mobileKey(u) === mobileKey({ mobile, dial }))) return sendJson(res, 409, { error: 'رقم الموبايل ده مسجل قبل كده، سجّل دخول' });
-    const user = { id: uid(), name, mobile, country, dial, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', hobby: '', deletedChats: {}, created: Date.now(), lastActive: Date.now() };
+    const user = { id: uid(), name, mobile, country, dial, username, gender, role, pw: hashPw(password), bio: '', photo: '', specialisation: '', governorate: '', hobby: '', deletedChats: {}, created: Date.now(), lastActive: Date.now(),
+      email, emailOk: false, emailAt: null };
     db.users.push(user); save(); setSession(res, user, req);
-    return sendJson(res, 201, { user: pubUser(user) });
+    // الكود بيتبعت بعد ما الحساب يتفتح: لو الإرسال فشل الحساب بيفضل شغال والجيميل غير مؤكد
+    let emailSent = false, emailHint = maskEmail(email), emailError = null;
+    try { await sendCodeTo(user, 'confirm'); emailSent = true; }
+    catch (e) { emailError = String(e.message || e); }
+    return sendJson(res, 201, { user: pubUser(user), emailSent, emailHint, emailError });
   }
   if (p === '/api/login' && method === 'POST') {
     const b = await readBody(req);
@@ -3572,7 +3646,8 @@ async function api(req, res, url) {
     if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
     me.pw = hashPw(np);
     me.sessionVersion = Number(me.sessionVersion || 0) + 1;   // v160: يبطّل الجلسات على الأجهزة التانية
-    me.recoveryHash = null; me.recoveryTries = 0; me.recoveryTriesAt = 0; save();
+    me.recoveryHash = null; me.recoveryTries = 0; me.recoveryTriesAt = 0;
+    clearCode(me, 'recover'); save();
     setSession(res, me, req);                                  // والجهاز الحالي ياخد توكن جديد
     return sendJson(res, 200, { ok: true });
   }
@@ -3584,6 +3659,69 @@ async function api(req, res, url) {
     me.recoveryTries = 0; me.recoveryTriesAt = Date.now(); save();
     return sendJson(res, 200, { code: code.slice(0,3) + '-' + code.slice(3) });
   }
+  // v166: إرسال/إعادة إرسال كود تأكيد الجيميل (للمستخدم المسجّل)
+  if (p === '/api/email/send' && method === 'POST') {
+    if (needAuth()) return;
+    if (rlKeyBlocked('mail-send:' + me.id, 8)) return sendJson(res, 429, { error: 'طلبات كتير، استنى شوية وجرّب تاني' });
+    rlFail('mail-send:' + me.id);
+    const b = await readBody(req);
+    const wanted = normEmail(b.email);
+    if (wanted && wanted !== normEmail(me.email)) {
+      if (!validEmail(wanted)) return sendJson(res, 400, { error: 'اكتب جيميل صح (مثال: name@gmail.com)' });
+      if (emailTakenByOther(wanted, me.id)) return sendJson(res, 409, { error: 'الجيميل ده متسجل على حساب تاني' });
+      // تغيير الجيميل بيلغي أي كود قديم، والجديد لازم يتأكد
+      me.email = wanted; me.emailOk = false; me.emailAt = null;
+      clearCode(me, 'confirm'); clearCode(me, 'recover'); save();
+    }
+    if (!me.email) return sendJson(res, 400, { error: 'اكتب جيميلك الأول' });
+    if (!emailConfigured()) return sendJson(res, 503, { error: 'إرسال الإيميل مش متظبط على السيرفر دلوقتي' });
+    try {
+      const out = await sendCodeTo(me, 'confirm');
+      return sendJson(res, 200, { ok: true, hint: out.hint, minutes: out.minutes });
+    } catch (e) {
+      return sendJson(res, e.waitSec ? 429 : 502, { error: String(e.message || e), waitSec: e.waitSec || null });
+    }
+  }
+  // v166: تأكيد الجيميل بكود ٦ أرقام
+  if (p === '/api/email/confirm' && method === 'POST') {
+    if (needAuth()) return;
+    const b = await readBody(req);
+    const code = String(b.code || '').replace(/[^0-9]/g, '');
+    if (!me.mailCodeHash) return sendJson(res, 400, { error: 'مفيش كود مطلوب، ابعت كود الأول' });
+    if (normEmail(me.mailCodeTo) !== normEmail(me.email)) { clearCode(me, 'confirm'); save(); return sendJson(res, 400, { error: 'الكود ده لإيميل تاني، ابعت كود جديد' }); }
+    if (!(Number(me.mailCodeAt) > 0) || Date.now() - Number(me.mailCodeAt) > EMAIL_CODE_TTL_MS) {
+      clearCode(me, 'confirm'); save();
+      return sendJson(res, 401, { error: 'الكود انتهى، ابعت كود جديد' });
+    }
+    if ((me.mailCodeTries || 0) >= EMAIL_CODE_TRIES) return sendJson(res, 429, { error: 'محاولات كتير غلط، ابعت كود جديد' });
+    if (!verifyPw(code, me.mailCodeHash)) {
+      me.mailCodeTries = (me.mailCodeTries || 0) + 1; save();
+      return sendJson(res, 401, { error: 'الكود غلط' });
+    }
+    if (emailTakenByOther(me.email, me.id)) { clearCode(me, 'confirm'); save(); return sendJson(res, 409, { error: 'الجيميل ده اتأكد على حساب تاني' }); }
+    me.emailOk = true; me.emailAt = Date.now();
+    clearCode(me, 'confirm'); save();
+    return sendJson(res, 200, { ok: true, user: pubUser(me) });
+  }
+  // v166: طلب كود استعادة كلمة السر على الجيميل المؤكد
+  if (p === '/api/recover/request' && method === 'POST') {
+    const ip = clientIp(req), reqKey = 'rec-req:' + ip;
+    if (rlKeyBlocked(reqKey, 20)) return sendJson(res, 429, { error: 'طلبات كتير، استنى شوية وجرّب تاني' });
+    rlFail(reqKey);
+    const b = await readBody(req);
+    const mobile = normMobile(b.mobile);
+    const user = db.users.find(u => normMobile(u.mobile) === mobile);
+    // مفيش حساب: نفس الرد العام (من غير ما نقول إن الرقم مش موجود)
+    if (!user) return sendJson(res, 200, { ok: true, sent: false });
+    if (!user.emailOk || !user.email) return sendJson(res, 200, { ok: true, sent: false, needEmail: true, error: 'مفيش جيميل مؤكد على الحساب ده. ضيف جيميلك وأكده من «حسابي» الأول.' });
+    if (!emailConfigured()) return sendJson(res, 200, { ok: true, sent: false, error: 'إرسال الإيميل مش متظبط على السيرفر دلوقتي. جرّب بعدين أو استخدم كود الاستعادة.' });
+    try {
+      const out = await sendCodeTo(user, 'recover');
+      return sendJson(res, 200, { ok: true, sent: true, hint: out.hint, minutes: out.minutes });
+    } catch (e) {
+      return sendJson(res, e.waitSec ? 429 : 200, { ok: true, sent: false, error: String(e.message || e), waitSec: e.waitSec || null });
+    }
+  }
   if (p === '/api/recover' && method === 'POST') {
     const ip = clientIp(req), recKey = 'rec-ip:' + ip;
     if (rlKeyBlocked(recKey, 30)) return sendJson(res, 429, { error: 'محاولات كتير، استنى شوية وجرّب تاني' });
@@ -3592,24 +3730,50 @@ async function api(req, res, url) {
     const mobile = normMobile(b.mobile);
     const code = String(b.code || '').replace(/[^0-9]/g, '');
     const user = db.users.find(u => normMobile(u.mobile) === mobile);
-    if (!user || !user.recoveryHash) return sendJson(res, 401, { error: 'كود الاستعادة غلط أو الحساب مش موجود' });
-    // v160: الكود له تاريخ انتهاء — بعدها بيتبطّل وبيتطلب كود جديد
-    if (!(Number(user.recoveryAt) > 0) || Date.now() - Number(user.recoveryAt) > RECOVERY_TTL_MS) {
-      user.recoveryHash = null; user.recoveryTries = 0; user.recoveryTriesAt = 0; save();
-      return sendJson(res, 401, { error: 'كود الاستعادة انتهى، اطلب كود جديد' });
+    if (!user) return sendJson(res, 401, { error: 'كود الاستعادة غلط أو الحساب مش موجود' });
+    let via = null;
+    // مسار ١: كود الاستعادة القديم من «حسابي» — بيفضل شغال كخطة بديلة (v166)
+    if (user.recoveryHash) {
+      if (!(Number(user.recoveryAt) > 0) || Date.now() - Number(user.recoveryAt) > RECOVERY_TTL_MS) {
+        user.recoveryHash = null; user.recoveryTries = 0; user.recoveryTriesAt = 0; save();
+        if (!user.mailRecoverHash) return sendJson(res, 401, { error: 'كود الاستعادة انتهى، اطلب كود جديد' });
+      } else {
+        // v160: عدّاد المحاولات بيتصفر بعد مدة، فالحساب ما يقفلش للأبد بسبب محاولات قديمة
+        if (Number(user.recoveryTriesAt || 0) && Date.now() - Number(user.recoveryTriesAt) > RECOVERY_TRIES_WINDOW_MS) {
+          user.recoveryTries = 0; user.recoveryTriesAt = 0; save();
+        }
+        if ((user.recoveryTries || 0) >= 5) {
+          if (!user.mailRecoverHash) return sendJson(res, 429, { error: 'محاولات كتير غلط، استنى شوية وجرّب تاني' });
+        } else if (verifyPw(code, user.recoveryHash)) {
+          via = 'code';
+        } else {
+          user.recoveryTries = (user.recoveryTries || 0) + 1; user.recoveryTriesAt = Date.now(); save();
+          if (!user.mailRecoverHash) return sendJson(res, 401, { error: 'كود الاستعادة غلط' });
+        }
+      }
     }
-    // v160: عدّاد المحاولات بيتصفر بعد مدة، فالحساب ما يقفلش للأبد بسبب محاولات قديمة
-    if (Number(user.recoveryTriesAt || 0) && Date.now() - Number(user.recoveryTriesAt) > RECOVERY_TRIES_WINDOW_MS) {
-      user.recoveryTries = 0; user.recoveryTriesAt = 0; save();
+    // مسار ٢: الكود اللي اتبعت على الجيميل المؤكد (v166)
+    if (!via && user.mailRecoverHash) {
+      if (!user.emailOk || normEmail(user.mailRecoverTo) !== normEmail(user.email)) {
+        clearCode(user, 'recover'); save();
+        return sendJson(res, 401, { error: 'الكود ده لإيميل تاني، اطلب كود جديد' });
+      }
+      if (!(Number(user.mailRecoverAt) > 0) || Date.now() - Number(user.mailRecoverAt) > EMAIL_CODE_TTL_MS) {
+        clearCode(user, 'recover'); save();
+        return sendJson(res, 401, { error: 'الكود انتهى، اطلب كود جديد' });
+      }
+      if ((user.mailRecoverTries || 0) >= EMAIL_CODE_TRIES) return sendJson(res, 429, { error: 'محاولات كتير غلط، استنى شوية وجرّب تاني' });
+      if (!verifyPw(code, user.mailRecoverHash)) {
+        user.mailRecoverTries = (user.mailRecoverTries || 0) + 1; save();
+        return sendJson(res, 401, { error: 'الكود غلط' });
+      }
+      via = 'email';
     }
-    if ((user.recoveryTries || 0) >= 5) return sendJson(res, 429, { error: 'محاولات كتير غلط، استنى شوية وجرّب تاني' });
-    if (!verifyPw(code, user.recoveryHash)) {
-      user.recoveryTries = (user.recoveryTries || 0) + 1; user.recoveryTriesAt = Date.now(); save();
-      return sendJson(res, 401, { error: 'كود الاستعادة غلط' });
-    }
+    if (!via) return sendJson(res, 401, { error: 'كود الاستعادة غلط أو الحساب مش موجود' });
     const np = String(b.newPassword || '');
     if (np.length < 6) return sendJson(res, 400, { error: 'كلمة السر الجديدة ٦ حروف على الأقل' });
     user.pw = hashPw(np); user.recoveryHash = null; user.recoveryTries = 0; user.recoveryTriesAt = 0;
+    clearCode(user, 'recover'); clearCode(user, 'confirm');   // الكود بيتستخدم مرة واحدة بس
     user.sessionVersion = Number(user.sessionVersion || 0) + 1;   // v160: كل الجلسات القديمة بتبطل
     save(); setSession(res, user, req);
     return sendJson(res, 200, { user: pubUser(user) });
