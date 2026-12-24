@@ -725,6 +725,33 @@ const supportCardHTML = () => `<div class="card" style="text-align:center"><h2>�
 
 // ---------- تنبيهات ونوافذ شيك جوه زرعة (بدل alert/confirm بتاعة المتصفح) ----------
 let __appModalResolve = null;
+// v171: أي رسالة خطأ للمستخدم لازم تكون عربية ومفهومة — لو فيها كود إنجليزي أو تفاصيل تقنية نستبدلها
+function friendlyError(err, fallback) {
+  const msg = String((err && err.message) || '').trim();
+  const ar = (msg.match(/[\u0600-\u06FF]/g) || []).length;
+  const latinWords = (msg.match(/[A-Za-z]{3,}/g) || []).length;
+  if (!msg || !ar || latinWords > 1 || /null|undefined|Cannot |TypeError|SyntaxError|is not a function/.test(msg))
+    return fallback || 'حصلت مشكلة، جرّب تاني';
+  return msg;
+}
+// v171: شبكة أمان — أي خطأ غير متوقع يظهر كرسالة عربية بسيطة، والتفاصيل تروح للكونسول بس
+let lastNetToast = 0;
+function netToast() {
+  const now = Date.now();
+  if (now - lastNetToast < 8000) return;
+  lastNetToast = now;
+  try { toast('حصلت مشكلة بسيطة، جرّب تاني'); } catch (e) {}
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('unhandledrejection', ev => {
+    try { console.error('[zar3a]', ev.reason); } catch (e) {}
+    try { ev.preventDefault(); } catch (e) {}
+    netToast();
+  });
+  window.addEventListener('error', ev => {
+    try { console.error('[zar3a]', ev.error || ev.message); } catch (e) {}
+  });
+}
 function toast(msg, ms = 4500) {
   document.querySelector('.app-toast')?.remove();
   const t = document.createElement('div');
@@ -1536,7 +1563,7 @@ async function openUserProfile(username) {
   const actions =
     u.status === 'friend' ? `<button class="btn profile-main-action" id="pf-msg">💬 رسالة</button>
       <div class="profile-action-grid">
-        <button class="btn ghost" id="pf-heart">❤️ قلب</button>
+        <button class="btn ghost" id="pf-heart"${u.heartByMe ? ' disabled' : ''}>${u.heartByMe ? '💖 اتبعتله قلب' : '❤️ قلب'}</button>
         <button class="btn ghost profile-call-btn voice" id="pf-call"><span class="call-action-ic">${icon('phone','sm')}</span> مكالمة</button>
         <button class="btn ghost profile-call-btn video" id="pf-video"><span class="call-action-ic">${icon('video','sm')}</span> فيديو</button>
         <button class="btn ghost profile-danger" id="pf-unfriend">إلغاء الصداقة</button>
@@ -1562,6 +1589,7 @@ async function openUserProfile(username) {
         <div class="profile-stats">
           <div><b>${Number(u.friendCount || 0).toLocaleString('ar-EG')}</b><span>صديق</span></div>
           <div><b>${Number(u.mutual || mutual.length || 0).toLocaleString('ar-EG')}</b><span>صديق مشترك</span></div>
+          <div><b id="pf-hearts">${Number(u.heartCount || 0).toLocaleString('ar-EG')}</b><span>قلب</span></div>
           <div><b>${u.cv ? 'متاح' : '—'}</b><span>السيرة الذاتية</span></div>
         </div>
       </section>
@@ -1603,20 +1631,42 @@ async function openUserProfile(username) {
   ov.querySelector('.profile-back').onclick = close;
   ov.querySelectorAll('[data-mutual]').forEach(b => b.onclick = () => openUserProfile(b.dataset.mutual));
   const on = (id, fn) => { const b = ov.querySelector('#' + id); if (b) b.onclick = fn; };
+  const openProfileBtn = (id, e) => ov.querySelector('#' + id) || (e && e.currentTarget);
   on('pf-msg', () => { close(); SECTIONS.friends({ openUsername: u.username, openName: u.name }); });
   on('pf-call', () => { close(); startCall(u.username, false, u.name, u.photo); });
   on('pf-video', () => { close(); startCall(u.username, true, u.name, u.photo); });
   on('pf-me', () => { close(); SECTIONS.account(); });
-  on('pf-heart', async e => { try { await api('/api/friends/heart', { method:'POST', body:{ username:u.username } });
-    e.currentTarget.textContent = '💖 اتبعت القلب'; } catch (err) { toast(err.message); } });
+  // v171: مانمسكش e.currentTarget بعد await (بيبقى null) — بنمسك الزرار قبلها، والعداد بيتحدّث في مكانه
+  on('pf-heart', async e => {
+    const btn = openProfileBtn('pf-heart', e);
+    if (!btn || btn.disabled) return;
+    const label = btn.textContent;
+    btn.disabled = true; btn.textContent = '… بنبعت القلب';
+    try {
+      const d = await api('/api/friends/heart', { method:'POST', body:{ username:u.username } });
+      const count = ov.querySelector('#pf-hearts');
+      if (count && d && typeof d.hearts === 'number') count.textContent = Number(d.hearts).toLocaleString('ar-EG');
+      btn.textContent = '💖 ' + (d && d.already ? 'اتبعتله قلب' : 'اتبعت القلب');
+      if (d && !d.already) toast('وصل القلب 💖');
+    } catch (err) {
+      btn.disabled = false; btn.textContent = label;
+      toast(friendlyError(err, 'مش قادر أبعت القلب دلوقتي، جرّب تاني'));
+    }
+  });
   on('pf-unfriend', async () => {
     if (!await confirmModal('متأكد إنك عايز تلغي صداقتك مع @' + u.username + '؟ الشات بينكم هيتقفل.')) return;
     try { await api('/api/friends/remove', { method:'POST', body:{ username:u.username } });
-      close(); SECTIONS.friends(); } catch (err) { toast(err.message); } });
-  on('pf-add', async e => { e.currentTarget.disabled = true;
+      close(); SECTIONS.friends(); } catch (err) { toast(friendlyError(err, 'مش قادر ألغي الصداقة دلوقتي، جرّب تاني')); } });
+  // v171: نفس الفخ — e.currentTarget بيبقى null بعد await، فبنمسك الزرار قبلها
+  on('pf-add', async e => {
+    const btn = openProfileBtn('pf-add', e);
+    if (!btn || btn.disabled) return;
+    const label = btn.textContent;
+    btn.disabled = true;
     try { await api('/api/friends/request', { method:'POST', body:{ username:u.username } });
-      e.currentTarget.textContent = 'اتبعت طلب الصداقة ✓ في الانتظار'; }
-    catch (err) { e.currentTarget.disabled = false; toast(err.message); } });
+      btn.textContent = 'اتبعت طلب الصداقة ✓ في الانتظار'; }
+    catch (err) { btn.disabled = false; btn.textContent = label;
+      toast(friendlyError(err, 'مش قادر أبعت طلب الصداقة دلوقتي، جرّب تاني')); } });
   const respond = accept => async () => {
     try { await api('/api/friends/respond', { method:'POST', body:{ username:u.username, accept } });
       if (accept) openUserProfile(u.username); else { close(); SECTIONS.friends(); } } catch (err) { toast(err.message); } };
@@ -6584,10 +6634,17 @@ SECTIONS.friends = async function (opts) {
       if (k === 'close') return closeFriendSheet();
       if (k === 'chat') { closeFriendSheet(); return openChat(u.username, u.name); }
       if (k === 'heart') {
+        const lbl = b.querySelector('b');
+        const before = lbl ? lbl.textContent : 'ابعت قلب';
         b.disabled = true;
-        try { await api('/api/friends/heart', { method: 'POST', body: { username: u.username } });
-          b.querySelector('b').textContent = 'اتبعت القلب 💖'; }
-        catch (e) { b.disabled = false; toast(e.message); }
+        if (lbl) lbl.textContent = '… بنبعت القلب';
+        try {
+          const d = await api('/api/friends/heart', { method: 'POST', body: { username: u.username } });
+          if (lbl) lbl.textContent = d && d.already ? 'اتبعتله قلب قبل كده 💖' : 'اتبعت القلب 💖';
+        } catch (e) {
+          b.disabled = false; if (lbl) lbl.textContent = before;
+          toast(friendlyError(e, 'مش قادر أبعت القلب دلوقتي، جرّب تاني'));
+        }
         return;
       }
       if (k === 'block') {
