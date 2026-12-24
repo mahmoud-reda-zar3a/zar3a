@@ -1909,8 +1909,10 @@ $('#auth-go').onclick = async () => {
     const d = await api('/api/' + authMode, { method: 'POST', body });
     ME = d.user; enterApp(); applyPendingOnboarding();
     if (authMode === 'register') {
+      const typedEmail = (($('#r-email') && $('#r-email').value) || '').trim();
       if (d.emailSent) emailConfirmSheet({ hint: d.emailHint });
-      else toast(d.emailError || 'الحساب اتفتح، بس كود تأكيد الجيميل مابعتش. جرّب من «حسابي».', 6000);
+      else if (typedEmail) toast(d.emailError || 'الحساب اتفتح، بس كود تأكيد الجيميل مابعتش. جرّب من «حسابي».', 6000);
+      else toast('الحساب اتفتح ✅ — تقدر تضيف جيميلك وتأكده من «حسابي» وقت ما تحب.', 5000);
     }
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
 };
@@ -8158,7 +8160,7 @@ SECTIONS.account = async function () {
       <div class="err" id="ac-pw-err"></div><div class="ok" id="ac-pw-ok"></div>
       <div style="height:10px"></div><button class="btn ghost" id="ac-pw-go">غيّر كلمة السر</button></div>
     <div class="card"><h2>📧 الجيميل</h2>
-      <p class="muted" id="ac-email-state">${ME.email ? (ME.emailOk ? ('متأكد ✅ — ' + esc(ME.email)) : ('غير مؤكد — ' + esc(ME.email) + '. أكّده عشان تقدر ترجّع كلمة السر.')) : 'لسه مفيش جيميل. ضيفه عشان ترجّع حسابك لو نسيت كلمة السر.'}</p>
+      <p class="muted" id="ac-email-state">${ME.email ? (ME.emailOk ? ('متأكد ✅ — ' + esc(ME.email)) : ('غير مؤكد — ' + esc(ME.email) + '. أكّده عشان تقدر ترجّع كلمة السر.')) : 'مفيش جيميل على الحساب (اختياري). ضيفه وأكّده لو عايز ترجّع كلمة السر بكود على الإيميل.'}</p>
       <label>${ME.emailOk ? 'غيّر الجيميل' : 'الجيميل'}</label>
       <input id="ac-email-in" type="email" inputmode="email" autocomplete="email" dir="ltr" style="text-align:left" value="${esc(ME.email || '')}" placeholder="name@gmail.com">
       <div class="err" id="ac-email-err"></div><div class="ok" id="ac-email-ok"></div>
@@ -8166,7 +8168,7 @@ SECTIONS.account = async function () {
         <button class="btn small" id="ac-email-send">${ME.emailOk ? 'غيّر وابعت كود' : 'ابعت كود التأكيد'}</button>
         <button class="btn ghost small" id="ac-email-open">عندي كود</button>
       </div>
-      <p class="muted" style="margin-top:8px">لو الجيميل مش مؤكد، استعادة كلمة السر بالإيميل مش هتشتغل. كود الاستعادة اللي تحت بيفضل شغال.</p></div>
+      <p class="muted" style="margin-top:8px">الجيميل اختياري ومش شرط لاستخدام التطبيق. استعادة كلمة السر بالإيميل بتشتغل بس بعد التأكيد، وكود الاستعادة اللي تحت بيفضل شغال في كل الحالات.</p></div>
     <div class="card"><h2>🆘 كود الاستعادة</h2>
       <p class="muted">كود ٦ أرقام ترجع بيه حسابك لو نسيت كلمة السر. ${ME.hasRecovery ? 'عندك كود متولد قبل كده؛ توليد كود جديد بيلغي القديم.' : 'لسه معملتش كود.'} احفظه في مكان أمان وما تبعتهوش لحد.</p>
       <div id="ac-rec-out" style="text-align:center;font-size:1.8rem;font-weight:900;color:var(--green);direction:ltr"></div>
