@@ -1,8 +1,8 @@
 {
-  "versionCode": 21,
-  "versionName": "2.10",
+  "versionCode": 22,
+  "versionName": "2.11",
   "url": "/zar3a.apk",
-  "sizeBytes": 6510148,
-  "sha256": "b4eaa0edcdc8d3e650acb65c57229b6108acedbb70915a0b96f9b66e6e96643c",
+  "sizeBytes": 6514244,
+  "sha256": "92992f46be12bb44ce1cd587c535bb4173d2876912496965deee668f7ac8111e",
   "minSdk": 23
 }
