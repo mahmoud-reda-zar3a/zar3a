@@ -1796,7 +1796,101 @@ $('#auth-toggle').onclick = () => {
   $('#auth-go').textContent = authMode === 'register' ? 'إنشاء حساب' : 'تسجيل الدخول';
   $('#auth-toggle').textContent = authMode === 'register' ? 'عندي حساب، سجّل دخول' : 'لسه معنديش حساب، إنشاء حساب';
   $('#auth-title').textContent = authMode === 'register' ? 'أهلًا بيك في زرعة 🌱' : 'وحشتنا في زرعة 🌱';
+  const fg = $('#auth-forgot'); if (fg) fg.style.display = authMode === 'login' ? '' : 'none';
 };
+// v166: «نسيت كلمة السر؟» — الكود بيروح للجيميل المؤكد
+if ($('#auth-forgot')) $('#auth-forgot').onclick = () => {
+  $('#rec-step1').style.display = ''; $('#rec-step2').style.display = 'none';
+  $('#rec-err1').style.display = $('#rec-ok1').style.display = 'none';
+  $('#rec-mobile').value = ''; $('#rec-code').value = ''; $('#rec-pw').value = '';
+  show('recover');
+};
+if ($('#rec-back')) $('#rec-back').onclick = () => show('auth');
+
+// ---------- v166: استعادة كلمة السر بالجيميل ----------
+let recMobile = '';
+async function recSendCode(){
+  const err = $('#rec-err1'), ok = $('#rec-ok1');
+  err.style.display = ok.style.display = 'none';
+  const mobile = String($('#rec-mobile').value || '').trim();
+  if (!mobile) { err.textContent = 'اكتب رقم الموبايل'; err.style.display = 'block'; return; }
+  const btn = $('#rec-send'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'جاري الإرسال…';
+  try {
+    const d = await api('/api/recover/request', { method: 'POST', body: { mobile } });
+    if (d.sent) {
+      recMobile = mobile;
+      $('#rec-hint').textContent = 'الكود راح لـ ' + d.hint + ' — صالح ' + (d.minutes || 15) + ' دقيقة. لو مش لاقيه شوف السبام.';
+      $('#rec-step1').style.display = 'none'; $('#rec-step2').style.display = '';
+      $('#rec-err2').style.display = $('#rec-ok2').style.display = 'none';
+      $('#rec-code').value = ''; $('#rec-pw').value = '';
+    } else if (d.needEmail || d.error) {
+      err.textContent = d.error || 'مش قادر أبعت الكود دلوقتي'; err.style.display = 'block';
+    } else {
+      ok.textContent = 'لو الحساب ده فيه جيميل مؤكد، الكود هيوصله.'; ok.style.display = 'block';
+    }
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+if ($('#rec-send')) $('#rec-send').onclick = recSendCode;
+if ($('#rec-resend')) $('#rec-resend').onclick = async () => {
+  const ok = $('#rec-ok2'); ok.textContent = 'جاري إرسال كود جديد…'; ok.style.display = 'block';
+  try {
+    const d = await api('/api/recover/request', { method: 'POST', body: { mobile: recMobile || $('#rec-mobile').value } });
+    if (d.sent) { $('#rec-hint').textContent = 'الكود راح لـ ' + d.hint + ' — صالح ' + (d.minutes || 15) + ' دقيقة.'; ok.textContent = 'اتبعت كود جديد ✅'; }
+    else { ok.textContent = d.error || 'مش قادر أبعت دلوقتي'; }
+  } catch (e) { ok.textContent = e.message; }
+};
+if ($('#rec-go')) $('#rec-go').onclick = async () => {
+  const err = $('#rec-err2'), ok = $('#rec-ok2');
+  err.style.display = ok.style.display = 'none';
+  const code = String($('#rec-code').value || '').replace(/[^0-9]/g, '');
+  const np = String($('#rec-pw').value || '');
+  if (code.length !== 6) { err.textContent = 'الكود ٦ أرقام'; err.style.display = 'block'; return; }
+  if (np.length < 6) { err.textContent = 'كلمة السر الجديدة ٦ حروف على الأقل'; err.style.display = 'block'; return; }
+  const btn = $('#rec-go'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'جاري التغيير…';
+  try {
+    const d = await api('/api/recover', { method: 'POST', body: { mobile: recMobile || $('#rec-mobile').value, code, newPassword: np } });
+    ME = d.user; enterApp(); toast('كلمة السر اتغيرت، وكل الأجهزة القديمة خرجت ✅', 6000);
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  finally { btn.disabled = false; btn.textContent = old; }
+};
+
+// ---------- v166: شيت تأكيد الجيميل ----------
+function emailConfirmSheet(opts){
+  const o = opts || {};
+  document.querySelector('.em-confirm-ov')?.remove();
+  const ov = document.createElement('div');
+  ov.className = 'em-confirm-ov';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:260;background:rgba(10,20,15,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px';
+  ov.innerHTML = '<div class="card" style="width:min(520px,100%);margin:0 0 8px">' +
+    '<h2 style="margin-top:0">أكّد جيميلك 📧</h2>' +
+    '<p class="muted" id="emc-hint">' + (o.hint ? ('بعتنالك كود ٦ أرقام على ' + esc(o.hint)) : 'بنبعت كود ٦ أرقام على جيميلك.') + '</p>' +
+    '<label>الكود (٦ أرقام)</label><input id="emc-code" inputmode="numeric" maxlength="6" dir="ltr" style="text-align:left;letter-spacing:6px">' +
+    '<div class="err" id="emc-err"></div><div class="ok" id="emc-ok"></div>' +
+    '<div style="height:10px"></div><button class="btn" id="emc-go">أكّد</button>' +
+    '<div style="height:8px"></div><button class="btn ghost" id="emc-resend">ابعت كود تاني</button>' +
+    '<div style="height:8px"></div><button class="btn ghost" id="emc-later">بعدين</button></div>';
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.querySelector('#emc-later').onclick = close;
+  ov.querySelector('#emc-resend').onclick = async () => {
+    const ok = ov.querySelector('#emc-ok'); ok.textContent = 'جاري الإرسال…'; ok.style.display = 'block';
+    try { const d = await api('/api/email/send', { method: 'POST', body: {} }); ok.textContent = 'اتبعت كود جديد على ' + d.hint; }
+    catch (e) { ok.textContent = e.message; }
+  };
+  ov.querySelector('#emc-go').onclick = async () => {
+    const err = ov.querySelector('#emc-err'), ok = ov.querySelector('#emc-ok');
+    err.style.display = ok.style.display = 'none';
+    const code = String(ov.querySelector('#emc-code').value || '').replace(/[^0-9]/g, '');
+    if (code.length !== 6) { err.textContent = 'الكود ٦ أرقام'; err.style.display = 'block'; return; }
+    try {
+      const d = await api('/api/email/confirm', { method: 'POST', body: { code } });
+      ME = d.user; close(); toast('جيميلك اتأكد ✅', 5000);
+    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  };
+  setTimeout(() => { const i = ov.querySelector('#emc-code'); if (i) i.focus(); }, 120);
+}
+
 $('#auth-go').onclick = async () => {
   const err = $('#auth-err'); err.style.display = 'none';
   try {
@@ -1807,12 +1901,17 @@ $('#auth-go').onclick = async () => {
       const mobile = normalizeMobile(iso, $('#r-mobile').value);
       if (!mobile) throw new Error(mobileErrorMsg(iso));
       body = { name: $('#r-name').value, mobile, country: iso, dial: countryOf(iso)[2],
-        username: $('#r-username').value, gender: $('#r-gender').value, role: $('#r-role').value, password: $('#auth-pw').value };
+        username: $('#r-username').value, gender: $('#r-gender').value, role: $('#r-role').value, password: $('#auth-pw').value,
+        email: ($('#r-email') ? $('#r-email').value : '') };
     } else {
       body = { identifier: $('#l-id').value, password: $('#auth-pw').value };
     }
     const d = await api('/api/' + authMode, { method: 'POST', body });
     ME = d.user; enterApp(); applyPendingOnboarding();
+    if (authMode === 'register') {
+      if (d.emailSent) emailConfirmSheet({ hint: d.emailHint });
+      else toast(d.emailError || 'الحساب اتفتح، بس كود تأكيد الجيميل مابعتش. جرّب من «حسابي».', 6000);
+    }
   } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
 };
 async function doLogout() { stopRinging(); if (callState) await endCall(true); hideIncoming(); await api('/api/logout', { method: 'POST' }).catch(() => {}); ME = null; try { localStorage.removeItem('zar3a_me_offline'); } catch (e) {} show('auth'); }
@@ -8058,6 +8157,16 @@ SECTIONS.account = async function () {
       <label>كلمة السر الجديدة</label><input id="ac-pw-new" type="password" autocomplete="new-password">
       <div class="err" id="ac-pw-err"></div><div class="ok" id="ac-pw-ok"></div>
       <div style="height:10px"></div><button class="btn ghost" id="ac-pw-go">غيّر كلمة السر</button></div>
+    <div class="card"><h2>📧 الجيميل</h2>
+      <p class="muted" id="ac-email-state">${ME.email ? (ME.emailOk ? ('متأكد ✅ — ' + esc(ME.email)) : ('غير مؤكد — ' + esc(ME.email) + '. أكّده عشان تقدر ترجّع كلمة السر.')) : 'لسه مفيش جيميل. ضيفه عشان ترجّع حسابك لو نسيت كلمة السر.'}</p>
+      <label>${ME.emailOk ? 'غيّر الجيميل' : 'الجيميل'}</label>
+      <input id="ac-email-in" type="email" inputmode="email" autocomplete="email" dir="ltr" style="text-align:left" value="${esc(ME.email || '')}" placeholder="name@gmail.com">
+      <div class="err" id="ac-email-err"></div><div class="ok" id="ac-email-ok"></div>
+      <div class="flex" style="margin-top:10px">
+        <button class="btn small" id="ac-email-send">${ME.emailOk ? 'غيّر وابعت كود' : 'ابعت كود التأكيد'}</button>
+        <button class="btn ghost small" id="ac-email-open">عندي كود</button>
+      </div>
+      <p class="muted" style="margin-top:8px">لو الجيميل مش مؤكد، استعادة كلمة السر بالإيميل مش هتشتغل. كود الاستعادة اللي تحت بيفضل شغال.</p></div>
     <div class="card"><h2>🆘 كود الاستعادة</h2>
       <p class="muted">كود ٦ أرقام ترجع بيه حسابك لو نسيت كلمة السر. ${ME.hasRecovery ? 'عندك كود متولد قبل كده؛ توليد كود جديد بيلغي القديم.' : 'لسه معملتش كود.'} احفظه في مكان أمان وما تبعتهوش لحد.</p>
       <div id="ac-rec-out" style="text-align:center;font-size:1.8rem;font-weight:900;color:var(--green);direction:ltr"></div>
@@ -8183,6 +8292,21 @@ SECTIONS.account = async function () {
       await noticeModal('كود الاستعادة بتاعك: ' + d.code + '\nاحفظه في مكان أمان، مش هيظهر تاني.', 'كود الاستعادة 🔐', '🔐');
     } catch (e) { toast(e.message); }
   };
+  $('#ac-email-send').onclick = async () => {
+    const err = $('#ac-email-err'), ok = $('#ac-email-ok');
+    err.style.display = ok.style.display = 'none';
+    const val = String($('#ac-email-in').value || '').trim();
+    if (!val) { err.textContent = 'اكتب جيميلك'; err.style.display = 'block'; return; }
+    const btn = $('#ac-email-send'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'جاري الإرسال…';
+    try {
+      const d = await api('/api/email/send', { method: 'POST', body: { email: val } });
+      const me = await api('/api/me').catch(() => null);
+      if (me && me.user) ME = me.user;
+      emailConfirmSheet({ hint: d.hint });
+    } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+    finally { btn.disabled = false; btn.textContent = old; }
+  };
+  $('#ac-email-open').onclick = () => emailConfirmSheet({});
   $('#ac-logout').onclick = doLogout;
 };
 

@@ -2084,6 +2084,8 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
       <label>رقم الموبايل</label>
       <div class="phone-row"><span class="phone-dial" id="r-dial" dir="ltr">+20</span><input id="r-mobile" inputmode="numeric" autocomplete="tel-national" placeholder="01xxxxxxxxx" dir="ltr"></div>
       <div class="phone-hint" id="r-mobile-hint"></div>
+      <label>الجيميل</label><input id="r-email" type="email" inputmode="email" autocomplete="email" dir="ltr" style="text-align:left" placeholder="name@gmail.com">
+      <div class="phone-hint" id="r-email-hint">هيوصلك عليه كود تأكيد ٦ أرقام، وبيه ترجّع حسابك لو نسيت كلمة السر.</div>
       <label>اسم المستخدم (يوزر فريد)</label><input id="r-username" dir="ltr" style="text-align:left" placeholder="mahmoud_reda">
       <div class="flex">
         <div><label>ذكر ولا أنثى؟</label><select id="r-gender" required>
@@ -2103,8 +2105,35 @@ setTimeout(function(){ if(!window.__zar3aIntroDone){ var s=document.getElementBy
     <button class="btn" id="auth-go">إنشاء حساب</button>
     <div style="height:10px"></div>
     <button class="btn ghost" id="auth-toggle">عندي حساب، سجّل دخول</button>
-    <p class="muted" style="margin-top:10px">كود التحقق برسالة SMS هيتفعّل عند النشر الرسمي؛ دلوقتي الحساب بالموبايل وكلمة السر.</p>
+    <button class="btn ghost" id="auth-forgot" style="display:none;margin-top:8px">نسيت كلمة السر؟</button>
+    <p class="muted" style="margin-top:10px">هيوصلك كود تأكيد على جيميلك. الحساب بيشتغل على طول، وتأكيد الجيميل هو اللي بيفعّل استعادة كلمة السر.</p>
     <p class="muted" style="margin-top:14px;text-align:center">🛠️ عند الأعطال تواصل مع <a href="tel:01112506135" dir="ltr">01112506135</a> • <a href="https://wa.me/201112506135" target="_blank" rel="noopener">واتساب 💬</a></p>
+  </div>
+</section>
+
+<!-- RECOVER (v166) -->
+<section id="view-recover" class="view">
+  <div class="card">
+    <h2 id="rec-title">استعادة كلمة السر 🔑</h2>
+    <div id="rec-step1">
+      <p class="muted">اكتب رقم الموبايل اللي سجلت بيه، وهنبعت كود ٦ أرقام على جيميلك المؤكد.</p>
+      <label>رقم الموبايل</label><input id="rec-mobile" inputmode="numeric" dir="ltr" style="text-align:left" placeholder="01xxxxxxxxx">
+      <div class="err" id="rec-err1"></div><div class="ok" id="rec-ok1"></div>
+      <div style="height:10px"></div>
+      <button class="btn" id="rec-send">ابعت الكود</button>
+      <div style="height:8px"></div>
+      <button class="btn ghost" id="rec-back">رجوع لتسجيل الدخول</button>
+    </div>
+    <div id="rec-step2" style="display:none">
+      <p class="muted" id="rec-hint"></p>
+      <label>الكود (٦ أرقام)</label><input id="rec-code" inputmode="numeric" maxlength="6" dir="ltr" style="text-align:left;letter-spacing:6px">
+      <label>كلمة السر الجديدة</label><input id="rec-pw" type="password" autocomplete="new-password">
+      <div class="err" id="rec-err2"></div><div class="ok" id="rec-ok2"></div>
+      <div style="height:10px"></div>
+      <button class="btn" id="rec-go">غيّر كلمة السر</button>
+      <div style="height:8px"></div>
+      <button class="btn ghost" id="rec-resend">ابعت الكود تاني</button>
+    </div>
   </div>
 </section>
 
