@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const privacyPage = require('./privacy');
+let slackEvents = null; try { slackEvents = require('./slack-events'); } catch (e) { console.error('slack-events load failed:', e.message); }
 
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
@@ -5459,6 +5460,7 @@ async function handler(req, res) {
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(self), camera=(self)');
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (slackEvents && await slackEvents.handle(req, res)) return;
   if (url.pathname.startsWith('/api/')) {
     const run = async () => {
       try {
