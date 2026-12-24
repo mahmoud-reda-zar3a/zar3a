@@ -10,12 +10,46 @@ const MAX_UPLOAD_BYTES = 45 * 1024 * 1024; // حد أمان تحت سقف تيل
 const envStr = k => String(process.env[k] || '').trim();
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 
-function keyBuf() {
+// v163: BACKUP_KEY يقبل شكلين — مفتاح base64 (٣٢ بايت) أو كلمة سر قوية بتشتق منها نفس الـ٣٢ بايت.
+// الاشتقاق: PBKDF2-HMAC-SHA256 بعدد دورات ثابت + salt ثابت ومكتوب هنا مع رقم إصدار،
+// عشان أي نسخة تتفتح في أي وقت على أي سيرفر. متغيّرش السالت ولا الدورات بعد كده أبدًا.
+const KDF_VERSION = 'zar3a-backup-v1';
+const KDF_SALT = 'zar3a-backup-v1|pbkdf2-sha256|salt|f3c1a9d84b7e2056';
+const KDF_ITERATIONS = 200000;
+const KDF_MIN_PASSPHRASE = 12;
+
+let keyCache = null; // { raw, key, mode }
+
+// بيرجّع { key: Buffer(32), mode: 'base64' | 'passphrase' } من غير ما يطبع القيمة أبدًا
+function keyInfo() {
   const raw = envStr('BACKUP_KEY');
   if (!raw) throw new Error('BACKUP_KEY مش متظبط');
-  const buf = Buffer.from(raw, 'base64');
-  if (buf.length !== 32) throw new Error('BACKUP_KEY لازم يكون ٣٢ بايت base64 (٤٤ حرف)');
-  return buf;
+  if (keyCache && keyCache.raw === raw) return keyCache;
+  let out;
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(raw) && raw.length === 44) {
+    const buf = Buffer.from(raw, 'base64');
+    if (buf.length === 32) out = { raw, key: buf, mode: 'base64' };
+  }
+  if (!out) {
+    if (raw.length < KDF_MIN_PASSPHRASE)
+      throw new Error('BACKUP_KEY كلمة سر قصيرة — لازم ' + KDF_MIN_PASSPHRASE + ' حرف على الأقل، أو مفتاح base64 ٤٤ حرف');
+    const key = crypto.pbkdf2Sync(Buffer.from(raw, 'utf8'), Buffer.from(KDF_SALT, 'utf8'), KDF_ITERATIONS, 32, 'sha256');
+    out = { raw, key, mode: 'passphrase' };
+  }
+  keyCache = out;
+  return out;
+}
+
+// سطر واحد في اللوج بيقول الطريقة بس، من غير أي جزء من القيمة
+function keyMode() {
+  const i = keyInfo();
+  return i.mode === 'base64'
+    ? 'BACKUP_KEY: base64 32-byte key'
+    : 'BACKUP_KEY: passphrase mode (' + KDF_VERSION + ', pbkdf2-sha256, ' + KDF_ITERATIONS + ' rounds)';
+}
+
+function keyBuf() {
+  return keyInfo().key;
 }
 
 // الصيغة: ZR3A1 | IV(12) | tag(16) | ciphertext
@@ -203,4 +237,5 @@ async function restoreTest() {
   };
 }
 
-module.exports = { encrypt, decrypt, sha256, buildCaption, fileName, fmtSize, listChannels, pickLatestBackup, runOnce, restoreTest, tgSendDocument };
+module.exports = { encrypt, decrypt, sha256, buildCaption, fileName, fmtSize, listChannels, pickLatestBackup, runOnce, restoreTest, tgSendDocument,
+  keyMode, keyInfo, KDF_VERSION, KDF_SALT, KDF_ITERATIONS, KDF_MIN_PASSPHRASE };

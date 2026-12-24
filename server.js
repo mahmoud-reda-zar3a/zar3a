@@ -329,6 +329,7 @@ async function offsiteTick(){
   if (!backupOffsite) return;
   if (!process.env.TG_BACKUP_BOT_TOKEN || !process.env.TG_BACKUP_CHAT_ID || !process.env.BACKUP_KEY) return;
   const now = new Date();
+  logBackupKeyMode();
   if (now.getHours() !== OFFSITE_HOUR || offsiteLastDay === localDay(now)) return;
   if (db.backupState && db.backupState.ok && Date.now() - Number(db.backupState.at || 0) < 6 * 3600e3) return;
   offsiteLastDay = localDay(now);
@@ -418,6 +419,14 @@ function init() {
 // v162: النسخة الاحتياطية المشفّرة بره السيرفر (تيليجرام) — موديول مستقل، صفر مكتبات
 let backupOffsite = null;
 try { backupOffsite = require('./backup-offsite'); } catch (e) { console.error('backup-offsite missing', e.message); }
+// v163: سطر واحد في اللوج بيقول مفتاح النسخ اتقرا إزاي (base64 ولا كلمة سر) — من غير أي جزء من القيمة
+let backupKeyLogged = false;
+function logBackupKeyMode(){
+  if (backupKeyLogged || !backupOffsite || !process.env.BACKUP_KEY) return;
+  backupKeyLogged = true;
+  try { console.log(backupOffsite.keyMode()); }
+  catch (e) { console.error('BACKUP_KEY مش صالح:', e.message); }
+}
 
 const FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 const secret = () => process.env.SESSION_SECRET || db.secret || FALLBACK_SECRET;
@@ -575,12 +584,26 @@ header h1{margin:0 0 6px;font-size:22px}header p{margin:0;opacity:.9;font-size:1
 .btn.ghost{background:#fff;color:var(--g2);border:1.5px solid var(--g)}
 .note{margin-top:14px;font-size:12.5px;color:#5b6b62;line-height:1.7}
 .foot{margin-top:22px;text-align:center;font-size:12px;color:#7d8c84}
+.keybox{margin-top:18px;background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.keybox h3{margin:0 0 8px;font-size:15px;color:var(--g2)}
+.keywarn{font-size:12.5px;color:#8a4b00;background:#fff7e6;border:1px solid #f0d9a8;border-radius:10px;padding:10px;line-height:1.7;margin-bottom:10px}
+#keyval{display:block;direction:ltr;text-align:left;word-break:break-all;background:#0f1a14;color:#9ff0c4;padding:12px;border-radius:10px;font-family:ui-monospace,Menlo,monospace;font-size:13px;margin-bottom:10px}
+.btn[disabled]{opacity:.6}
 </style></head><body><main class="wrap">
 <header><h1>بيانات زرعة</h1><p>صفحة المؤسس — ${u.name || u.username}</p></header>
 <div class="grid" id="cards"><div class="card"><b>…</b><span>جاري التحميل</span></div></div>
 <div class="actions">
 <a class="btn" href="/api/admin/data/download?which=live">⬇️ تنزيل ملف البيانات الحالي</a>
 <a class="btn ghost" href="/api/admin/data/download?which=backup">⬇️ تنزيل أحدث نسخة احتياطية</a>
+</div>
+<div class="keybox">
+<h3>🔑 مفتاح النسخة المشفّرة (BACKUP_KEY)</h3>
+<button class="btn ghost" id="genkey" type="button">ولّد مفتاح جديد (٣٢ بايت)</button>
+<div id="keyout" hidden>
+  <div class="keywarn">المفتاح ده هيظهر <b>مرة واحدة بس</b>. انسخه دلوقتي وحطه في Railway باسم <code>BACKUP_KEY</code> قبل ما تقفل الصفحة. لو ضاع، تقدر تولّد واحد جديد، بس أي نسخة اتعملت بالمفتاح القديم مش هتتفك.</div>
+  <code id="keyval" dir="ltr"></code>
+  <button class="btn" id="copykey" type="button">انسخ المفتاح</button>
+</div>
 </div>
 <p class="note" id="note"></p>
 <p class="foot">الصفحة دي للمؤسس بس. الملف فيه بيانات كل المستخدمين، خليه في مكان آمن.</p>
@@ -602,6 +625,29 @@ fetch('/api/admin/data', {credentials:'same-origin'}).then(r => r.json()).then(d
     ? 'أحدث نسخة: ' + d.backup.name + ' — حجمها ' + (d.backup.size/1024).toFixed(0) + ' كيلو. عندك ' + d.backups + ' نسخة محفوظة.'
     : 'مفيش نسخة احتياطية لسه. النسخة اليومية بتتعمل تلقائيًا.';
 }).catch(e => { document.getElementById('cards').innerHTML = '<div class="card"><b>خطأ</b><span>'+e.message+'</span></div>'; });
+
+var genBtn = document.getElementById('genkey');
+genBtn.addEventListener('click', function(){
+  genBtn.disabled = true; genBtn.textContent = 'جاري التوليد…';
+  fetch('/api/admin/backup/keygen', { method: 'POST', credentials: 'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d.ok) throw new Error(d.error || 'مش قادر أولّد مفتاح');
+      document.getElementById('keyval').textContent = d.key;
+      document.getElementById('keyout').hidden = false;
+      genBtn.textContent = 'ولّد مفتاح تاني (هيغيّر المفتاح الحالي)';
+      genBtn.disabled = false;
+    })
+    .catch(function(e){ genBtn.textContent = 'حصل خطأ: ' + e.message; genBtn.disabled = false; });
+});
+document.getElementById('copykey').addEventListener('click', function(){
+  var v = document.getElementById('keyval').textContent;
+  var btn = document.getElementById('copykey');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(v).then(function(){ btn.textContent = 'اتنسخ ✓'; })
+      .catch(function(){ btn.textContent = 'انسخه بإيدك من الصندوق'; });
+  } else { btn.textContent = 'انسخه بإيدك من الصندوق'; }
+});
 </script></body></html>`;
 }
 function sendAdminPage(req, res){
@@ -3171,7 +3217,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 162 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 163 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3198,7 +3244,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 162 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 163 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3271,6 +3317,7 @@ async function api(req, res, url) {
     if (!backupOffsite) return sendJson(res, 503, { error: 'موديول النسخ مش متاح' });
     if (rlKeyBlocked('bk-run:' + me.id, 4)) return sendJson(res, 429, { error: 'استنى شوية قبل ما تجرب تاني' });
     rlFail('bk-run:' + me.id);
+    logBackupKeyMode();
     try {
       const rep = await backupOffsite.runOnce({ dataFile: DATA_FILE });
       db.backupState = { ok: true, at: rep.at, fileName: rep.fileName, encBytes: rep.encBytes, sha256: rep.sha256, messageId: rep.messageId };
@@ -3288,8 +3335,20 @@ async function api(req, res, url) {
     if (!backupOffsite) return sendJson(res, 503, { error: 'موديول النسخ مش متاح' });
     if (rlKeyBlocked('bk-test:' + me.id, 4)) return sendJson(res, 429, { error: 'استنى شوية قبل ما تجرب تاني' });
     rlFail('bk-test:' + me.id);
+    logBackupKeyMode();
     try { return sendJson(res, 200, await backupOffsite.restoreTest()); }
     catch (e) { return sendJson(res, 502, { error: String(e.message || e) }); }
+  }
+  // v163: توليد مفتاح BACKUP_KEY عشوائي على السيرفر — بيتعرض مرة واحدة في الرد وبس.
+  // مفيش تخزين في الداتا ولا في اللوج ولا في أي ملف: لو المستخدم قفل الصفحة المفتاح بيضيع.
+  if (p === '/api/admin/backup/keygen' && method === 'POST') {
+    if (needAuth()) return;
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
+    if (rlKeyBlocked('bk-key:' + me.id, 6)) return sendJson(res, 429, { error: 'استنى شوية قبل ما تولّد تاني' });
+    rlFail('bk-key:' + me.id);
+    const freshKey = crypto.randomBytes(32).toString('base64');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    return sendJson(res, 200, { ok: true, key: freshKey, once: true });
   }
   if (p === '/api/admin/stats' && method === 'GET') {
     if (needAuth()) return;
