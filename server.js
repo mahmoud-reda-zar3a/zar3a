@@ -3369,7 +3369,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 172 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 173 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3396,7 +3396,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 172 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 173 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3867,6 +3867,20 @@ async function api(req, res, url) {
     await generateNotifications(me);
     const visible = db.notifications.filter(n => n.user === me.id && !n.deleted).sort((a, b) => b.at - a.at);
     return sendJson(res, 200, { items: visible.slice(0, 100), unread: visible.filter(n => !n.read).length });
+  }
+  // v173: poll خفيف للتطبيق (APK 2.10) — بيرجّع بس الإشعارات الجديدة غير المقروءة بعد وقت معيّن،
+  // عشان سيرفس الإشعارات في الموبايل يشتغل كل ١٠–١٥ ثانية من غير ما يسحب القايمة كلها.
+  if (p === '/api/notif/live' && method === 'GET') {
+    if (needAuth()) return;
+    const since = Math.max(0, Number(url.searchParams.get('since') || 0) || 0);
+    await generateNotifications(me);
+    const list = db.notifications
+      .filter(n => n.user === me.id && !n.deleted && !n.read && Number(n.at) > since)
+      .sort((a, b) => a.at - b.at)
+      .slice(-30)
+      .map(n => ({ id: n.id, key: n.key || '', icon: n.icon || '', title: n.title || '', body: n.body || '',
+        target: n.target || 'notifications', at: n.at, meta: n.meta || null }));
+    return sendJson(res, 200, { ok: true, now: Date.now(), items: list });
   }
   if (p === '/api/notifications/read' && method === 'POST') {
     if (needAuth()) return;
