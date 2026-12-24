@@ -1,36 +1,29 @@
-// زرعة — إرسال إيميلات الكود عبر SMTP مباشر (Gmail). صفر مكتبات: net / tls بس.
+// زرعة — إرسال إيميلات الكود عبر Gmail API (OAuth 2.0). صفر مكتبات: fetch بس.
 // الإعدادات من متغيرات البيئة فقط:
-//   SMTP_USER (إجباري) SMTP_PASS (كلمة سر التطبيق، إجباري) MAIL_FROM_NAME (إجباري)
-//   SMTP_HOST (افتراضي smtp.gmail.com) SMTP_PORT (افتراضي 465) MAIL_FROM_EMAIL (افتراضي SMTP_USER)
-//   SMTP_SECURE / SMTP_STARTTLS للتحكم اليدوي (اختياري، للاختبار المحلي بس)
-// مفيش أي كلمة سر ولا محتوى رسالة بيظهر في اللوج.
-const net = require('net');
-const tls = require('tls');
+//   GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET / GMAIL_REFRESH_TOKEN (إجباري)
+//   MAIL_FROM_EMAIL (إجباري) / MAIL_FROM_NAME (إجباري)
+//   GOOGLE_TOKEN_URL و GMAIL_API_BASE اختياريان (للاختبار المحلي بس).
+// مفيش أي توكن ولا محتوى رسالة بيظهر في اللوج.
 const crypto = require('crypto');
 
-const SMTP_TIMEOUT_MS = 20000;
-
+const TIMEOUT_MS = 20000;
 const env = k => String(process.env[k] || '').trim();
-const truthy = v => /^(1|true|yes|on)$/i.test(String(v || '').trim());
-
-// كلمة سر تطبيق جوجل بتتكتب أحيانًا «xxxx xxxx xxxx xxxx» — بنشيل المسافات كلها، ولازم تبقى ١٦ حرف
-const appPassword = raw => String(raw || '').replace(/\s+/g, '');
+const tokenUrl = () => env('GOOGLE_TOKEN_URL') || 'https://oauth2.googleapis.com/token';
+const apiBase = () => (env('GMAIL_API_BASE') || 'https://gmail.googleapis.com').replace(/\/+$/, '');
 
 function cfg() {
-  const user = env('SMTP_USER');
-  const pass = appPassword(env('SMTP_PASS'));
-  const host = env('SMTP_HOST') || 'smtp.gmail.com';
-  const port = Number(env('SMTP_PORT') || 465);
-  const fromEmail = env('MAIL_FROM_EMAIL') || user;
-  const fromName = env('MAIL_FROM_NAME') || 'زرعة';
-  const secure = env('SMTP_SECURE') ? truthy(env('SMTP_SECURE')) : port === 465;
-  const starttls = env('SMTP_STARTTLS') ? truthy(env('SMTP_STARTTLS')) : (!secure && port === 587);
-  return { user, pass, host, port, fromEmail, fromName, secure, starttls };
+  return {
+    clientId: env('GMAIL_CLIENT_ID'),
+    clientSecret: env('GMAIL_CLIENT_SECRET'),
+    refreshToken: env('GMAIL_REFRESH_TOKEN'),
+    fromEmail: env('MAIL_FROM_EMAIL'),
+    fromName: env('MAIL_FROM_NAME') || 'زرعة'
+  };
 }
 
 function isConfigured() {
   const c = cfg();
-  return !!(c.user && c.pass && c.fromEmail && c.fromName);
+  return !!(c.clientId && c.clientSecret && c.refreshToken && validEmail(c.fromEmail));
 }
 
 // تلميح الإيميل: أول حرفين وبعدها نقط مخفية، والدومين زي ما هو — mrda•••@gmail.com
@@ -83,8 +76,8 @@ function buildMime(o) {
   const boundary = 'zr3a-' + crypto.randomBytes(12).toString('hex');
   const msgId = '<' + crypto.randomBytes(12).toString('hex') + '@zar3a.local>';
   return [
-    'From: ' + headerText(o.fromName) + ' <' + o.fromEmail + '>',
-    'To: <' + o.to + '>',
+    'From: ' + headerText(o.fromName) + ' <' + normEmail(o.fromEmail) + '>',
+    'To: <' + normEmail(o.to) + '>',
     'Subject: ' + headerText(o.subject),
     'Date: ' + new Date().toUTCString(),
     'Message-ID: ' + msgId,
@@ -106,127 +99,82 @@ function buildMime(o) {
   ].join('\r\n');
 }
 
-// ---------- عميل SMTP صغير ----------
-function makeConn(sock) {
-  let buf = '';
-  let lines = [];
-  const waiters = [];
-  let closed = false;
-  const failAll = err => { while (waiters.length) { const w = waiters.shift(); w.reject(err); } };
-  sock.setEncoding('utf8');
-  sock.on('data', d => {
-    buf += d;
-    let i;
-    while ((i = buf.indexOf('\r\n')) >= 0) {
-      const line = buf.slice(0, i);
-      buf = buf.slice(i + 2);
-      lines.push(line);
-      // آخر سطر في الرد بيبقى «250 نص» (مسافة بعد الكود)، والباقي «250-نص»
-      if (/^\d{3}(?: |$)/.test(line)) {
-        const resp = { code: Number(line.slice(0, 3)), text: line.slice(4), all: lines.slice() };
-        lines = [];
-        const w = waiters.shift();
-        if (w) w.resolve(resp);
-      }
-    }
-  });
-  sock.on('error', e => { closed = true; failAll(new Error('SMTP: ' + (e.code || 'connection error'))); });
-  sock.on('close', () => { closed = true; failAll(new Error('SMTP: connection closed')); });
-  return {
-    sock,
-    read() { if (closed) return Promise.reject(new Error('SMTP: connection closed')); return new Promise((resolve, reject) => waiters.push({ resolve, reject })); },
-    async cmd(line, expect) {
-      sock.write(line + '\r\n');
-      const r = await this.read();
-      if (expect && r.code !== expect) throw Object.assign(new Error('SMTP ' + r.code), { smtpCode: r.code });
-      return r;
-    },
-    async data(payload) {
-      sock.write(payload + '\r\n.\r\n');
-      const r = await this.read();
-      if (r.code !== 250) throw Object.assign(new Error('SMTP ' + r.code), { smtpCode: r.code });
-      return r;
-    },
-    close() { try { sock.end(); } catch (e) {} try { sock.destroy(); } catch (e) {} }
-  };
+const b64url = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+// ---------- التوكن ----------
+let tokenCache = { value: null, exp: 0 };
+function resetTokenCache() { tokenCache = { value: null, exp: 0 }; }
+
+async function accessToken(force) {
+  if (!force && tokenCache.value && Date.now() < tokenCache.exp) return tokenCache.value;
+  const c = cfg();
+  if (!c.clientId || !c.clientSecret || !c.refreshToken) throw new Error('إرسال الإيميل مش متظبط على السيرفر');
+  let r;
+  try {
+    r = await fetch(tokenUrl(), {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: c.clientId, client_secret: c.clientSecret,
+        refresh_token: c.refreshToken, grant_type: 'refresh_token'
+      }).toString(),
+      signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+  } catch (e) {
+    throw new Error(e && e.name === 'TimeoutError' ? 'جوجل مردّش في الوقت' : 'مش قادر أوصل لجوجل');
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) {
+    resetTokenCache();
+    if (j && j.error === 'invalid_grant') throw new Error('صلاحية إرسال الإيميل اتلغت، محتاج refresh token جديد');
+    if (j && j.error === 'invalid_client') throw new Error('بيانات OAuth مش مقبولة عند جوجل (invalid_client)');
+    throw new Error('مش قادر أجيب توكن الإرسال من جوجل (' + (j && j.error ? j.error : r.status) + ')');
+  }
+  const ttl = Math.max(30, Number(j.expires_in || 3600) - 60);
+  tokenCache = { value: j.access_token, exp: Date.now() + ttl * 1000 };
+  return tokenCache.value;
 }
 
-function connect(c) {
-  return new Promise((resolve, reject) => {
-    const onErr = e => reject(new Error('SMTP: ' + (e.code || 'connection error')));
-    let raw;
-    if (c.secure) {
-      raw = tls.connect({ host: c.host, port: c.port, servername: c.host }, () => resolve(raw));
-      raw.once('error', onErr);
-    } else {
-      raw = net.connect({ host: c.host, port: c.port }, () => resolve(raw));
-      raw.once('error', onErr);
-    }
-    raw.setTimeout(SMTP_TIMEOUT_MS, () => { try { raw.destroy(new Error('timeout')); } catch (e) {} });
-    raw.once('timeout', () => reject(new Error('مزود الإيميل مردّش في الوقت')));
-  });
+// ---------- الإرسال ----------
+async function postSend(token, rawB64) {
+  let r;
+  try {
+    r = await fetch(apiBase() + '/gmail/v1/users/me/messages/send', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ raw: rawB64 }),
+      signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+  } catch (e) {
+    throw new Error(e && e.name === 'TimeoutError' ? 'جوجل مردّش في الوقت' : 'مش قادر أوصل لجوجل');
+  }
+  const body = await r.json().catch(() => ({}));
+  return { status: r.status, ok: r.ok, body };
 }
 
-function startTls(sock, host) {
-  return new Promise((resolve, reject) => {
-    const t = tls.connect({ socket: sock, servername: host }, () => resolve(t));
-    t.once('error', e => reject(new Error('SMTP TLS: ' + (e.code || 'error'))));
-  });
-}
-
-// بيبعت رسالة واحدة. بيرمي خطأ برسالة عربية قصيرة عند الفشل (من غير أي محتوى أو بيانات دخول).
 async function sendMail(opts) {
   const o = opts || {};
-  const c = cfg();
-  if (!c.user || !c.pass) throw new Error('إرسال الإيميل مش متظبط على السيرفر');
+  if (!isConfigured()) throw new Error('إرسال الإيميل مش متظبط على السيرفر');
   if (!validEmail(o.to)) throw new Error('إيميل المستلم مش صح');
-  if (c.pass.length !== 16) throw new Error('كلمة سر التطبيق لازم ١٦ حرف بعد شيل المسافات');
-  const payload = buildMime({
-    fromName: c.fromName, fromEmail: normEmail(c.fromEmail), to: normEmail(o.to),
+  const c = cfg();
+  const mime = buildMime({
+    fromName: c.fromName, fromEmail: c.fromEmail, to: normEmail(o.to),
     subject: String(o.subject || 'زرعة'), text: String(o.text || ''), html: String(o.html || '')
   });
-  // dot-stuffing: أي سطر بيبدأ بنقطة لازم نقطتين
-  const stuffed = payload.split('\r\n').map(l => (l.startsWith('.') ? '.' + l : l)).join('\r\n');
+  const raw = b64url(Buffer.from(mime, 'utf8'));
+  const messageId = (mime.match(/^Message-ID: (.+)$/m) || [])[1] || null;
 
-  let conn = null;
-  try {
-    const sock = await connect(c);
-    conn = makeConn(sock);
-    let greeting = await conn.read();
-    if (greeting.code !== 220) throw Object.assign(new Error('SMTP ' + greeting.code), { smtpCode: greeting.code });
-    await conn.cmd('EHLO zar3a.local', 250);
-    if (c.starttls) {
-      await conn.cmd('STARTTLS', 220);
-      conn.close();
-      const t = await startTls(sock, c.host);
-      conn = makeConn(t);
-      await conn.cmd('EHLO zar3a.local', 250);
-    }
-    // AUTH LOGIN: اسم المستخدم بعدين كلمة السر، كل واحد base64
-    await conn.cmd('AUTH LOGIN', 334);
-    await conn.cmd(Buffer.from(c.user, 'utf8').toString('base64'), 334);
-    const auth = await conn.cmd(Buffer.from(c.pass, 'utf8').toString('base64'), 235).catch(e => {
-      if (e.smtpCode === 535 || e.smtpCode === 534) throw new Error('جوجل رفض كلمة سر التطبيق (535)');
-      throw e;
-    });
-    void auth;
-    await conn.cmd('MAIL FROM:<' + normEmail(c.fromEmail) + '>', 250);
-    await conn.cmd('RCPT TO:<' + normEmail(o.to) + '>', 250);
-    await conn.cmd('DATA', 354);
-    await conn.data(stuffed);
-    try { await conn.cmd('QUIT', 221); } catch (e) {}
-    return { ok: true, messageId: (payload.match(/^Message-ID: (.+)$/m) || [])[1] || null };
-  } catch (e) {
-    const msg = String((e && e.message) || '');
-    if (/^جوجل رفض/.test(msg)) throw new Error(msg);
-    if (/SMTP 535|SMTP 534/.test(msg)) throw new Error('جوجل رفض كلمة سر التطبيق (535)');
-    if (/timeout|مردّش/.test(msg)) throw new Error('مزود الإيميل مردّش في الوقت');
-    if (/connection|ECONNREFUSED|ENOTFOUND|closed|EHOSTUNREACH/i.test(msg)) throw new Error('مش قادر أوصل لمزود الإيميل');
-    if (/SMTP (\d{3})/.test(msg)) throw new Error('مزود الإيميل رفض الإرسال (' + msg.match(/SMTP (\d{3})/)[1] + ')');
-    throw new Error('إرسال الإيميل فشل');
-  } finally {
-    if (conn) conn.close();
-  }
+  let res = await postSend(await accessToken(false), raw);
+  // توكن منتهي أو مرفوض: نجيب واحد جديد ونحاول مرة واحدة بس
+  if (res.status === 401) res = await postSend(await accessToken(true), raw);
+  if (res.ok) return { ok: true, messageId: (res.body && res.body.id) || messageId, gmailId: res.body && res.body.id || null };
+
+  const gErr = res.body && res.body.error;
+  const reason = (gErr && gErr.status) || '';
+  if (res.status === 429) throw new Error('جوجل رفض الإرسال مؤقتًا (429)');
+  if (res.status === 403) throw new Error('جوجل رفض الإرسال (403) — راجع صلاحية gmail.send');
+  if (res.status >= 500) throw new Error('جوجل عنده مشكلة مؤقتة (' + res.status + ')');
+  throw new Error('جوجل رفض الرسالة (' + (reason || res.status) + ')');
 }
 
 async function sendCode(opts) {
@@ -237,4 +185,7 @@ async function sendCode(opts) {
   return sendMail({ to: o.to, subject, html: codeHtml(o.code, minutes, kind), text: codeText(o.code, minutes, kind) });
 }
 
-module.exports = { isConfigured, maskEmail, normEmail, validEmail, sendMail, sendCode, codeHtml, codeText, buildMime, appPassword, cfg };
+module.exports = {
+  isConfigured, maskEmail, normEmail, validEmail, sendMail, sendCode, codeHtml, codeText,
+  buildMime, accessToken, resetTokenCache, cfg, b64url
+};

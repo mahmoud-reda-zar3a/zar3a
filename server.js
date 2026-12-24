@@ -9,6 +9,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const privacyPage = require('./privacy');
 
 const PORT = process.env.PORT || 3000;
 const PUB = path.join(__dirname, 'public');
@@ -419,7 +420,8 @@ function init() {
 // v162: النسخة الاحتياطية المشفّرة بره السيرفر (تيليجرام) — موديول مستقل، صفر مكتبات
 let backupOffsite = null;
 try { backupOffsite = require('./backup-offsite'); } catch (e) { console.error('backup-offsite missing', e.message); }
-// v166/v167: إرسال أكواد الجيميل عبر SMTP مباشر (Gmail) — موديول مستقل، صفر مكتبات
+// v166/v167: إرسال أكواد الجيميل — موديول مستقل، صفر مكتبات
+// v168: التحويل لـGmail API (OAuth) لأن Railway بيمنع SMTP الصادر (465/587/25 كلهم timeout)
 let mailer = null;
 try { mailer = require('./mailer'); } catch (e) { console.error('mailer missing', e.message); }
 // v163: سطر واحد في اللوج بيقول مفتاح النسخ اتقرا إزاي (base64 ولا كلمة سر) — من غير أي جزء من القيمة
@@ -3331,7 +3333,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 167 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 168 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3358,7 +3360,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 167 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 168 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -5424,6 +5426,11 @@ async function handler(req, res) {
       await task;
     }
   } else if (url.pathname === '/admin' || url.pathname === '/admin/') sendAdminPage(req, res);
+  // v168: صفحة سياسة الخصوصية (عامة، من غير تسجيل دخول) — مطلوبة لـ OAuth publishing عند جوجل
+  else if (url.pathname === '/privacy' || url.pathname === '/privacy/' || url.pathname === '/privacy.html' || url.pathname === '/privacy-policy') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate', 'X-Zar3a-Version': '168' });
+    res.end(privacyPage.html);
+  }
   else serveStatic(req, res, url.pathname);
 }
 
