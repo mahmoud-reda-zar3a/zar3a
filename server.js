@@ -56,7 +56,10 @@ function mediaCacheGet(k){ const v = mediaCache.get(k); if (v === undefined) ret
 // وكل حفظ بيعيد كتابته. دلوقتي بتتخزن كملفات في مجلد media/ جنب ملف الداتا،
 // والمفتاح القديم في mediaStore بيفضل يتقرا كـfallback للتوافق.
 const MEDIA_DIR = () => path.join(path.dirname(DATA_FILE), 'media');
-const isMediaKey = k => typeof k === 'string' && (k.startsWith('media:') || k.startsWith('up:'));
+// v162: تصديرات الملفات (أصوات حوكا/تصاميم/شيتات) ومرفقات حوكا بقت ميديا على الديسك
+// مش base64 جوه ملف البيانات — كانت لوحدها ٥٥ ميجا من ٥٥٫٥ ميجا.
+const isMediaKey = k => typeof k === 'string' && (k.startsWith('media:') || k.startsWith('up:') ||
+  k.startsWith('export:') || k.startsWith('houkaatt:'));
 const mediaPath = k => path.join(MEDIA_DIR(), Buffer.from(k, 'utf8').toString('base64url') + '.b64');
 // كوتة المساحة: لكل حساب وحد أقصى، ولكل السيرفر حد أقصى (عشان الـvolume ما يتمليش)
 const MEDIA_USER_BUDGET = Math.max(20, Number(process.env.MEDIA_USER_BUDGET_MB || 300)) * 1024 * 1024;
@@ -121,6 +124,28 @@ function mediaBudgetError(userId, addBytes, excludeUploadId, newDiskBytes){
     return 'مساحة التخزين على السيرفر قربت تخلص، جرّب تاني بعد شوية أو ابعت ملف أصغر';
   return null;
 }
+// v162: تصديرات الملفات ليها صلاحية (exp) — بنمسح المنتهي من الديسك
+async function sweepExpiredExports(){
+  if (usePg) return;
+  let files = [];
+  try { files = await fs.promises.readdir(MEDIA_DIR()); } catch (e) { return; }
+  let removed = 0;
+  const now = Date.now();
+  for (const f of files) {
+    if (!f.endsWith('.b64')) continue;
+    let key = '';
+    try { key = Buffer.from(f.slice(0, -4), 'base64url').toString('utf8'); } catch (e) { continue; }
+    if (!key.startsWith('export:')) continue;
+    const fp = path.join(MEDIA_DIR(), f);
+    let rec = null;
+    try { rec = JSON.parse(await fs.promises.readFile(fp, 'utf8')); } catch (e) {}
+    let stale = false;
+    if (rec && Number(rec.exp) > 0) stale = Number(rec.exp) + 3600e3 < now;
+    else { try { stale = now - fs.statSync(fp).mtimeMs > 26 * 3600e3; } catch (e) {} }
+    if (stale) { try { await fs.promises.unlink(fp); removed++; } catch (e) {} }
+  }
+  if (removed) console.log('expired export files removed', removed);
+}
 // chunks الرفع اللي ما اتبعتتش رسالة بيها بتفضل على الديسك — بنمسحها بعد وقت
 async function sweepOrphanUploads(){
   if (usePg) return;
@@ -142,22 +167,64 @@ async function sweepOrphanUploads(){
   }
   if (removed) console.log('orphan upload chunks removed', removed);
 }
+// v162: الترحيل بقى آمن:
+// ١) نسخة أمان من الملف الحي الأول (pre-migration-<timestamp>.json) وبتتحفظ.
+// ٢) مفيش مسح لأي مفتاح من الداتا غير بعد ما الملف يتكتب (write + rename ذري) ويتقرا تاني ويتطابق.
+// ٣) لو أي مفتاح فشل: الذاكرة ترجع زي ما كانت، ومفيش حفظ خالص، والملف الحي يفضل زي ما هو.
+// ٤) idempotent: لو الملف موجود على الديسك ومطابق، المفتاح بيتشال من غير أي كتابة؛ ولو مفيش مفاتيح ميديا الدالة بتخرج فورًا.
 async function migrateMediaToDisk(){
   if (usePg) return;
   const keys = Object.keys(db.mediaStore || {}).filter(isMediaKey);
   if (!keys.length) return;
-  let moved = 0;
+  const dir = path.dirname(DATA_FILE);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const safetyPath = path.join(dir, 'pre-migration-' + stamp + '.json');
   try {
-    fs.mkdirSync(MEDIA_DIR(), { recursive: true });
-    for (const k of keys) {
-      const v = db.mediaStore[k];
-      if (typeof v !== 'string' || !v) { delete db.mediaStore[k]; continue; }
-      const fp = mediaPath(k);
-      try { if (!fs.existsSync(fp)) await fs.promises.writeFile(fp, v); } catch (e) { continue; }
+    await fs.promises.copyFile(DATA_FILE, safetyPath);
+    const st = await fs.promises.stat(safetyPath);
+    if (!st.size) throw new Error('النسخة الأمنية فاضية');
+    console.log('pre-migration safety copy:', safetyPath, st.size);
+    // بنحتفظ بآخر ٣ نسخ أمان بس عشان الـvolume ما يتمليش
+    try {
+      const olds = (await fs.promises.readdir(dir)).filter(f => /^pre-migration-.*\.json$/.test(f)).sort();
+      while (olds.length > 3) { await fs.promises.unlink(path.join(dir, olds.shift())).catch(() => {}); }
+    } catch (e) {}
+  } catch (e) {
+    console.error('media migrate skipped — safety copy failed:', e.message);
+    return;
+  }
+  try { fs.mkdirSync(MEDIA_DIR(), { recursive: true }); }
+  catch (e) { console.error('media migrate skipped — media dir:', e.message); return; }
+  const original = {};
+  for (const k of keys) original[k] = db.mediaStore[k];
+  let moved = 0, failed = 0;
+  for (const k of keys) {
+    const v = db.mediaStore[k];
+    if (v === null || v === undefined || v === '') { delete db.mediaStore[k]; moved++; continue; }
+    const text = typeof v === 'string' ? v : JSON.stringify(v);
+    const fp = mediaPath(k);
+    const tmp = fp + '.mig.tmp';
+    try {
+      let alreadyOk = false;
+      try { alreadyOk = (await fs.promises.readFile(fp, 'utf8')) === text; } catch (e) {}
+      if (!alreadyOk) {
+        await fs.promises.writeFile(tmp, text);
+        await fs.promises.rename(tmp, fp);
+        if ((await fs.promises.readFile(fp, 'utf8')) !== text) throw new Error('read-back mismatch');
+      }
       delete db.mediaStore[k]; moved++;
+    } catch (e) {
+      failed++;
+      try { await fs.promises.unlink(tmp); } catch (e2) {}
+      console.error('media migrate kept in db:', k.slice(0, 24), e.message);
     }
-    if (moved) { await save(); console.log('media moved out of data file:', moved); }
-  } catch (e) { console.error('media migrate failed', e.message); }
+  }
+  if (failed) {
+    for (const k of keys) if (!(k in db.mediaStore)) db.mediaStore[k] = original[k];
+    console.error('media migrate aborted — live file untouched. moved:', moved, 'failed:', failed);
+    return;
+  }
+  if (moved) { await save(); console.log('media moved out of data file:', moved); }
 }
 function mediaCacheSet(k, v){
   if (typeof v !== 'string' || !v || v.length > MEDIA_CACHE_MAX_ITEM) return;
@@ -176,16 +243,22 @@ async function storeGet(k){
   if (cacheable) { const hit = mediaCacheGet(k); if (hit !== undefined) return hit; }
   if(usePg){ const d=await neonQuery("SELECT v FROM zar3a_store WHERE k=$1",[k]); const r=d.rows&&d.rows[0]; const v = r? parseStoreValue(r.v): null; if (cacheable && typeof v === 'string') mediaCacheSet(k, v); return v; }
   if (isMediaKey(k)) {
-    try { const v = await fs.promises.readFile(mediaPath(k), 'utf8'); if (cacheable) mediaCacheSet(k, v); return v; } catch (e) {}
+    try {
+      const v = await fs.promises.readFile(mediaPath(k), 'utf8');
+      if (cacheable) mediaCacheSet(k, v);
+      if (v && (v[0] === '{' || v[0] === '[')) { try { return JSON.parse(v); } catch (e) {} }
+      return v;
+    } catch (e) {}
   }
   return (db.mediaStore&&db.mediaStore[k])||null;
 }
 async function storeSet(k,v){
   if(usePg){ await neonQuery("INSERT INTO zar3a_store(k,v) VALUES($1,$2::jsonb) ON CONFLICT(k) DO UPDATE SET v=EXCLUDED.v",[k,JSON.stringify(v)]); return; }
-  if (isMediaKey(k) && typeof v === 'string') {
+  if (isMediaKey(k) && v !== null && v !== undefined) {
+    const text = typeof v === 'string' ? v : JSON.stringify(v);
     const fp = mediaPath(k);
     await fs.promises.mkdir(MEDIA_DIR(), { recursive: true });
-    await fs.promises.writeFile(fp + '.tmp', v);
+    await fs.promises.writeFile(fp + '.tmp', text);
     await fs.promises.rename(fp + '.tmp', fp);
     if (db.mediaStore && db.mediaStore[k] !== undefined) delete db.mediaStore[k];
     return;
@@ -244,10 +317,37 @@ function backupOnce() {
 setTimeout(backupOnce, 20000);
 // v147: كل نص ساعة ننضّف أجزاء الرفع اليتيمة (تخزين ملفات بس)
 if (!process.env.VERCEL) {
-  setTimeout(() => { sweepOrphanUploads().catch(() => {}); }, 90000);
-  setInterval(() => { sweepOrphanUploads().catch(() => {}); }, 30 * 60 * 1000);
+  setTimeout(() => { sweepOrphanUploads().catch(() => {}); sweepExpiredExports().catch(() => {}); }, 90000);
+  setInterval(() => { sweepOrphanUploads().catch(() => {}); sweepExpiredExports().catch(() => {}); }, 30 * 60 * 1000);
 }
 setInterval(backupOnce, 6 * 60 * 60 * 1000);
+// v162: نسخة مشفّرة يومية بره السيرفر على تيليجرام (BACKUP_HOUR بتوقيت السيرفر = القاهرة)
+const OFFSITE_HOUR = Math.max(0, Math.min(23, Number(process.env.BACKUP_HOUR || 3)));
+const localDay = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+let offsiteLastDay = '';
+async function offsiteTick(){
+  if (!backupOffsite) return;
+  if (!process.env.TG_BACKUP_BOT_TOKEN || !process.env.TG_BACKUP_CHAT_ID || !process.env.BACKUP_KEY) return;
+  const now = new Date();
+  if (now.getHours() !== OFFSITE_HOUR || offsiteLastDay === localDay(now)) return;
+  if (db.backupState && db.backupState.ok && Date.now() - Number(db.backupState.at || 0) < 6 * 3600e3) return;
+  offsiteLastDay = localDay(now);
+  try {
+    backupOnce(); // نسخة محلية حديثة الأول
+    const rep = await backupOffsite.runOnce({ dataFile: DATA_FILE });
+    db.backupState = { ok: true, at: rep.at, fileName: rep.fileName, encBytes: rep.encBytes, sha256: rep.sha256, messageId: rep.messageId };
+    await save();
+    console.log('offsite backup ok', rep.fileName, rep.encBytes, 'bytes');
+  } catch (e) {
+    db.backupState = { ok: false, at: Date.now(), error: String(e.message || e).slice(0, 200) };
+    await save().catch(() => {});
+    console.error('offsite backup failed', e.message);
+  }
+}
+if (!process.env.VERCEL) {
+  setTimeout(() => { offsiteTick().catch(() => {}); }, 180000);
+  setInterval(() => { offsiteTick().catch(() => {}); }, 10 * 60 * 1000);
+}
 // v156: فحص الأذان كل ٣٠ ثانية على السيرفر الطويل العمر (Railway). على Vercel
 // (serverless) مفيش مؤقتات، فالإشعار بيتبعت من فحص الـAPK أو من فتح التطبيق
 // (catch-up في generateNotifications) وكلهم بيقروا نفس قاعدة البيانات.
@@ -315,6 +415,10 @@ function init() {
   initPromise = (async () => { await loadDb(); })().catch(e => { console.error('init failed', e.message); initPromise = null; throw e; });
   return initPromise;
 }
+// v162: النسخة الاحتياطية المشفّرة بره السيرفر (تيليجرام) — موديول مستقل، صفر مكتبات
+let backupOffsite = null;
+try { backupOffsite = require('./backup-offsite'); } catch (e) { console.error('backup-offsite missing', e.message); }
+
 const FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 const secret = () => process.env.SESSION_SECRET || db.secret || FALLBACK_SECRET;
 
@@ -3067,7 +3171,7 @@ async function api(req, res, url) {
   const findChatMsg72 = async id => db.chats.find(m => m.id === id) ||
     await storeGet('chatmsg:' + id).catch(() => null);
 
-  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 160 });
+  if (p === '/api/version') return sendJson(res, 200, { ok: true, version: 162 });
   if (p === '/api/admin/data' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
@@ -3094,7 +3198,7 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': st.size, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(name), 'Cache-Control': 'no-store' });
     return fs.createReadStream(file).pipe(res);
   }
-  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 161 });
+  if (p === '/api/health') return sendJson(res, 200, { ok: true, app: 'زرعة', version: 162 });
   if (p === '/api/ai-status' && method === 'GET') {
     // v147: تشخيص المزوّدين للمؤسس بس — كان مفتوح لأي حد وبيسحب من كوتة الموديلات
     if (needAuth()) return;
@@ -3153,6 +3257,40 @@ async function api(req, res, url) {
     return sendJson(res, 200, { ok: true });
   }
   if (p === '/api/me') { if (needAuth()) return; return sendJson(res, 200, { user: pubUser(me), counts: countsFor(me) }); }
+  // v162: نسخة احتياطية مشفّرة بره السيرفر — للمؤسس بس
+  if (p === '/api/admin/backup/channel' && method === 'GET') {
+    if (needAuth()) return;
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
+    if (!backupOffsite) return sendJson(res, 503, { error: 'موديول النسخ مش متاح' });
+    try { return sendJson(res, 200, await backupOffsite.listChannels()); }
+    catch (e) { return sendJson(res, 502, { error: String(e.message || e) }); }
+  }
+  if (p === '/api/admin/backup/run' && (method === 'POST' || method === 'GET')) {
+    if (needAuth()) return;
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
+    if (!backupOffsite) return sendJson(res, 503, { error: 'موديول النسخ مش متاح' });
+    if (rlKeyBlocked('bk-run:' + me.id, 4)) return sendJson(res, 429, { error: 'استنى شوية قبل ما تجرب تاني' });
+    rlFail('bk-run:' + me.id);
+    try {
+      const rep = await backupOffsite.runOnce({ dataFile: DATA_FILE });
+      db.backupState = { ok: true, at: rep.at, fileName: rep.fileName, encBytes: rep.encBytes, sha256: rep.sha256, messageId: rep.messageId };
+      save();
+      return sendJson(res, 200, rep);
+    } catch (e) {
+      db.backupState = { ok: false, at: Date.now(), error: String(e.message || e).slice(0, 200) };
+      save();
+      return sendJson(res, 502, { error: String(e.message || e) });
+    }
+  }
+  if (p === '/api/admin/backup/test' && method === 'GET') {
+    if (needAuth()) return;
+    if (!isFounder(me)) return sendJson(res, 403, { error: 'الصفحة دي للمؤسس بس' });
+    if (!backupOffsite) return sendJson(res, 503, { error: 'موديول النسخ مش متاح' });
+    if (rlKeyBlocked('bk-test:' + me.id, 4)) return sendJson(res, 429, { error: 'استنى شوية قبل ما تجرب تاني' });
+    rlFail('bk-test:' + me.id);
+    try { return sendJson(res, 200, await backupOffsite.restoreTest()); }
+    catch (e) { return sendJson(res, 502, { error: String(e.message || e) }); }
+  }
   if (p === '/api/admin/stats' && method === 'GET') {
     if (needAuth()) return;
     if (!isFounder(me)) return sendJson(res, 403, { error: 'الإحصائيات دي للمؤسس بس' });
